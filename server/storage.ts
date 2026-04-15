@@ -505,7 +505,7 @@ export interface IStorage {
   getApiKeyByKey(key: string): Promise<ApiKey | undefined>;
   getAllActiveApiKeys(): Promise<ApiKey[]>;
   createApiKeyRecord(data: { userId?: string | null; key: string; tier: 'free' | 'pro' }): Promise<ApiKey>;
-  upgradeApiKeyTier(key: string, tier: 'free' | 'pro', stripeSubscriptionId?: string): Promise<ApiKey | undefined>;
+  upgradeApiKeyTier(key: string, tier: 'free' | 'data' | 'pro', stripeSubscriptionId?: string): Promise<ApiKey | undefined>;
   updateApiKeyAllowedSports(key: string, sports: string[] | null): Promise<ApiKey | undefined>;
   revokeApiKeyRecord(key: string): Promise<void>;
 
@@ -4677,7 +4677,7 @@ export class DatabaseStorage implements IStorage {
     return record;
   }
 
-  async upgradeApiKeyTier(key: string, tier: 'free' | 'pro', stripeSubscriptionId?: string): Promise<ApiKey | undefined> {
+  async upgradeApiKeyTier(key: string, tier: 'free' | 'data' | 'pro', stripeSubscriptionId?: string): Promise<ApiKey | undefined> {
     const updateData: Partial<ApiKey> = { tier };
     if (stripeSubscriptionId) updateData.stripeSubscriptionId = stripeSubscriptionId;
     const [updated] = await db

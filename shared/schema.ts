@@ -1976,7 +1976,7 @@ export const apiKeys = pgTable("api_keys", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").references(() => users.id), // nullable: admin-created keys have no userId
   key: varchar("key").notNull().unique(),
-  tier: varchar("tier").notNull().default("free"), // 'free' | 'pro'
+  tier: varchar("tier").notNull().default("free"), // 'free' | 'data' | 'pro'
   stripeSubscriptionId: varchar("stripe_subscription_id"),
   // null = unrestricted (legacy Pro / admin keys). Array = specific sport slugs this key can access on Pro endpoints.
   allowedSports: text("allowed_sports").array(),

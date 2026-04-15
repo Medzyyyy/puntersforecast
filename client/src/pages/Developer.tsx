@@ -28,25 +28,28 @@ const STATUS_RESPONSE = `{
     {
       "slug": "nba",
       "name": "NBA Basketball",
-      "data_endpoints": [
+      "free_endpoints": [
         "/v1/nba/teams",
+        "/v1/nba/players",
         "/v1/nba/schedule",
-        "/v1/nba/live-scores",
-        "/v1/nba/player-stats",
-        "/v1/nba/injuries"
-      ],
-      "signal_endpoints": [
         "/v1/nba/probabilities",
         "/v1/nba/patterns",
-        "/v1/nba/historical",
-        "/v1/nba/value-bets",
-        "/v1/nba/player-props",
-        "/v1/nba/signals"
+        "/v1/nba/historical"
       ],
-      "endpoints": [
+      "data_endpoints": [
         "/v1/nba/teams",
+        "/v1/nba/players",
         "/v1/nba/schedule",
-        "/v1/nba/live-scores",
+        "/v1/nba/player-stats",
+        "/v1/nba/injuries",
+        "/v1/nba/probabilities",
+        "/v1/nba/patterns",
+        "/v1/nba/historical"
+      ],
+      "pro_endpoints": [
+        "/v1/nba/teams",
+        "/v1/nba/players",
+        "/v1/nba/schedule",
         "/v1/nba/player-stats",
         "/v1/nba/injuries",
         "/v1/nba/probabilities",
@@ -58,21 +61,29 @@ const STATUS_RESPONSE = `{
       ]
     }
   ],
-  "cross_sport_endpoints": ["/v1/signals/today"],
+  "cross_sport_endpoints": [
+    { "path": "/v1/accuracy", "tier": "free" },
+    { "path": "/v1/track-record", "tier": "pro" },
+    { "path": "/v1/signals/today", "tier": "pro" }
+  ],
   "tiers": {
     "free": {
       "requests_per_hour": 60,
-      "endpoints": ["teams","schedule","live-scores","player-stats","probabilities","patterns","historical"]
+      "endpoints": ["teams","players","schedule","probabilities","patterns","historical","accuracy"]
+    },
+    "data": {
+      "requests_per_hour": 250,
+      "endpoints": ["teams","players","schedule","player-stats","injuries","probabilities","patterns","historical","accuracy"]
     },
     "pro": {
       "requests_per_hour": 750,
-      "endpoints": ["teams","schedule","live-scores","player-stats","injuries","probabilities","patterns","historical","value-bets","player-props","signals"]
+      "endpoints": ["teams","players","schedule","player-stats","injuries","probabilities","patterns","historical","accuracy","track-record","value-bets","player-props","signals"]
     }
   },
   "docs_url": "https://puntersforecast.com/developer",
   "data_freshness": {
     "predictions": "hourly",
-    "scores": "every 1 minute",
+    "schedules": "every 15 minutes",
     "patterns": "daily 04:30 UTC"
   },
   "timestamp": "2026-04-10T18:00:00Z"
@@ -319,6 +330,239 @@ const SIGNALS_TODAY_RESPONSE = `{
   "generated_at": "2026-04-10T18:00:00Z"
 }`;
 
+const TEAMS_REQUEST = `GET /v1/nba/teams
+x-api-key: FREE_KEY`;
+
+const TEAMS_RESPONSE = `{
+  "sport": "nba",
+  "count": 30,
+  "teams": [
+    {
+      "id": "1610612747",
+      "name": "Los Angeles Lakers",
+      "abbreviation": "LAL",
+      "league": "NBA",
+      "city": "Los Angeles",
+      "conference": "West",
+      "division": "Pacific"
+    },
+    {
+      "id": "1610612744",
+      "name": "Golden State Warriors",
+      "abbreviation": "GSW",
+      "league": "NBA",
+      "city": "Golden State",
+      "conference": "West",
+      "division": "Pacific"
+    }
+  ],
+  "generated_at": "2026-04-10T18:00:00Z"
+}`;
+
+const PLAYERS_REQUEST = `GET /v1/nba/players
+x-api-key: FREE_KEY`;
+
+const PLAYERS_RESPONSE = `{
+  "sport": "nba",
+  "count": 450,
+  "players": [
+    {
+      "player_name": "LeBron James",
+      "team_id": "1610612747",
+      "team": "Los Angeles Lakers",
+      "position": "SF",
+      "status": "ACTIVE",
+      "injury_description": null,
+      "game_date": "2026-04-09"
+    },
+    {
+      "player_name": "Anthony Davis",
+      "team_id": "1610612747",
+      "team": "Los Angeles Lakers",
+      "position": "PF",
+      "status": "QUESTIONABLE",
+      "injury_description": "Left knee soreness",
+      "game_date": "2026-04-09"
+    }
+  ],
+  "generated_at": "2026-04-10T18:00:00Z"
+}`;
+
+const SCHEDULE_REQUEST = `GET /v1/nba/schedule
+x-api-key: FREE_KEY`;
+
+const SCHEDULE_RESPONSE = `{
+  "sport": "nba",
+  "count": 12,
+  "schedule": [
+    {
+      "match_id": "401774321",
+      "home_team": "Los Angeles Lakers",
+      "away_team": "Golden State Warriors",
+      "status": "FINAL",
+      "start_time": "2026-04-09T23:00:00.000Z",
+      "score_home": 118,
+      "score_away": 104,
+      "final_score": "118-104"
+    },
+    {
+      "match_id": "401774398",
+      "home_team": "Boston Celtics",
+      "away_team": "Miami Heat",
+      "status": "SCHEDULED",
+      "start_time": "2026-04-11T23:30:00.000Z",
+      "score_home": null,
+      "score_away": null,
+      "final_score": null
+    }
+  ],
+  "generated_at": "2026-04-10T18:00:00Z"
+}`;
+
+const PLAYERSTATS_REQUEST = `GET /v1/nba/player-stats?limit=10
+x-api-key: DATA_KEY`;
+
+const PLAYERSTATS_RESPONSE = `{
+  "sport": "nba",
+  "count": 10,
+  "player_stats": [
+    {
+      "player_name": "LeBron James",
+      "team": "Los Angeles Lakers",
+      "date": "2026-04-09",
+      "points": 32,
+      "rebounds": 9,
+      "assists": 7,
+      "minutes": 37,
+      "field_goals_made": 12,
+      "field_goals_attempted": 21,
+      "field_goal_pct": 0.571,
+      "three_pointers_made": 2,
+      "steals": 1,
+      "blocks": 1,
+      "turnovers": 3,
+      "plus_minus": 14
+    }
+  ],
+  "generated_at": "2026-04-10T18:00:00Z"
+}`;
+
+const INJURIES_REQUEST = `GET /v1/nba/injuries
+x-api-key: DATA_KEY
+
+# Filter by status:
+GET /v1/nba/injuries?status=OUT`;
+
+const INJURIES_RESPONSE = `{
+  "sport": "nba",
+  "count": 85,
+  "availability": [
+    {
+      "player_name": "Anthony Davis",
+      "team": "Los Angeles Lakers",
+      "team_id": "1610612747",
+      "position": "PF",
+      "status": "QUESTIONABLE",
+      "injury_description": "Left knee soreness",
+      "game_date": "2026-04-09",
+      "projected_minutes": 28
+    },
+    {
+      "player_name": "LeBron James",
+      "team": "Los Angeles Lakers",
+      "team_id": "1610612747",
+      "position": "SF",
+      "status": "ACTIVE",
+      "injury_description": null,
+      "game_date": "2026-04-09",
+      "projected_minutes": 36
+    }
+  ],
+  "note": "All players returned (ACTIVE + injured). Pass ?status=OUT to filter by availability status.",
+  "generated_at": "2026-04-10T18:00:00Z"
+}`;
+
+const ACCURACY_REQUEST = `GET /v1/accuracy
+x-api-key: FREE_KEY`;
+
+const ACCURACY_RESPONSE = `{
+  "total_graded": 843,
+  "total_correct": 518,
+  "overall_win_rate_pct": 61.5,
+  "avg_confidence_pct": 68.3,
+  "brier_score": 0.2192,
+  "last_7_days_win_rate_pct": 63.2,
+  "last_7_days_graded": 57,
+  "best_winning_streak": 12,
+  "by_league": [
+    {
+      "league": "NBA",
+      "graded": 375,
+      "correct": 231,
+      "win_rate_pct": 61.6,
+      "avg_confidence_pct": 70.1,
+      "brier_score": 0.2143
+    },
+    {
+      "league": "EPL",
+      "graded": 234,
+      "correct": 141,
+      "win_rate_pct": 60.3,
+      "avg_confidence_pct": 66.8,
+      "brier_score": 0.2287
+    }
+  ],
+  "generated_at": "2026-04-10T18:00:00Z"
+}`;
+
+const TRACKRECORD_REQUEST = `GET /v1/track-record?limit=5&league=NBA
+x-api-key: PRO_KEY`;
+
+const TRACKRECORD_RESPONSE = `{
+  "count": 5,
+  "offset": 0,
+  "limit": 5,
+  "track_record": [
+    {
+      "match_id": "401774321",
+      "league": "NBA",
+      "game": "Los Angeles Lakers vs Golden State Warriors",
+      "home_team": "Los Angeles Lakers",
+      "away_team": "Golden State Warriors",
+      "date": "2026-04-09",
+      "start_time": "2026-04-09T23:00:00.000Z",
+      "match_status": "FINAL",
+      "our_pick": "Los Angeles Lakers",
+      "result": "WIN",
+      "is_machine_correct": true,
+      "confidence_pct": 71,
+      "analytics_win_prob": 0.614,
+      "model_version": "v1.7",
+      "final_score": "118-104",
+      "finalized_at": "2026-04-10T02:30:00.000Z"
+    },
+    {
+      "match_id": "401774398",
+      "league": "NBA",
+      "game": "Boston Celtics vs Miami Heat",
+      "home_team": "Boston Celtics",
+      "away_team": "Miami Heat",
+      "date": "2026-04-11",
+      "start_time": "2026-04-11T23:30:00.000Z",
+      "match_status": "SCHEDULED",
+      "our_pick": "Boston Celtics",
+      "result": "PENDING",
+      "is_machine_correct": null,
+      "confidence_pct": 68,
+      "analytics_win_prob": 0.601,
+      "model_version": "v1.7",
+      "final_score": null,
+      "finalized_at": null
+    }
+  ],
+  "generated_at": "2026-04-10T18:00:00Z"
+}`;
+
 const BOT_EXAMPLE_JS = `// Trading Bot — PuntersForecast API
 // Poll /signals every 15 min, filter high-confidence picks,
 // size stakes with Kelly Criterion
@@ -405,7 +649,7 @@ const SPORTS = [
     region: "North America",
     color: "bg-blue-500/15 text-blue-400 border-blue-500/30",
     dot: "bg-blue-400",
-    endpoints: ["probabilities", "patterns", "player-props", "value-bets", "signals", "historical"],
+    endpoints: ["teams", "players", "schedule", "probabilities", "patterns", "historical", "player-stats", "injuries", "signals"],
   },
   {
     name: "EPL",
@@ -415,7 +659,7 @@ const SPORTS = [
     region: "England",
     color: "bg-purple-500/15 text-purple-400 border-purple-500/30",
     dot: "bg-purple-400",
-    endpoints: ["probabilities", "patterns", "player-props", "value-bets", "signals", "historical"],
+    endpoints: ["teams", "players", "schedule", "probabilities", "patterns", "historical", "player-stats", "injuries", "signals"],
   },
   {
     name: "NFL",
@@ -425,7 +669,7 @@ const SPORTS = [
     region: "North America",
     color: "bg-green-500/15 text-green-400 border-green-500/30",
     dot: "bg-green-400",
-    endpoints: ["probabilities", "patterns", "player-props", "value-bets", "signals", "historical"],
+    endpoints: ["teams", "players", "schedule", "probabilities", "patterns", "historical", "player-stats", "injuries", "signals"],
   },
   {
     name: "AFL",
@@ -435,7 +679,7 @@ const SPORTS = [
     region: "Australia",
     color: "bg-yellow-500/15 text-yellow-400 border-yellow-500/30",
     dot: "bg-yellow-400",
-    endpoints: ["probabilities", "patterns", "player-props", "value-bets", "signals", "historical"],
+    endpoints: ["teams", "players", "schedule", "probabilities", "patterns", "historical", "player-stats", "injuries", "signals"],
   },
   {
     name: "MLB",
@@ -445,7 +689,7 @@ const SPORTS = [
     region: "North America",
     color: "bg-red-500/15 text-red-400 border-red-500/30",
     dot: "bg-red-400",
-    endpoints: ["probabilities", "patterns", "player-props", "value-bets", "signals", "historical"],
+    endpoints: ["teams", "players", "schedule", "probabilities", "patterns", "historical", "player-stats", "injuries", "signals"],
   },
   {
     name: "NHL",
@@ -455,7 +699,7 @@ const SPORTS = [
     region: "North America",
     color: "bg-cyan-500/15 text-cyan-400 border-cyan-500/30",
     dot: "bg-cyan-400",
-    endpoints: ["probabilities", "patterns", "player-props", "value-bets", "signals", "historical"],
+    endpoints: ["teams", "players", "schedule", "probabilities", "patterns", "historical", "player-stats", "injuries", "signals"],
   },
   {
     name: "NRL",
@@ -465,23 +709,24 @@ const SPORTS = [
     region: "Australia & NZ",
     color: "bg-orange-500/15 text-orange-400 border-orange-500/30",
     dot: "bg-orange-400",
-    endpoints: ["probabilities", "patterns", "player-props", "value-bets", "signals", "historical"],
+    endpoints: ["teams", "players", "schedule", "probabilities", "patterns", "historical", "player-stats", "injuries", "signals"],
   },
 ];
 
 const ERROR_CODES = [
   { status: "401", code: "MISSING_KEY", meaning: "No API key provided" },
   { status: "403", code: "INVALID_KEY", meaning: "Key not recognised" },
-  { status: "403", code: "FORBIDDEN_TIER", meaning: "Endpoint requires Pro" },
-  { status: "429", code: "RATE_LIMITED", meaning: "Too many requests" },
+  { status: "403", code: "FORBIDDEN_TIER", meaning: "Endpoint requires a higher tier (Data or Pro)" },
+  { status: "429", code: "RATE_LIMITED", meaning: "Too many requests — rate limit is per hour (60 / 250 / 750)" },
   { status: "404", code: "SPORT_NOT_FOUND", meaning: "Sport slug not recognised (check /v1/status for the 7 active slugs)" },
+  { status: "404", code: "ENDPOINT_UNAVAILABLE", meaning: "Endpoint not available in this API product (e.g. live-scores)" },
 ];
 
 interface EndpointCardProps {
   method: string;
   path: string;
   description: string;
-  tier: "PUBLIC" | "FREE + PRO" | "PRO ONLY";
+  tier: "PUBLIC" | "FREE" | "FREE + PRO" | "DATA + PRO" | "DATA ONLY" | "PRO ONLY";
   params?: { name: string; type: string; description: string }[];
   requestCode: string;
   responseCode: string;
@@ -568,65 +813,82 @@ function EndpointCard({
 }
 
 
-const SPORT_OPTIONS = [
-  { slug: 'nba', label: 'NBA', color: 'bg-blue-500/20 text-blue-400 border-blue-500/40' },
-  { slug: 'epl', label: 'EPL', color: 'bg-purple-500/20 text-purple-400 border-purple-500/40' },
-  { slug: 'nfl', label: 'NFL', color: 'bg-green-500/20 text-green-400 border-green-500/40' },
-  { slug: 'afl', label: 'AFL', color: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/40' },
-  { slug: 'mlb', label: 'MLB', color: 'bg-red-500/20 text-red-400 border-red-500/40' },
-  { slug: 'nhl', label: 'NHL', color: 'bg-cyan-500/20 text-cyan-400 border-cyan-500/40' },
-  { slug: 'nrl', label: 'NRL', color: 'bg-orange-500/20 text-orange-400 border-orange-500/40' },
+const TIERS = [
+  {
+    key: 'free',
+    label: 'Free',
+    price: '$0',
+    priceNote: '/ month · all 7 sports',
+    rateLimit: '60 req / hour',
+    features: [
+      'Teams & rosters with injury status',
+      'Schedule — completed scores + upcoming',
+      'Score projections (spread, O/U, win prob)',
+      'Team betting patterns & ATS records',
+      'Historical prediction results',
+      'Global accuracy metrics (Brier score)',
+    ],
+    cta: 'Start Free',
+    ctaVariant: 'outline' as const,
+    demoKey: 'FREE_KEY',
+    demoKeyTestId: 'button-copy-free-key',
+    testId: 'card-tier-free',
+  },
+  {
+    key: 'data',
+    label: 'Data',
+    price: '$19',
+    priceNote: '/ month · all 7 sports',
+    rateLimit: '250 req / hour',
+    features: [
+      'Everything in Free',
+      'Per-game player boxscores (player-stats)',
+      'Full player availability — all statuses',
+      '?status=OUT|QUESTIONABLE|DOUBTFUL filter',
+      'Ideal for apps and analytics dashboards',
+    ],
+    cta: 'Upgrade to Data',
+    ctaVariant: 'default' as const,
+    demoKey: 'DATA_KEY',
+    demoKeyTestId: 'button-copy-data-key',
+    testId: 'card-tier-data',
+  },
+  {
+    key: 'pro',
+    label: 'Pro',
+    price: '$49',
+    priceNote: '/ month · all 7 sports',
+    rateLimit: '750 req / hour',
+    features: [
+      'Everything in Data',
+      'Trading signals — pick, edge %, Kelly fraction',
+      'Player prop intelligence — OVER/UNDER',
+      'Value-bet edges — POST your odds, get edge %',
+      'Full prediction track-record (WIN/LOSS/PENDING)',
+      'Confidence ratings (HIGH / MEDIUM / LOW)',
+    ],
+    cta: 'Upgrade to Pro',
+    ctaVariant: 'default' as const,
+    demoKey: 'PRO_KEY',
+    demoKeyTestId: 'button-copy-pro-key',
+    testId: 'card-tier-pro',
+  },
 ];
-
-
-const PRO_FEATURES = [
-  "Everything in Free",
-  "Signals — pick, edge %, Kelly fraction, ATS trend",
-  "Player prop intelligence — OVER/UNDER with confidence",
-  "Value-bet edges — POST your odds, get edge %",
-  "Confidence ratings (HIGH / MEDIUM / LOW)",
-  "750 requests / hour",
-];
-
-// Derive tier label/price purely from selection count
-function tierFromCount(count: number): { name: string; price: number } {
-  if (count <= 1) return { name: 'Starter', price: 19 };
-  if (count <= 3) return { name: 'Growth', price: 39 };
-  return { name: 'Pro', price: 59 };
-}
 
 function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
   const { isAuthenticated } = useAuth();
   const { showLoginModal } = useAuthModal();
   const { toast } = useToast();
-  // Start with no sport selected so nothing is pre-assumed
-  const [selected, setSelected] = useState<Set<string>>(new Set<string>());
-  const [isCheckingOut, setIsCheckingOut] = useState(false);
+  const [isCheckingOut, setIsCheckingOut] = useState<string | null>(null);
 
-  function toggle(slug: string) {
-    setSelected(prev => {
-      const next = new Set(prev);
-      if (next.has(slug)) { next.delete(slug); } else { next.add(slug); }
-      return next;
-    });
-  }
-
-  const selectedArr = [...selected];
-  const count = selectedArr.length;
-  const tier = tierFromCount(count);
-  // Button enabled only when authenticated AND >=1 sport selected per spec
-  const upgradeEnabled = isAuthenticated && count >= 1;
-
-  async function handleUpgrade() {
+  async function handleUpgrade(tierKey: string) {
     if (!isAuthenticated) {
       showLoginModal();
       return;
     }
-    if (count === 0) return;
-    setIsCheckingOut(true);
+    setIsCheckingOut(tierKey);
     try {
-      // Always send exactly the user's current selection — no auto-fill or override
-      const res = await apiRequest('POST', '/api/developer/checkout', { sports: selectedArr });
+      const res = await apiRequest('POST', '/api/developer/checkout', { tier: tierKey });
       const data = await res.json();
       if (data.url) {
         window.location.href = data.url;
@@ -637,7 +899,7 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
       const message = err instanceof Error ? err.message : 'Could not start checkout';
       toast({ title: 'Upgrade failed', description: message, variant: 'destructive' });
     } finally {
-      setIsCheckingOut(false);
+      setIsCheckingOut(null);
     }
   }
 
@@ -645,7 +907,7 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
     <section id="pricing" data-testid="section-pricing">
       <h2 className="font-mono text-xl font-semibold mb-1">Pricing</h2>
       <p className="text-sm text-muted-foreground mb-3">
-        Pay only for the sports you need. All paid plans include the full Pro feature set.
+        Three tiers. All 7 sports. No per-sport add-ons.
       </p>
       <p className="text-xs text-muted-foreground mb-6">
         Not sure yet?{" "}
@@ -655,130 +917,61 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
         — every pick we have ever made, publicly graded.
       </p>
 
-      {/* Free card */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-        <Card>
-          <CardHeader className="pb-3">
-            <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Free</p>
-            <p className="font-mono text-3xl font-bold">$0</p>
-            <p className="text-xs text-muted-foreground">/ month · all 7 sports</p>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <p className="text-xs font-mono text-muted-foreground mb-2">Demo key</p>
-              <CopyKeyButton value="FREE_KEY" testId="button-copy-free-key" />
-            </div>
-            <ul className="space-y-1.5 text-xs">
-              {[
-                "Score projections (spread, O/U, win prob)",
-                "Team betting patterns & historical results",
-                "All 7 sports included",
-                "60 req / hour",
-              ].map(f => (
-                <li key={f} className="flex items-start gap-2">
-                  <Check className="h-3 w-3 text-muted-foreground shrink-0 mt-0.5" />
-                  <span className="text-muted-foreground">{f}</span>
-                </li>
-              ))}
-            </ul>
-            <Button variant="outline" className="w-full" onClick={() => scrollTo("endpoints")}>
-              Start Free
-            </Button>
-          </CardContent>
-        </Card>
-
-        {/* Pro features summary */}
-        <Card>
-          <CardHeader className="pb-3">
-            <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Pro — all tiers</p>
-            <p className="font-mono text-3xl font-bold">$19–$59</p>
-            <p className="text-xs text-muted-foreground">/ month · price by sports selected</p>
-          </CardHeader>
-          <CardContent>
-            <ul className="space-y-1.5 text-xs mb-4">
-              {PRO_FEATURES.map(f => (
-                <li key={f} className="flex items-start gap-2">
-                  <Check className="h-3 w-3 text-muted-foreground shrink-0 mt-0.5" />
-                  <span className="text-muted-foreground">{f}</span>
-                </li>
-              ))}
-            </ul>
-            <div className="border-t pt-3 grid grid-cols-3 gap-2 text-center">
-              {[
-                { label: "Starter", price: "$19", scope: "1 sport", testId: "text-starter-price" },
-                { label: "Growth", price: "$39", scope: "2–3 sports", testId: "text-growth-price" },
-                { label: "Pro", price: "$59", scope: "4–7 sports", testId: "text-pro-price" },
-              ].map(t => (
-                <div key={t.label} className="bg-muted/40 rounded-md p-2">
-                  <p className="font-mono text-[10px] text-muted-foreground uppercase tracking-wide mb-0.5">{t.label}</p>
-                  <p className="font-mono font-bold text-sm" data-testid={t.testId}>{t.price}</p>
-                  <p className="text-[10px] text-muted-foreground">{t.scope}</p>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {TIERS.map(tier => (
+          <Card key={tier.key} data-testid={tier.testId}>
+            <CardHeader className="pb-3">
+              <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">{tier.label}</p>
+              <p className="font-mono text-3xl font-bold" data-testid={`text-price-${tier.key}`}>{tier.price}</p>
+              <p className="text-xs text-muted-foreground">{tier.priceNote}</p>
+              <p className="text-xs font-mono text-muted-foreground">{tier.rateLimit}</p>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {tier.key !== 'free' && (
+                <div>
+                  <p className="text-xs font-mono text-muted-foreground mb-2">Demo key</p>
+                  <CopyKeyButton value={tier.demoKey} testId={tier.demoKeyTestId} />
                 </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Interactive picker + dynamic upgrade CTA */}
-      <div className="mt-6 p-4 border border-border rounded-md bg-muted/20 space-y-4">
-        <div>
-          <p className="text-xs font-mono text-muted-foreground uppercase tracking-widest mb-2">
-            Pick your sports — price updates live
-          </p>
-          <div className="flex flex-wrap gap-2" data-testid="sport-picker">
-            {SPORT_OPTIONS.map(s => {
-              const active = selected.has(s.slug);
-              return (
-                <button
-                  key={s.slug}
-                  type="button"
-                  onClick={() => toggle(s.slug)}
-                  data-testid={`toggle-sport-${s.slug}`}
-                  className={[
-                    'rounded-md border px-3 py-1.5 text-xs font-mono font-semibold transition-opacity',
-                    active ? s.color : 'bg-muted/40 text-muted-foreground border-border opacity-50',
-                  ].join(' ')}
+              )}
+              {tier.key === 'free' && (
+                <div>
+                  <p className="text-xs font-mono text-muted-foreground mb-2">Demo key</p>
+                  <CopyKeyButton value={tier.demoKey} testId={tier.demoKeyTestId} />
+                </div>
+              )}
+              <ul className="space-y-1.5 text-xs">
+                {tier.features.map(f => (
+                  <li key={f} className="flex items-start gap-2">
+                    <Check className="h-3 w-3 text-muted-foreground shrink-0 mt-0.5" />
+                    <span className="text-muted-foreground">{f}</span>
+                  </li>
+                ))}
+              </ul>
+              {tier.key === 'free' ? (
+                <Button variant="outline" className="w-full" onClick={() => scrollTo("data-api-endpoints")}>
+                  {tier.cta}
+                </Button>
+              ) : (
+                <Button
+                  className="w-full"
+                  variant={tier.ctaVariant}
+                  data-testid={`button-upgrade-${tier.key}`}
+                  disabled={isCheckingOut === tier.key}
+                  onClick={() => handleUpgrade(tier.key)}
                 >
-                  {s.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="text-xs text-muted-foreground" data-testid="text-sport-count">
-              {count === 0
-                ? 'Select at least 1 sport to continue'
-                : `${count} sport${count === 1 ? '' : 's'} selected`}
-            </p>
-            {count > 0 && (
-              <p className="font-mono font-bold text-lg mt-0.5" data-testid="text-live-price">
-                {tier.name} — ${tier.price}/mo
-              </p>
-            )}
-          </div>
-          <Button
-            disabled={!upgradeEnabled || isCheckingOut}
-            data-testid="button-upgrade-pro"
-            onClick={handleUpgrade}
-          >
-            {isCheckingOut
-              ? <Loader2 className="h-4 w-4 animate-spin" />
-              : count === 0
-              ? 'Select a sport to upgrade'
-              : isAuthenticated
-              ? `Upgrade — ${tier.name} $${tier.price}/mo`
-              : 'Sign in to upgrade'}
-          </Button>
-        </div>
-
-        <p className="text-xs text-muted-foreground">
-          1 sport = $19/mo · 2–3 sports = $39/mo · 4–7 sports = $59/mo · billed monthly · cancel anytime
-        </p>
+                  {isCheckingOut === tier.key
+                    ? <Loader2 className="h-4 w-4 animate-spin" />
+                    : isAuthenticated ? tier.cta : 'Sign in to upgrade'}
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        ))}
       </div>
+
+      <p className="text-xs text-muted-foreground mt-4">
+        Billed monthly · cancel anytime · all tiers include all 7 sports
+      </p>
     </section>
   );
 }
@@ -873,7 +1066,7 @@ export default function Developer() {
               REST · JSON
             </div>
             <div className="flex items-center bg-muted/60 rounded-full px-4 py-1.5 text-sm font-mono text-muted-foreground">
-              Free + Pro
+              Free + Data + Pro
             </div>
           </div>
         </div>
@@ -931,12 +1124,17 @@ export default function Developer() {
                 <span className="text-muted-foreground">{"{endpoint}"}</span>
               </p>
               <p className="text-sm text-muted-foreground">
+                <span className="font-mono text-foreground">teams</span>,{" "}
+                <span className="font-mono text-foreground">players</span>,{" "}
+                <span className="font-mono text-foreground">schedule</span>,{" "}
                 <span className="font-mono text-foreground">probabilities</span>,{" "}
                 <span className="font-mono text-foreground">patterns</span>,{" "}
-                <span className="font-mono text-foreground">player-props</span>,{" "}
+                <span className="font-mono text-foreground">historical</span>{" "}(Free) ·{" "}
+                <span className="font-mono text-foreground">player-stats</span>,{" "}
+                <span className="font-mono text-foreground">injuries</span>{" "}(Data) ·{" "}
+                <span className="font-mono text-foreground">signals</span>,{" "}
                 <span className="font-mono text-foreground">value-bets</span>,{" "}
-                <span className="font-mono text-foreground">historical</span>,{" "}
-                <span className="font-mono text-foreground">signals</span>{" "}(Pro)
+                <span className="font-mono text-foreground">player-props</span>{" "}(Pro)
               </p>
             </div>
             <div>
@@ -1043,6 +1241,101 @@ export default function Developer() {
               requestCode={SIGNALS_TODAY_REQUEST}
               responseCode={SIGNALS_TODAY_RESPONSE}
               endpointKey="signals-today"
+            />
+          </div>
+        </section>
+
+        {/* Data API Endpoints */}
+        <section id="data-api-endpoints" data-testid="section-data-api-endpoints">
+          <h2 className="font-mono text-xl font-semibold mb-1">Data API</h2>
+          <p className="text-sm text-muted-foreground mb-6">
+            Structured roster, schedule, and player data. Free endpoints work without a paid key — Data and Pro tier endpoints require <span className="font-mono text-foreground">x-api-key: DATA_KEY</span> or <span className="font-mono text-foreground">x-api-key: PRO_KEY</span>.
+          </p>
+          <div className="space-y-4">
+            <EndpointCard
+              method="GET"
+              path="/v1/{sport}/teams"
+              description="All teams in the league, including league name, city, conference, and division. Useful for building team pickers and validating team IDs against player or schedule data."
+              tier="FREE"
+              requestCode={TEAMS_REQUEST}
+              responseCode={TEAMS_RESPONSE}
+              endpointKey="teams"
+            />
+            <EndpointCard
+              method="GET"
+              path="/v1/{sport}/players"
+              description="Current roster for all teams in the league. Returns player name, team, position, availability status, and injury description. ACTIVE players are included alongside injured players."
+              tier="FREE"
+              requestCode={PLAYERS_REQUEST}
+              responseCode={PLAYERS_RESPONSE}
+              endpointKey="players"
+            />
+            <EndpointCard
+              method="GET"
+              path="/v1/{sport}/schedule"
+              description="Upcoming scheduled games plus completed results from the past 48 hours, including final scores. Use ?date_start and ?date_end to query specific date ranges. Filter by ?status=FINAL or ?status=SCHEDULED."
+              tier="FREE"
+              params={[
+                { name: "status", type: "string", description: "FINAL or SCHEDULED — filters by match status" },
+                { name: "date_start", type: "ISO date", description: "Start of date range (e.g. 2026-04-01)" },
+                { name: "date_end", type: "ISO date", description: "End of date range (e.g. 2026-04-30)" },
+                { name: "limit", type: "integer", description: "Max results, default 50" },
+              ]}
+              requestCode={SCHEDULE_REQUEST}
+              responseCode={SCHEDULE_RESPONSE}
+              endpointKey="schedule"
+            />
+            <EndpointCard
+              method="GET"
+              path="/v1/accuracy"
+              description="Aggregate model accuracy across all sports. Returns overall win rate, Brier score (lower is better), last-7-day rate, best winning streak, and a per-league breakdown."
+              tier="FREE"
+              note="No sport prefix. Cross-sport endpoint."
+              requestCode={ACCURACY_REQUEST}
+              responseCode={ACCURACY_RESPONSE}
+              endpointKey="accuracy"
+            />
+            <EndpointCard
+              method="GET"
+              path="/v1/{sport}/player-stats"
+              description="Per-game player boxscores — points, rebounds, assists, shooting splits, plus/minus, and minutes. Sorted by most recent game date. Requires Data or Pro tier key."
+              tier="DATA + PRO"
+              params={[
+                { name: "limit", type: "integer", description: "1–200, default 50" },
+                { name: "player_name", type: "string", description: "Filter by player name (partial match)" },
+                { name: "date_start", type: "ISO date", description: "Start of date range" },
+                { name: "date_end", type: "ISO date", description: "End of date range" },
+              ]}
+              requestCode={PLAYERSTATS_REQUEST}
+              responseCode={PLAYERSTATS_RESPONSE}
+              endpointKey="player-stats"
+            />
+            <EndpointCard
+              method="GET"
+              path="/v1/{sport}/injuries"
+              description="Full player availability roster — returns ACTIVE players alongside injured players by default. Use ?status= to filter to a specific availability status. Response key is 'availability'. Requires Data or Pro tier key."
+              tier="DATA + PRO"
+              params={[
+                { name: "status", type: "string", description: "ACTIVE | OUT | QUESTIONABLE | DOUBTFUL — filter by status" },
+              ]}
+              requestCode={INJURIES_REQUEST}
+              responseCode={INJURIES_RESPONSE}
+              endpointKey="injuries"
+            />
+            <EndpointCard
+              method="GET"
+              path="/v1/track-record"
+              description="Full paginated prediction history across all sports. Graded predictions show WIN or LOSS with is_machine_correct=true/false. Ungraded upcoming games show PENDING with is_machine_correct=null. Includes analytics_win_prob and model_version. Requires Pro tier key."
+              tier="PRO ONLY"
+              note="No sport prefix. Cross-sport endpoint. Filter by ?league=NBA."
+              params={[
+                { name: "limit", type: "integer", description: "1–200, default 50" },
+                { name: "offset", type: "integer", description: "Pagination offset, default 0" },
+                { name: "league", type: "string", description: "Filter by league slug e.g. NBA, EPL" },
+              ]}
+              requestCode={TRACKRECORD_REQUEST}
+              responseCode={TRACKRECORD_RESPONSE}
+              endpointKey="track-record"
             />
           </div>
         </section>
@@ -1214,16 +1507,21 @@ export default function Developer() {
             <p className="text-xs font-mono text-muted-foreground uppercase tracking-widest mb-3">Endpoint coverage — all 7 sports</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
               {[
+                { ep: "teams", tier: "Free", desc: "Team list with league, city, conference" },
+                { ep: "players", tier: "Free", desc: "Full roster with availability status" },
+                { ep: "schedule", tier: "Free", desc: "Upcoming + completed scores (48h)" },
                 { ep: "probabilities", tier: "Free", desc: "Win prob, spread & over/under projections" },
                 { ep: "patterns", tier: "Free", desc: "ATS trends, rest splits, strength splits" },
                 { ep: "historical", tier: "Free", desc: "Past predictions and graded results" },
+                { ep: "player-stats", tier: "Data", desc: "Per-game boxscores — pts, reb, ast, splits" },
+                { ep: "injuries", tier: "Data", desc: "Full availability — ACTIVE + injured players" },
                 { ep: "signals", tier: "Pro", desc: "Pick, edge %, Kelly fraction, signal strength" },
                 { ep: "player-props", tier: "Pro", desc: "OVER/UNDER props with confidence score" },
                 { ep: "value-bets", tier: "Pro", desc: "POST your odds → get edge % back" },
               ].map(({ ep, tier, desc }) => (
                 <div key={ep} className="flex items-start gap-2">
                   <Badge
-                    variant={tier === "Pro" ? "default" : "secondary"}
+                    variant={tier === "Pro" ? "default" : tier === "Data" ? "outline" : "secondary"}
                     className="font-mono text-[9px] uppercase shrink-0 mt-0.5"
                   >
                     {tier}
