@@ -624,7 +624,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           rationaleBullets: prediction.rationaleBullets as string[],
           fullAnalysis: prediction.fullAnalysis,
           factorWeights,
-          oddsLoggedAt: prediction.oddsLoggedAt ?? null,
+          oddsLoggedAt: prediction.oddsLoggedAt ?? prediction.analysisAt ?? null,
         },
         isGold,
         userPick: userPick ? {
@@ -933,7 +933,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           rationaleBullets: prediction.rationaleBullets as string[],
           fullAnalysis: prediction.fullAnalysis,
           factorWeights,
-          oddsLoggedAt: prediction.oddsLoggedAt ?? null,
+          oddsLoggedAt: prediction.oddsLoggedAt ?? prediction.analysisAt ?? null,
         },
         isGold,
         userPick: userPick ? { 
@@ -1029,7 +1029,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           rawConfidencePct: prediction.rawConfidencePct,
           rationaleBullets: prediction.rationaleBullets as string[],
           fullAnalysis: showFullAnalysis ? prediction.fullAnalysis : null,
-          oddsLoggedAt: prediction.oddsLoggedAt ?? null,
+          oddsLoggedAt: prediction.oddsLoggedAt ?? prediction.analysisAt ?? null,
         },
         isGold,
         userPick: userPick ? { 
@@ -1142,7 +1142,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               fullAnalysis: pred.fullAnalysis || null,
               projectedHomeScore: spread?.predictedHomeScore ?? null,
               projectedAwayScore: spread?.predictedAwayScore ?? null,
-              oddsLoggedAt: pred.oddsLoggedAt ?? null,
+              oddsLoggedAt: pred.oddsLoggedAt ?? pred.analysisAt ?? null,
             },
             userPick: {
               choice: pick.choice,
