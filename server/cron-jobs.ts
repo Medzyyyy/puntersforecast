@@ -1403,6 +1403,10 @@ async function checkAndNotifyOddsReady() {
   }
 }
 
+// Model version used for weight lookup in backtesting — must stay in sync with
+// MODEL_VERSION in server/services/ml/weight-manager.ts.
+const BACKTEST_MODEL_VERSION = "v2.0";
+
 // ── Weekly Backtesting ────────────────────────────────────────────────────────
 // Runs every Sunday at 06:00 UTC. Queries all graded predictions that have a
 // stored feature vector, re-applies the current model weights (logistic
@@ -1462,10 +1466,10 @@ async function runWeeklyBacktest() {
         const weightsResult = await pool.query<{ coef: unknown }>(
           `SELECT coef
            FROM model_coeffs
-           WHERE model_version = 'v2.0' AND league = $1
+           WHERE model_version = $1 AND league = $2
            ORDER BY updated_at DESC
            LIMIT 1`,
-          [league]
+          [BACKTEST_MODEL_VERSION, league]
         );
 
         // Build ModelWeights — fall back to zero intercept + empty coefficients so
@@ -1520,7 +1524,7 @@ async function runWeeklyBacktest() {
 
         await storage.createBacktestRun({
           runAt,
-          modelVersion: "v2.0",
+          modelVersion: BACKTEST_MODEL_VERSION,
           league,
           totalMatches: validCount,
           correct,
