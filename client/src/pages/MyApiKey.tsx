@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Check, Copy, Eye, EyeOff, Key, Zap, ExternalLink, Lock, Rocket } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, Key, Zap, ExternalLink, Lock, Rocket, ChevronDown, Database, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -161,6 +161,7 @@ export default function MyApiKey() {
   const search = useSearch();
   const justUpgraded = new URLSearchParams(search).get("upgraded") === "1";
   const [selected, setSelected] = useState<Set<string>>(new Set<string>());
+  const [includedExpanded, setIncludedExpanded] = useState(false);
 
   function toggleSport(slug: string) {
     setSelected(prev => {
@@ -468,6 +469,111 @@ export default function MyApiKey() {
                 <p className="text-xs text-muted-foreground">
                   1 sport = $19/mo · 2–3 sports = $39/mo · 4–7 sports = $59/mo · billed monthly · cancel anytime
                 </p>
+
+                {/* What's included — expandable */}
+                <div className="border border-border rounded-md overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setIncludedExpanded(v => !v)}
+                    aria-expanded={includedExpanded}
+                    aria-controls="included-panel"
+                    className="w-full flex items-center justify-between px-4 py-3 text-left hover-elevate"
+                    data-testid="button-toggle-included"
+                  >
+                    <span className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
+                      What's included in your subscription
+                    </span>
+                    <ChevronDown
+                      className={`h-4 w-4 text-muted-foreground transition-transform ${includedExpanded ? "rotate-180" : ""}`}
+                    />
+                  </button>
+
+                  {includedExpanded && (
+                    <div
+                      id="included-panel"
+                      className="border-t border-border px-4 py-4 space-y-5"
+                      data-testid="panel-included"
+                    >
+                      {/* Raw structured data */}
+                      <div>
+                        <div className="flex items-center gap-2 mb-2">
+                          <Database className="h-3.5 w-3.5 text-muted-foreground" />
+                          <p className="font-mono text-xs uppercase tracking-widest text-foreground">
+                            Raw structured data
+                          </p>
+                        </div>
+                        <p className="text-xs text-muted-foreground mb-2.5">
+                          Cleaned, normalised data sourced from official league feeds — delivered as JSON, ready to drop into your app.
+                        </p>
+                        <ul className="space-y-1.5 text-xs text-muted-foreground">
+                          {[
+                            "Teams, rosters & abbreviations",
+                            "Schedules & upcoming fixtures",
+                            "Player rosters & positions",
+                            "Per-game player boxscores (player-stats)",
+                            "Live & historical injury reports",
+                            "Final scores & match results",
+                          ].map(item => (
+                            <li key={item} className="flex items-start gap-2">
+                              <Check className="h-3 w-3 text-foreground shrink-0 mt-0.5" />
+                              <span>{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      {/* PuntersForecast original analytics */}
+                      <div>
+                        <div className="flex items-center gap-2 mb-2">
+                          <Sparkles className="h-3.5 w-3.5 text-foreground" />
+                          <p className="font-mono text-xs uppercase tracking-widest text-foreground">
+                            PuntersForecast original analytics
+                          </p>
+                        </div>
+                        <p className="text-xs text-muted-foreground mb-2.5">
+                          Our proprietary models — calculated and served by us. You won't find these numbers anywhere else.
+                        </p>
+                        <ul className="space-y-1.5 text-xs text-muted-foreground">
+                          {[
+                            "Win probabilities & model confidence (probabilities)",
+                            "Edge % vs market odds (value-bets — Pro)",
+                            "Trading signals with Kelly fraction (signals — Pro)",
+                            "Player prop predictions OVER/UNDER (player-props — Pro)",
+                            "Team betting patterns & ATS trends (patterns)",
+                            "Historical model accuracy & Brier scores (accuracy)",
+                            "Full WIN/LOSS/PENDING track record (track-record — Pro)",
+                          ].map(item => (
+                            <li key={item} className="flex items-start gap-2">
+                              <Check className="h-3 w-3 text-foreground shrink-0 mt-0.5" />
+                              <span>{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      {/* Sport coverage */}
+                      <div className="bg-muted/30 rounded-md p-3">
+                        <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-2">
+                          Available across
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {SPORT_OPTIONS.map(s => (
+                            <span
+                              key={s.slug}
+                              className={`rounded-md border px-2 py-0.5 text-[10px] font-mono font-semibold ${s.color}`}
+                              data-testid={`badge-included-sport-${s.slug}`}
+                            >
+                              {s.label}
+                            </span>
+                          ))}
+                        </div>
+                        <p className="text-[11px] text-muted-foreground mt-2">
+                          You only pay for the sports you select above. Free tier endpoints work across all 7 sports automatically.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </CardContent>
             </Card>
           )}
