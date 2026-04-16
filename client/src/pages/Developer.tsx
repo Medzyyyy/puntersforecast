@@ -878,68 +878,61 @@ function EndpointCard({
 }
 
 
-const TIERS = [
+const ALL_SPORT_SLUGS = ['nba', 'epl', 'nfl', 'afl', 'mlb', 'nhl', 'nrl'];
+const SPORT_LABELS: Record<string, string> = {
+  nba: 'NBA', epl: 'EPL', nfl: 'NFL', afl: 'AFL', mlb: 'MLB', nhl: 'NHL', nrl: 'NRL',
+};
+
+const PLANS = [
   {
-    key: 'free',
-    label: 'Free',
-    price: '$0',
-    priceNote: '/ month · all 7 sports',
-    rateLimit: '60 req / hour',
-    endpoints: ['teams', 'players', 'schedule', 'probabilities', 'patterns', 'historical', 'accuracy'],
-    features: [
-      '/teams — team list with league, city, conference',
-      '/players — roster with availability + injury status',
-      '/schedule — completed scores + upcoming fixtures',
-      '/probabilities — win prob, spread, over/under',
-      '/patterns — ATS trends, rest splits, form',
-      '/historical — past predictions with graded results',
-      '/accuracy — Brier score, win rate, per-league',
-    ],
-    cta: 'Start Free',
-    ctaVariant: 'outline' as const,
-    demoKey: 'FREE_KEY',
-    demoKeyTestId: 'button-copy-free-key',
-    testId: 'card-tier-free',
-  },
-  {
-    key: 'data',
-    label: 'Data',
+    key: 'single',
+    label: '1 Sport',
     price: '$19',
-    priceNote: '/ month · all 7 sports',
+    maxSports: 1,
     rateLimit: '250 req / hour',
-    endpoints: ['teams', 'players', 'schedule', 'probabilities', 'patterns', 'historical', 'accuracy', 'player-stats', 'injuries'],
-    features: [
-      'All Free endpoints',
-      '/player-stats — per-game boxscores, sport-aware fields',
-      '/injuries — full availability: ACTIVE + injured players',
-      '?status=OUT|QUESTIONABLE|DOUBTFUL|ACTIVE filter',
-      'Historical data only — no live score streaming',
-    ],
-    cta: 'Upgrade to Data',
-    ctaVariant: 'default' as const,
     demoKey: 'DATA_KEY',
     demoKeyTestId: 'button-copy-data-key',
-    testId: 'card-tier-data',
+    testId: 'card-tier-single',
+    features: [
+      'All free endpoints',
+      '/player-stats — per-game boxscores',
+      '/injuries — full availability roster',
+      '250 req / hour',
+    ],
   },
   {
-    key: 'pro',
-    label: 'Pro',
-    price: '$49',
-    priceNote: '/ month · all 7 sports',
-    rateLimit: '750 req / hour',
-    endpoints: ['teams', 'players', 'schedule', 'probabilities', 'patterns', 'historical', 'accuracy', 'player-stats', 'injuries', 'signals', 'value-bets', 'player-props', 'track-record'],
+    key: 'bundle',
+    label: '2–3 Sports',
+    price: '$39',
+    maxSports: 3,
+    rateLimit: '250 req / hour',
+    demoKey: 'DATA_KEY',
+    demoKeyTestId: 'button-copy-data-key-bundle',
+    testId: 'card-tier-bundle',
     features: [
-      'All Data endpoints',
-      '/signals — pick, edge %, Kelly fraction, signal strength',
-      '/player-props — OVER/UNDER props with confidence scores',
-      '/value-bets — POST your odds → get edge % back',
-      '/track-record — full WIN/LOSS/PENDING history + analytics_win_prob',
+      'All free endpoints',
+      '/player-stats — per-game boxscores',
+      '/injuries — full availability roster',
+      '250 req / hour',
     ],
-    cta: 'Upgrade to Pro',
-    ctaVariant: 'default' as const,
+  },
+  {
+    key: 'all',
+    label: 'All 7 Sports',
+    price: '$59',
+    maxSports: 7,
+    rateLimit: '750 req / hour',
     demoKey: 'PRO_KEY',
     demoKeyTestId: 'button-copy-pro-key',
-    testId: 'card-tier-pro',
+    testId: 'card-tier-all',
+    features: [
+      'All Data endpoints',
+      '/signals — pick, edge %, Kelly fraction',
+      '/player-props — OVER/UNDER with confidence',
+      '/value-bets — POST your odds → get edge %',
+      '/track-record — full WIN/LOSS/PENDING history',
+      '750 req / hour',
+    ],
   },
 ];
 
@@ -947,16 +940,37 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
   const { isAuthenticated } = useAuth();
   const { showLoginModal } = useAuthModal();
   const { toast } = useToast();
-  const [isCheckingOut, setIsCheckingOut] = useState<string | null>(null);
+  const [activePlan, setActivePlan] = useState<string | null>(null);
+  const [selectedSports, setSelectedSports] = useState<string[]>([]);
+  const [isCheckingOut, setIsCheckingOut] = useState(false);
 
-  async function handleUpgrade(tierKey: string) {
-    if (!isAuthenticated) {
-      showLoginModal();
+  function toggleSport(slug: string, maxSports: number) {
+    setSelectedSports(prev => {
+      if (prev.includes(slug)) return prev.filter(s => s !== slug);
+      if (prev.length >= maxSports) return prev; // cap at max
+      return [...prev, slug];
+    });
+  }
+
+  function handleSelectPlan(planKey: string) {
+    if (!isAuthenticated) { showLoginModal(); return; }
+    if (planKey === 'all') {
+      setSelectedSports(ALL_SPORT_SLUGS);
+    } else {
+      setSelectedSports([]);
+    }
+    setActivePlan(planKey);
+  }
+
+  async function handleCheckout() {
+    if (!isAuthenticated) { showLoginModal(); return; }
+    if (selectedSports.length === 0) {
+      toast({ title: 'Select at least one sport', variant: 'destructive' });
       return;
     }
-    setIsCheckingOut(tierKey);
+    setIsCheckingOut(true);
     try {
-      const res = await apiRequest('POST', '/api/developer/checkout', { tier: tierKey });
+      const res = await apiRequest('POST', '/api/developer/checkout', { sports: selectedSports });
       const data = await res.json();
       if (data.url) {
         window.location.href = data.url;
@@ -964,18 +978,19 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
         throw new Error(data.error ?? 'Checkout failed');
       }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Could not start checkout';
-      toast({ title: 'Upgrade failed', description: message, variant: 'destructive' });
+      toast({ title: 'Checkout failed', description: err instanceof Error ? err.message : 'Please try again', variant: 'destructive' });
     } finally {
-      setIsCheckingOut(null);
+      setIsCheckingOut(false);
     }
   }
+
+  const currentPlan = PLANS.find(p => p.key === activePlan);
 
   return (
     <section id="pricing" data-testid="section-pricing">
       <h2 className="font-mono text-xl font-semibold mb-1">Pricing</h2>
       <p className="text-sm text-muted-foreground mb-3">
-        Three tiers. All 7 sports. No per-sport add-ons.
+        Pay only for the sports you need.
       </p>
       <p className="text-xs text-muted-foreground mb-6">
         Not sure yet?{" "}
@@ -985,63 +1000,132 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
         — every pick we have ever made, publicly graded.
       </p>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {TIERS.map(tier => (
-          <Card key={tier.key} data-testid={tier.testId}>
+      {/* Plan cards */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        {/* Free plan */}
+        <Card data-testid="card-tier-free">
+          <CardHeader className="pb-3">
+            <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Free</p>
+            <p className="font-mono text-3xl font-bold" data-testid="text-price-free">$0</p>
+            <p className="text-xs text-muted-foreground">/ month · all 7 sports</p>
+            <p className="text-xs font-mono text-muted-foreground">60 req / hour</p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div>
+              <p className="text-xs font-mono text-muted-foreground mb-2">Demo key</p>
+              <CopyKeyButton value="FREE_KEY" testId="button-copy-free-key" />
+            </div>
+            <ul className="space-y-1.5 text-xs">
+              {['teams, players, schedule', 'probabilities, patterns', 'historical, accuracy'].map(f => (
+                <li key={f} className="flex items-start gap-2">
+                  <Check className="h-3 w-3 text-muted-foreground shrink-0 mt-0.5" />
+                  <span className="text-muted-foreground">{f}</span>
+                </li>
+              ))}
+            </ul>
+            <Button variant="outline" className="w-full" onClick={() => scrollTo("data-api-endpoints")}>
+              Start Free
+            </Button>
+          </CardContent>
+        </Card>
+
+        {PLANS.map(plan => (
+          <Card key={plan.key} data-testid={plan.testId} className={activePlan === plan.key ? 'ring-1 ring-foreground/20' : ''}>
             <CardHeader className="pb-3">
-              <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">{tier.label}</p>
-              <p className="font-mono text-3xl font-bold" data-testid={`text-price-${tier.key}`}>{tier.price}</p>
-              <p className="text-xs text-muted-foreground">{tier.priceNote}</p>
-              <p className="text-xs font-mono text-muted-foreground">{tier.rateLimit}</p>
+              <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">{plan.label}</p>
+              <p className="font-mono text-3xl font-bold" data-testid={`text-price-${plan.key}`}>{plan.price}</p>
+              <p className="text-xs text-muted-foreground">/ month</p>
+              <p className="text-xs font-mono text-muted-foreground">{plan.rateLimit}</p>
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
                 <p className="text-xs font-mono text-muted-foreground mb-2">Demo key</p>
-                <CopyKeyButton value={tier.demoKey} testId={tier.demoKeyTestId} />
+                <CopyKeyButton value={plan.demoKey} testId={plan.demoKeyTestId} />
               </div>
               <ul className="space-y-1.5 text-xs">
-                {tier.features.map(f => (
+                {plan.features.map(f => (
                   <li key={f} className="flex items-start gap-2">
                     <Check className="h-3 w-3 text-muted-foreground shrink-0 mt-0.5" />
                     <span className="text-muted-foreground">{f}</span>
                   </li>
                 ))}
               </ul>
-              <div>
-                <p className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest mb-1.5">Endpoints</p>
-                <div className="flex flex-wrap gap-1">
-                  {tier.endpoints.map(ep => (
-                    <span key={ep} className="text-[9px] font-mono bg-muted rounded px-1.5 py-0.5 text-muted-foreground">
-                      {ep}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              {tier.key === 'free' ? (
-                <Button variant="outline" className="w-full" onClick={() => scrollTo("data-api-endpoints")}>
-                  {tier.cta}
-                </Button>
-              ) : (
-                <Button
-                  className="w-full"
-                  variant={tier.ctaVariant}
-                  data-testid={`button-upgrade-${tier.key}`}
-                  disabled={isCheckingOut === tier.key}
-                  onClick={() => handleUpgrade(tier.key)}
-                >
-                  {isCheckingOut === tier.key
-                    ? <Loader2 className="h-4 w-4 animate-spin" />
-                    : isAuthenticated ? tier.cta : 'Sign in to upgrade'}
-                </Button>
-              )}
+              <Button
+                className="w-full"
+                variant={activePlan === plan.key ? 'default' : 'outline'}
+                data-testid={`button-select-${plan.key}`}
+                onClick={() => handleSelectPlan(plan.key)}
+              >
+                {isAuthenticated ? `Select ${plan.label}` : 'Sign in to upgrade'}
+              </Button>
             </CardContent>
           </Card>
         ))}
       </div>
 
-      <div className="mt-4 space-y-1">
+      {/* Sport picker — shown when a paid plan is selected */}
+      {activePlan && currentPlan && (
+        <Card className="mb-4" data-testid="card-sport-picker">
+          <CardHeader className="pb-3">
+            <p className="font-mono text-sm font-semibold">
+              Choose your sport{currentPlan.maxSports > 1 ? 's' : ''}{' '}
+              <span className="text-muted-foreground font-normal">
+                ({currentPlan.key === 'all' ? 'all 7 included' : `pick up to ${currentPlan.maxSports}`})
+              </span>
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              {ALL_SPORT_SLUGS.map(slug => {
+                const checked = selectedSports.includes(slug);
+                const disabled = currentPlan.key === 'all' || (!checked && selectedSports.length >= currentPlan.maxSports);
+                return (
+                  <button
+                    key={slug}
+                    data-testid={`button-sport-${slug}`}
+                    disabled={disabled}
+                    onClick={() => toggleSport(slug, currentPlan.maxSports)}
+                    className={[
+                      'font-mono text-xs px-3 py-1.5 rounded-md border transition-colors',
+                      checked
+                        ? 'bg-foreground text-background border-foreground'
+                        : 'bg-background text-muted-foreground border-border',
+                      disabled && !checked ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer hover-elevate',
+                    ].join(' ')}
+                  >
+                    {SPORT_LABELS[slug]}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+              <p className="text-xs text-muted-foreground">
+                {selectedSports.length === 0
+                  ? 'No sports selected'
+                  : `${selectedSports.map(s => SPORT_LABELS[s]).join(', ')} · ${currentPlan.price}/mo`}
+              </p>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" onClick={() => setActivePlan(null)} data-testid="button-cancel-sport-picker">
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={selectedSports.length === 0 || isCheckingOut}
+                  onClick={handleCheckout}
+                  data-testid="button-checkout"
+                >
+                  {isCheckingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : `Subscribe · ${currentPlan.price}/mo`}
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="mt-2 space-y-1">
         <p className="text-xs text-muted-foreground">
-          Billed monthly · cancel anytime · all tiers include all 7 sports
+          Billed monthly · cancel anytime · 1 sport $19 · 2–3 sports $39 · all 7 sports $59
         </p>
         <p className="text-xs text-muted-foreground">
           Historical data only — no live score streaming · No player photos · No odds data

@@ -11151,76 +11151,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
         await storage.updateUser(userId, { stripeCustomerId: customerId });
       }
 
-      // New tier-based pricing: { tier: 'data' | 'pro' }
-      const tierParam = req.body?.tier;
-      if (tierParam === 'data' || tierParam === 'pro') {
-        if (tierParam === 'data' && keyRecord.tier === 'data') {
-          return res.status(400).json({ error: 'Already on Data tier' });
-        }
-        const unitAmount = tierParam === 'data' ? 1900 : 4900;
-        const planLabel = tierParam === 'data' ? 'Data' : 'Pro';
-        const description = tierParam === 'data'
-          ? 'All 7 sports · 250 req/hr · player-stats, injuries, schedule, accuracy · billed monthly'
-          : 'All 7 sports · 750 req/hr · signals, value-bets, player-props, track-record · billed monthly';
+      // Sport-count-based pricing
+      // price_1TMhACFTkjcuVDFkxHa6ndPP  →  1 sport   · $19/mo
+      // price_1TMhAFFTkjcuVDFkj8PcGrg7  →  2–3 sports · $39/mo
+      // price_1TMhAHFTkjcuVDFkLjcS5h9W  →  all 7      · $59/mo
+      const PRICE_IDS: Record<string, string> = {
+        '1':   'price_1TMhACFTkjcuVDFkxHa6ndPP',
+        '2-3': 'price_1TMhAFFTkjcuVDFkj8PcGrg7',
+        'all': 'price_1TMhAHFTkjcuVDFkLjcS5h9W',
+      };
 
-        const session = await stripe.checkout.sessions.create({
-          customer: customerId,
-          mode: 'subscription',
-          line_items: [{
-            price_data: {
-              currency: 'usd',
-              product_data: {
-                name: `PuntersForecast API — ${planLabel}`,
-                description,
-                metadata: { product: 'developer_api', tier: tierParam },
-              },
-              unit_amount: unitAmount,
-              recurring: { interval: 'month' },
-            },
-            quantity: 1,
-          }],
-          metadata: {
-            userId,
-            apiKey: keyRecord.key,
-            newTier: tierParam,
-          },
-          success_url: `${origin}/my-api?upgraded=1`,
-          cancel_url: `${origin}/developer#pricing`,
-        });
-
-        return res.json({ url: session.url });
-      }
-
-      // Legacy sports-based pricing: { sports: string[] }
       const VALID_SLUGS = ['nba', 'epl', 'nfl', 'afl', 'mlb', 'nhl', 'nrl'];
       const rawSports: string[] = Array.isArray(req.body?.sports) ? req.body.sports : [];
-      const selectedSports = [...new Set(rawSports.filter((s: string) => VALID_SLUGS.includes(s)))];
+
+      // Legacy tier-only shorthand: tier:'data' → 1 sport stub, tier:'pro' → all sports
+      const tierParam = req.body?.tier as string | undefined;
+      let selectedSports: string[] = [...new Set(rawSports.filter((s: string) => VALID_SLUGS.includes(s)))];
+      if (selectedSports.length === 0 && tierParam === 'pro') selectedSports = VALID_SLUGS;
       if (selectedSports.length === 0) {
-        return res.status(400).json({ error: 'Provide tier (data|pro) or at least one sport slug' });
+        return res.status(400).json({ error: 'Provide at least one sport slug in the sports[] array' });
       }
 
       const count = selectedSports.length;
-      const unitAmount = count === 1 ? 1900 : count <= 3 ? 3900 : 5900;
-      const planLabel = count === 1 ? 'Starter' : count <= 3 ? 'Growth' : 'Pro';
+      const priceKey = count === 1 ? '1' : count <= 3 ? '2-3' : 'all';
+      const priceId = PRICE_IDS[priceKey];
       const sportLabel = selectedSports.map((s: string) => s.toUpperCase()).join(', ');
-      const sportCount = `${count} sport${count === 1 ? '' : 's'}`;
 
       const session = await stripe.checkout.sessions.create({
         customer: customerId,
         mode: 'subscription',
-        line_items: [{
-          price_data: {
-            currency: 'usd',
-            product_data: {
-              name: `PuntersForecast Developer API — ${planLabel}`,
-              description: `${sportLabel} · ${sportCount} · 750 req/hr · signals, value-bets, injuries, player props · billed monthly`,
-              metadata: { product: 'developer_api', tier: planLabel.toLowerCase(), sports: sportLabel },
-            },
-            unit_amount: unitAmount,
-            recurring: { interval: 'month' },
-          },
-          quantity: 1,
-        }],
+        line_items: [{ price: priceId, quantity: 1 }],
         metadata: {
           userId,
           apiKey: keyRecord.key,
