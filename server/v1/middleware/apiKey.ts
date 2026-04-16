@@ -173,9 +173,10 @@ export function apiKeyMiddleware(req: Request, res: Response, next: NextFunction
     res.status(401).json({
       error: 'API key required',
       code: 'MISSING_KEY',
-      hint: 'Pass your key as the x-api-key request header.',
+      hint: 'Pass your key as the x-api-key request header. To test immediately, use the built-in demo key below.',
+      trial_key: 'FREE_KEY',
+      trial_note: 'x-api-key: FREE_KEY gives free-tier access (60 req/hr) with no sign-up required.',
       sign_up: 'https://www.puntersforecast.com/developer',
-      note: 'Free-tier keys are available at no cost. Sign up at the URL above to get yours.',
     });
     return;
   }

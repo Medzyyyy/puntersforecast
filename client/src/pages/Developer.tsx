@@ -1590,9 +1590,18 @@ export default function Developer() {
           <div className="border-t pt-10">
             <h2 className="font-mono text-xl font-semibold mb-1">Authentication</h2>
             <p className="text-sm text-muted-foreground mb-4">
-              All requests require an{" "}
+              Every request must include an{" "}
               <span className="font-mono text-foreground">x-api-key</span> header.
+              A built-in demo key lets you start immediately — no account required.
             </p>
+            <div className="bg-muted/30 border border-border rounded-md px-4 py-3 mb-4 flex flex-col gap-1.5">
+              <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Demo key — free tier · 60 req/hr · no sign-up needed</p>
+              <CopyKeyButton value="FREE_KEY" testId="button-copy-demo-key" />
+              <p className="font-mono text-[10px] text-muted-foreground">
+                Use <span className="text-foreground">x-api-key: FREE_KEY</span> to call any free-tier endpoint right now.
+                For a persistent key tied to your account, sign up below.
+              </p>
+            </div>
             <CodeBlock code={AUTH_CODE} language="bash" className="mb-6 max-w-sm" />
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
