@@ -42,7 +42,18 @@ type PropDef = {
     | "assists"
     | "threePointersMade"
     | "goals"
-    | "shots";
+    | "shots"
+    | "shotsOnTarget"
+    | "disposals"
+    | "marks"
+    | "passingYards"
+    | "rushingYards"
+    | "receivingYards"
+    | "receptions"
+    | "hits"
+    | "rbi"
+    | "homeRuns"
+    | "strikeoutsPitcher";
   /** label written to player_prop_predictions.prop_type */
   label: string;
 };
@@ -63,6 +74,28 @@ const SPORT_PROPS: Record<string, PropDef[]> = {
     { column: "points", label: "points" },
     { column: "goals", label: "goals" },
     { column: "assists", label: "assists" },
+  ],
+  EPL: [
+    { column: "goals", label: "goals" },
+    { column: "shots", label: "shots" },
+    { column: "shotsOnTarget", label: "shots_on_target" },
+  ],
+  NFL: [
+    { column: "passingYards", label: "passing_yards" },
+    { column: "rushingYards", label: "rushing_yards" },
+    { column: "receivingYards", label: "receiving_yards" },
+    { column: "receptions", label: "receptions" },
+  ],
+  AFL: [
+    { column: "disposals", label: "disposals" },
+    { column: "marks", label: "marks" },
+    { column: "goals", label: "goals" },
+  ],
+  MLB: [
+    { column: "hits", label: "hits" },
+    { column: "rbi", label: "rbi" },
+    { column: "homeRuns", label: "home_runs" },
+    { column: "strikeoutsPitcher", label: "pitcher_strikeouts" },
   ],
 };
 

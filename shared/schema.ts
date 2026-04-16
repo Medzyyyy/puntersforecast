@@ -403,7 +403,45 @@ export const playerGameStats = pgTable("player_game_stats", {
   yellowCards: integer("yellow_cards"),
   redCards: integer("red_cards"),
   saves: integer("saves"), // For goalkeepers
-  
+
+  // AFL-specific stats
+  disposals: integer("disposals"),
+  kicks: integer("kicks"),
+  handballs: integer("handballs"),
+  marks: integer("marks"),
+  behinds: integer("behinds"),
+  hitOuts: integer("hit_outs"),
+
+  // NFL-specific stats
+  passingYards: integer("passing_yards"),
+  passingTouchdowns: integer("passing_touchdowns"),
+  passAttempts: integer("pass_attempts"),
+  passCompletions: integer("pass_completions"),
+  interceptionsThrown: integer("interceptions_thrown"),
+  rushingYards: integer("rushing_yards"),
+  rushingTouchdowns: integer("rushing_touchdowns"),
+  rushingAttempts: integer("rushing_attempts"),
+  receivingYards: integer("receiving_yards"),
+  receivingTouchdowns: integer("receiving_touchdowns"),
+  receptions: integer("receptions"),
+  targets: integer("targets"),
+
+  // MLB-specific stats (batting)
+  atBats: integer("at_bats"),
+  hits: integer("hits"),
+  runs: integer("runs"),
+  rbi: integer("rbi"),
+  homeRuns: integer("home_runs"),
+  walks: integer("walks"),
+  strikeoutsBatter: integer("strikeouts_batter"),
+  stolenBases: integer("stolen_bases"),
+  // MLB pitching
+  inningsPitched: varchar("innings_pitched"),
+  earnedRuns: integer("earned_runs"),
+  strikeoutsPitcher: integer("strikeouts_pitcher"),
+  walksPitcher: integer("walks_pitcher"),
+  hitsAllowed: integer("hits_allowed"),
+
   // Metadata
   isStarter: boolean("is_starter").notNull().default(false),
   position: varchar("position"), // Position played

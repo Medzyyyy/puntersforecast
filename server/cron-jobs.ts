@@ -21,7 +21,14 @@ import { getESPNOddsMap, lookupMoneyline } from "./services/espn-odds";
 import { getAFLNRLOddsMap } from "./services/odds-api";
 import { syncRostersAndInjuriesForSports } from "./services/roster-injury-sync";
 import { generatePropProjectionsForSports } from "./services/prop-projector";
-import { backfillPlayerStats, backfillNRLPlayerStats } from "./services/player-stats-backfill";
+import {
+  backfillPlayerStats,
+  backfillNRLPlayerStats,
+  backfillEPLPlayerStats,
+  backfillNFLPlayerStats,
+  backfillAFLPlayerStats,
+  backfillMLBPlayerStats,
+} from "./services/player-stats-backfill";
 
 // Module-level timestamp: tracks last time AFL team patterns were recomputed via
 // sync-event trigger. Used to avoid redundant runs within the same hour.
@@ -1831,6 +1838,30 @@ export async function nightlyDataSync(): Promise<void> {
     await backfillNRLPlayerStats(30);
   } catch (err) {
     console.error("[NIGHTLY-DATA-SYNC] NRL stats backfill failed:", err);
+  }
+  try {
+    console.log("[NIGHTLY-DATA-SYNC] Step 1/4c: EPL player-stats backfill (30 most recent games)");
+    await backfillEPLPlayerStats(30);
+  } catch (err) {
+    console.error("[NIGHTLY-DATA-SYNC] EPL stats backfill failed:", err);
+  }
+  try {
+    console.log("[NIGHTLY-DATA-SYNC] Step 1/4d: NFL player-stats backfill (30 most recent games)");
+    await backfillNFLPlayerStats(30);
+  } catch (err) {
+    console.error("[NIGHTLY-DATA-SYNC] NFL stats backfill failed:", err);
+  }
+  try {
+    console.log("[NIGHTLY-DATA-SYNC] Step 1/4e: AFL player-stats backfill (30 most recent games)");
+    await backfillAFLPlayerStats(30);
+  } catch (err) {
+    console.error("[NIGHTLY-DATA-SYNC] AFL stats backfill failed:", err);
+  }
+  try {
+    console.log("[NIGHTLY-DATA-SYNC] Step 1/4f: MLB player-stats backfill (30 most recent games)");
+    await backfillMLBPlayerStats(30);
+  } catch (err) {
+    console.error("[NIGHTLY-DATA-SYNC] MLB stats backfill failed:", err);
   }
 
   // 2 + 3) Rosters and injuries

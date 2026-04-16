@@ -309,3 +309,326 @@ export async function backfillNRLPlayerStats(
   console.log(`[NRL BACKFILL] Complete — processed: ${processed}, successful: ${successful}, failed: ${failed}, skipped: ${skipped}`);
   return { processed, successful, failed, skipped };
 }
+
+/**
+ * Backfill player stats for completed EPL matches via ESPN soccer summary.
+ */
+export async function backfillEPLPlayerStats(
+  limit: number = 30,
+  dryRun: boolean = false,
+): Promise<{ processed: number; successful: number; failed: number; skipped: number }> {
+  console.log(`[EPL BACKFILL] Starting EPL player stats backfill (limit: ${limit}, dryRun: ${dryRun})`);
+  let processed = 0, successful = 0, failed = 0, skipped = 0;
+
+  const completedMatches = await db
+    .select({
+      id: matches.id,
+      externalId: matches.externalId,
+      homeTeamId: matches.homeTeamId,
+      awayTeamId: matches.awayTeamId,
+    })
+    .from(matches)
+    .where(and(
+      eq(matches.league, 'EPL'),
+      eq(matches.status, 'FINAL'),
+      isNotNull(matches.externalId),
+    ))
+    .orderBy(sql`${matches.startTime} DESC`)
+    .limit(500);
+
+  console.log(`[EPL BACKFILL] Found ${completedMatches.length} completed EPL matches`);
+  const { fetchEPLPlayerStats } = await import('./espn-epl');
+
+  for (const match of completedMatches) {
+    if (processed >= limit) break;
+    const existing = await storage.getPlayerGameStatsByMatch(match.id);
+    const covered = new Set(existing.map((s: any) => s.teamId));
+    if (covered.has(match.homeTeamId) && covered.has(match.awayTeamId)) {
+      skipped++;
+      continue;
+    }
+    processed++;
+
+    try {
+      const homeTeam = await storage.getTeam(match.homeTeamId);
+      const awayTeam = await storage.getTeam(match.awayTeamId);
+      if (!homeTeam || !awayTeam) { failed++; continue; }
+
+      const rows = await fetchEPLPlayerStats(
+        match.externalId!,
+        match.id,
+        homeTeam.espnTeamId ?? null,
+        awayTeam.espnTeamId ?? null,
+        match.homeTeamId,
+        match.awayTeamId,
+      );
+      const filtered = rows.filter((r: any) => !covered.has(r.teamId));
+      if (filtered.length === 0) { failed++; continue; }
+
+      if (!dryRun) {
+        await storage.savePlayerGameStats(filtered);
+        console.log(`[EPL BACKFILL] Saved ${filtered.length} rows for ${match.id}`);
+      }
+      successful++;
+      await new Promise(r => setTimeout(r, 400));
+    } catch (err) {
+      console.error(`[EPL BACKFILL] Error on ${match.id}:`, err);
+      failed++;
+    }
+  }
+  console.log(`[EPL BACKFILL] Complete — processed=${processed} successful=${successful} failed=${failed} skipped=${skipped}`);
+  return { processed, successful, failed, skipped };
+}
+
+/**
+ * Backfill player stats for completed NFL matches via ESPN summary.
+ */
+export async function backfillNFLPlayerStats(
+  limit: number = 30,
+  dryRun: boolean = false,
+): Promise<{ processed: number; successful: number; failed: number; skipped: number }> {
+  console.log(`[NFL BACKFILL] Starting NFL player stats backfill (limit: ${limit}, dryRun: ${dryRun})`);
+  let processed = 0, successful = 0, failed = 0, skipped = 0;
+
+  const completedMatches = await db
+    .select({
+      id: matches.id,
+      externalId: matches.externalId,
+      homeTeamId: matches.homeTeamId,
+      awayTeamId: matches.awayTeamId,
+    })
+    .from(matches)
+    .where(and(
+      eq(matches.league, 'NFL'),
+      eq(matches.status, 'FINAL'),
+      isNotNull(matches.externalId),
+    ))
+    .orderBy(sql`${matches.startTime} DESC`)
+    .limit(500);
+
+  console.log(`[NFL BACKFILL] Found ${completedMatches.length} completed NFL matches`);
+  const { fetchNFLPlayerStats } = await import('./espn-nfl');
+
+  for (const match of completedMatches) {
+    if (processed >= limit) break;
+    const existing = await storage.getPlayerGameStatsByMatch(match.id);
+    const covered = new Set(existing.map((s: any) => s.teamId));
+    if (covered.has(match.homeTeamId) && covered.has(match.awayTeamId)) {
+      skipped++;
+      continue;
+    }
+    processed++;
+
+    try {
+      const homeTeam = await storage.getTeam(match.homeTeamId);
+      const awayTeam = await storage.getTeam(match.awayTeamId);
+      if (!homeTeam || !awayTeam) { failed++; continue; }
+
+      const rows = await fetchNFLPlayerStats(
+        match.externalId!,
+        match.id,
+        homeTeam.espnTeamId ?? null,
+        awayTeam.espnTeamId ?? null,
+        match.homeTeamId,
+        match.awayTeamId,
+      );
+      const filtered = rows.filter((r: any) => !covered.has(r.teamId));
+      if (filtered.length === 0) { failed++; continue; }
+
+      if (!dryRun) {
+        await storage.savePlayerGameStats(filtered);
+        console.log(`[NFL BACKFILL] Saved ${filtered.length} rows for ${match.id}`);
+      }
+      successful++;
+      await new Promise(r => setTimeout(r, 400));
+    } catch (err) {
+      console.error(`[NFL BACKFILL] Error on ${match.id}:`, err);
+      failed++;
+    }
+  }
+  console.log(`[NFL BACKFILL] Complete — processed=${processed} successful=${successful} failed=${failed} skipped=${skipped}`);
+  return { processed, successful, failed, skipped };
+}
+
+/**
+ * Backfill player stats for completed AFL matches via afltables scraper.
+ *
+ * AFL teams have no ESPN IDs, so we resolve the game URL using the home team
+ * name → afltables slug + match date, then fetch the boxscore HTML.
+ */
+export async function backfillAFLPlayerStats(
+  limit: number = 30,
+  dryRun: boolean = false,
+): Promise<{ processed: number; successful: number; failed: number; skipped: number }> {
+  console.log(`[AFL BACKFILL] Starting AFL player stats backfill (limit: ${limit}, dryRun: ${dryRun})`);
+  let processed = 0, successful = 0, failed = 0, skipped = 0;
+
+  const completedMatches = await db
+    .select({
+      id: matches.id,
+      externalId: matches.externalId,
+      homeTeamId: matches.homeTeamId,
+      awayTeamId: matches.awayTeamId,
+      startTime: matches.startTime,
+    })
+    .from(matches)
+    .where(and(
+      eq(matches.league, 'AFL'),
+      eq(matches.status, 'FINAL'),
+    ))
+    .orderBy(sql`${matches.startTime} DESC`)
+    .limit(300);
+
+  console.log(`[AFL BACKFILL] Found ${completedMatches.length} completed AFL matches`);
+  const { findAFLGameLink, getAFLGamePlayerStats } = await import('./afltables');
+
+  for (const match of completedMatches) {
+    if (processed >= limit) break;
+    const existing = await storage.getPlayerGameStatsByMatch(match.id);
+    const covered = new Set(existing.map((s: any) => s.teamId));
+    if (covered.has(match.homeTeamId) && covered.has(match.awayTeamId)) {
+      skipped++;
+      continue;
+    }
+    processed++;
+
+    try {
+      const homeTeam = await storage.getTeam(match.homeTeamId);
+      const awayTeam = await storage.getTeam(match.awayTeamId);
+      if (!homeTeam || !awayTeam) { failed++; continue; }
+
+      const dateIso = match.startTime.toISOString();
+      const year = match.startTime.getUTCFullYear();
+      const gameUrl = await findAFLGameLink(homeTeam.name, awayTeam.name, dateIso, year);
+      if (!gameUrl) {
+        console.log(`[AFL BACKFILL] No game URL for ${homeTeam.name} v ${awayTeam.name} (${dateIso.slice(0,10)})`);
+        failed++;
+        continue;
+      }
+
+      const game = await getAFLGamePlayerStats(gameUrl);
+      if (!game) { failed++; continue; }
+
+      const buildRows = (players: any[], teamId: string) =>
+        players
+          .filter(p => p.name && !covered.has(teamId))
+          .map(p => ({
+            matchId: match.id,
+            teamId,
+            playerName: p.name,
+            playerApiId: null,
+            position: null,
+            isStarter: false,
+            minutes: "",
+            disposals: p.disposals ?? null,
+            kicks: p.kicks ?? null,
+            handballs: p.handballs ?? null,
+            marks: p.marks ?? null,
+            goals: p.goals ?? null,
+            behinds: p.behinds ?? null,
+            hitOuts: p.hitOuts ?? null,
+            tackles: p.tackles ?? null,
+          }));
+
+      const rows = [
+        ...buildRows(game.homePlayerStats, match.homeTeamId),
+        ...buildRows(game.awayPlayerStats, match.awayTeamId),
+      ];
+
+      if (rows.length === 0) { failed++; continue; }
+
+      if (!dryRun) {
+        await storage.savePlayerGameStats(rows);
+        console.log(`[AFL BACKFILL] Saved ${rows.length} rows for ${match.id}`);
+      }
+      successful++;
+      await new Promise(r => setTimeout(r, 1000)); // be polite to afltables.com
+    } catch (err) {
+      console.error(`[AFL BACKFILL] Error on ${match.id}:`, err);
+      failed++;
+    }
+  }
+  console.log(`[AFL BACKFILL] Complete — processed=${processed} successful=${successful} failed=${failed} skipped=${skipped}`);
+  return { processed, successful, failed, skipped };
+}
+
+/**
+ * Backfill player stats for completed MLB matches via MLB Stats API.
+ *
+ * matches.externalId for MLB is `mlb-{gamePk}`; we strip the prefix to get the
+ * integer gamePk used by statsapi.mlb.com.
+ */
+export async function backfillMLBPlayerStats(
+  limit: number = 30,
+  dryRun: boolean = false,
+): Promise<{ processed: number; successful: number; failed: number; skipped: number }> {
+  console.log(`[MLB BACKFILL] Starting MLB player stats backfill (limit: ${limit}, dryRun: ${dryRun})`);
+  let processed = 0, successful = 0, failed = 0, skipped = 0;
+
+  const completedMatches = await db
+    .select({
+      id: matches.id,
+      externalId: matches.externalId,
+      homeTeamId: matches.homeTeamId,
+      awayTeamId: matches.awayTeamId,
+    })
+    .from(matches)
+    .where(and(
+      eq(matches.league, 'MLB'),
+      eq(matches.status, 'FINAL'),
+      isNotNull(matches.externalId),
+    ))
+    .orderBy(sql`${matches.startTime} DESC`)
+    .limit(500);
+
+  console.log(`[MLB BACKFILL] Found ${completedMatches.length} completed MLB matches`);
+  const { fetchMLBPlayerStats } = await import('./mlb-stats');
+
+  for (const match of completedMatches) {
+    if (processed >= limit) break;
+    const existing = await storage.getPlayerGameStatsByMatch(match.id);
+    const covered = new Set(existing.map((s: any) => s.teamId));
+    if (covered.has(match.homeTeamId) && covered.has(match.awayTeamId)) {
+      skipped++;
+      continue;
+    }
+    processed++;
+
+    try {
+      const homeTeam = await storage.getTeam(match.homeTeamId);
+      const awayTeam = await storage.getTeam(match.awayTeamId);
+      if (!homeTeam || !awayTeam) { failed++; continue; }
+
+      // matches.externalId for MLB stores the ESPN event id (e.g. "401814958").
+      const espnEventId = String(match.externalId).replace(/^mlb-/, "");
+      if (!/^\d+$/.test(espnEventId)) {
+        console.warn(`[MLB BACKFILL] Skipping ${match.id}: bad externalId ${match.externalId}`);
+        failed++;
+        continue;
+      }
+
+      const rows = await fetchMLBPlayerStats(
+        espnEventId,
+        match.id,
+        homeTeam.espnTeamId ?? null,
+        awayTeam.espnTeamId ?? null,
+        match.homeTeamId,
+        match.awayTeamId,
+      );
+      const filtered = rows.filter((r: any) => !covered.has(r.teamId));
+      if (filtered.length === 0) { failed++; continue; }
+
+      if (!dryRun) {
+        await storage.savePlayerGameStats(filtered);
+        console.log(`[MLB BACKFILL] Saved ${filtered.length} rows for ${match.id}`);
+      }
+      successful++;
+      await new Promise(r => setTimeout(r, 400));
+    } catch (err) {
+      console.error(`[MLB BACKFILL] Error on ${match.id}:`, err);
+      failed++;
+    }
+  }
+  console.log(`[MLB BACKFILL] Complete — processed=${processed} successful=${successful} failed=${failed} skipped=${skipped}`);
+  return { processed, successful, failed, skipped };
+}

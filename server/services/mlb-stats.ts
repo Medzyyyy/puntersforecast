@@ -343,3 +343,139 @@ export const getMLBTeamSeasonStats = memoizee(getMLBTeamSeasonStatsUncached, {
   maxAge: 60 * 60 * 1000,
   normalizer: (args) => `${args[0]}-${args[1]}`,
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Player boxscore (used by nightly stats backfill)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const MLB_ESPN_SUMMARY_BASE = "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb";
+
+export interface MLBPlayerStatRow {
+  matchId: string;
+  teamId: string;
+  playerName: string;
+  playerApiId: string | null;
+  position: string | null;
+  isStarter: boolean;
+  minutes: string;
+  // Batting
+  atBats: number | null;
+  hits: number | null;
+  runs: number | null;
+  rbi: number | null;
+  homeRuns: number | null;
+  walks: number | null;
+  strikeoutsBatter: number | null;
+  stolenBases: number | null;
+  // Pitching
+  inningsPitched: string | null;
+  earnedRuns: number | null;
+  strikeoutsPitcher: number | null;
+  walksPitcher: number | null;
+  hitsAllowed: number | null;
+}
+
+/**
+ * Fetch ESPN MLB summary boxscore for an event and parse per-player batting +
+ * pitching stats. `espnEventId` is the ESPN event ID stored in
+ * `matches.externalId` (e.g. "401814958").
+ *
+ * ESPN MLB stat-group keys (verified):
+ *   batting:  ["hits-atBats","atBats","runs","hits","RBIs","homeRuns","walks","strikeouts","pitches","avg","onBasePct","slugAvg"]
+ *   pitching: ["fullInnings.partInnings","hits","runs","earnedRuns","walks","strikeouts","homeRuns","pitches-strikes","ERA","pitches"]
+ */
+export async function fetchMLBPlayerStats(
+  espnEventId: string | number,
+  matchId: string,
+  espnHomeTeamId: string | null,
+  espnAwayTeamId: string | null,
+  internalHomeTeamId: string,
+  internalAwayTeamId: string,
+): Promise<MLBPlayerStatRow[]> {
+  let data: any = null;
+  try {
+    const res = await fetch(`${MLB_ESPN_SUMMARY_BASE}/summary?event=${espnEventId}`, {
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) return [];
+    data = await res.json();
+  } catch {
+    return [];
+  }
+
+  const teamGroups = data?.boxscore?.players;
+  if (!Array.isArray(teamGroups) || teamGroups.length === 0) return [];
+
+  const num = (idx: number, stats: string[]): number | null => {
+    if (idx < 0) return null;
+    const v = stats[idx];
+    if (v === undefined || v === null || v === "-" || v === "") return null;
+    const n = parseInt(String(v).split(/[\-\/]/)[0], 10);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  // playerName -> partial row (a player may appear in both batting + pitching groups)
+  const byPlayer = new Map<string, MLBPlayerStatRow>();
+
+  for (const teamGroup of teamGroups) {
+    const espnTeamId = String(teamGroup.team?.id ?? "");
+    let teamId: string | null = null;
+    if (espnHomeTeamId && espnTeamId === espnHomeTeamId) teamId = internalHomeTeamId;
+    else if (espnAwayTeamId && espnTeamId === espnAwayTeamId) teamId = internalAwayTeamId;
+    else {
+      const ho = String(teamGroup.homeAway ?? "").toLowerCase();
+      if (ho === "home") teamId = internalHomeTeamId;
+      else if (ho === "away") teamId = internalAwayTeamId;
+    }
+    if (!teamId) continue;
+
+    for (const grp of teamGroup.statistics ?? []) {
+      const groupType = String(grp.type ?? grp.name ?? "").toLowerCase();
+      const keys: string[] = Array.isArray(grp.keys) ? grp.keys : [];
+      const idx = (k: string) => keys.indexOf(k);
+
+      for (const a of grp.athletes ?? []) {
+        const ath = a.athlete ?? {};
+        if (!ath.displayName) continue;
+        const stats: string[] = Array.isArray(a.stats) ? a.stats : [];
+        const key = `${teamId}|${ath.displayName}`;
+        let row = byPlayer.get(key);
+        if (!row) {
+          row = {
+            matchId,
+            teamId,
+            playerName: ath.displayName,
+            playerApiId: ath.id ? String(ath.id) : null,
+            position: ath.position?.abbreviation ?? null,
+            isStarter: a.starter === true,
+            minutes: "",
+            atBats: null, hits: null, runs: null, rbi: null, homeRuns: null,
+            walks: null, strikeoutsBatter: null, stolenBases: null,
+            inningsPitched: null, earnedRuns: null, strikeoutsPitcher: null,
+            walksPitcher: null, hitsAllowed: null,
+          };
+          byPlayer.set(key, row);
+        }
+
+        if (groupType.includes("bat")) {
+          row.atBats = num(idx("atBats"), stats);
+          row.hits = num(idx("hits"), stats);
+          row.runs = num(idx("runs"), stats);
+          row.rbi = num(idx("RBIs"), stats);
+          row.homeRuns = num(idx("homeRuns"), stats);
+          row.walks = num(idx("walks"), stats);
+          row.strikeoutsBatter = num(idx("strikeouts"), stats);
+        } else if (groupType.includes("pitch")) {
+          const ipIdx = idx("fullInnings.partInnings");
+          row.inningsPitched = ipIdx >= 0 ? String(stats[ipIdx] ?? "") : null;
+          row.hitsAllowed = num(idx("hits"), stats);
+          row.earnedRuns = num(idx("earnedRuns"), stats);
+          row.walksPitcher = num(idx("walks"), stats);
+          row.strikeoutsPitcher = num(idx("strikeouts"), stats);
+        }
+      }
+    }
+  }
+
+  return Array.from(byPlayer.values());
+}

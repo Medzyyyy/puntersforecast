@@ -289,3 +289,106 @@ export async function getEPLInjuries(homeTeamName: string, awayTeamName: string)
 
   return combined;
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Player boxscore (used by nightly stats backfill)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface EPLPlayerStatRow {
+  matchId: string;
+  teamId: string;
+  playerName: string;
+  playerApiId: string | null;
+  position: string | null;
+  isStarter: boolean;
+  minutes: string;
+  goals: number | null;
+  shots: number | null;
+  shotsOnTarget: number | null;
+  passes: number | null;
+  passesCompleted: number | null;
+  tackles: number | null;
+  interceptions: number | null;
+  foulsCommitted: number | null;
+  foulsSuffered: number | null;
+  yellowCards: number | null;
+  redCards: number | null;
+  saves: number | null;
+}
+
+/**
+ * Fetch ESPN soccer summary boxscore and parse per-player stats.
+ * `espnEventId` is the ESPN event ID stored in matches.externalId for EPL.
+ */
+export async function fetchEPLPlayerStats(
+  espnEventId: string,
+  matchId: string,
+  espnHomeTeamId: string | null,
+  espnAwayTeamId: string | null,
+  internalHomeTeamId: string,
+  internalAwayTeamId: string,
+): Promise<EPLPlayerStatRow[]> {
+  const data = await makeApiRequest(`${SUMMARY_BASE_URL}/summary?event=${espnEventId}`);
+  // ESPN soccer summary: per-player stats are under `rosters[].roster[].stats`
+  // (an array of `{name, value, displayValue}` objects), NOT under `boxscore.players`.
+  const rosters = data?.rosters;
+  if (!Array.isArray(rosters) || rosters.length === 0) return [];
+
+  const pickNum = (statsArr: any[], ...names: string[]): number | null => {
+    for (const n of names) {
+      const s = statsArr.find((x: any) => x?.name === n);
+      if (s && s.value !== undefined && s.value !== null) {
+        const v = Number(s.value);
+        if (Number.isFinite(v)) return v;
+      }
+    }
+    return null;
+  };
+
+  const rows: EPLPlayerStatRow[] = [];
+
+  for (const rosterGroup of rosters) {
+    const espnTeamId = String(rosterGroup.team?.id ?? "");
+    let teamId: string | null = null;
+    if (espnHomeTeamId && espnTeamId === espnHomeTeamId) teamId = internalHomeTeamId;
+    else if (espnAwayTeamId && espnTeamId === espnAwayTeamId) teamId = internalAwayTeamId;
+    else if (rosterGroup.homeAway === "home") teamId = internalHomeTeamId;
+    else if (rosterGroup.homeAway === "away") teamId = internalAwayTeamId;
+    if (!teamId) continue;
+
+    const players = rosterGroup.roster ?? [];
+    for (const p of players) {
+      const ath = p.athlete ?? {};
+      if (!ath.displayName) continue;
+      const statsArr: any[] = Array.isArray(p.stats) ? p.stats : [];
+      const appearances = pickNum(statsArr, "appearances");
+      const subIn = pickNum(statsArr, "subIns") ?? 0;
+      // Skip unused subs (no appearance) so our rolling-window math stays clean.
+      if (!appearances && !subIn && !p.starter && !p.subbedIn) continue;
+
+      rows.push({
+        matchId,
+        teamId,
+        playerName: ath.displayName,
+        playerApiId: ath.id ? String(ath.id) : null,
+        position: p.position?.abbreviation ?? null,
+        isStarter: p.starter === true,
+        minutes: "", // ESPN soccer summary does not expose per-player minutes
+        goals: pickNum(statsArr, "totalGoals", "goals"),
+        shots: pickNum(statsArr, "totalShots", "shots"),
+        shotsOnTarget: pickNum(statsArr, "shotsOnTarget"),
+        passes: pickNum(statsArr, "totalPasses", "passes"),
+        passesCompleted: pickNum(statsArr, "accuratePasses"),
+        tackles: pickNum(statsArr, "totalTackles", "tackles"),
+        interceptions: pickNum(statsArr, "totalInterceptions", "interceptions"),
+        foulsCommitted: pickNum(statsArr, "foulsCommitted"),
+        foulsSuffered: pickNum(statsArr, "foulsSuffered"),
+        yellowCards: pickNum(statsArr, "yellowCards"),
+        redCards: pickNum(statsArr, "redCards"),
+        saves: pickNum(statsArr, "saves"),
+      });
+    }
+  }
+
+  return rows;
+}
