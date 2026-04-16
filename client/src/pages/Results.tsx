@@ -5,6 +5,7 @@ import { CheckCircle2, XCircle, Minus, TrendingUp, Activity, ArrowUpDown } from 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DataCoverageBox } from "@/components/DataCoverageBox";
 import { Input } from "@/components/ui/input";
 import {
   LineChart, Line, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine, Cell,
@@ -879,6 +880,9 @@ export default function Results() {
           Every prediction the machine has ever made — public, unedited, unfiltered. Written to the DB before match start. Updated daily.
         </p>
       </div>
+
+      {/* Data coverage by sport */}
+      <DataCoverageBox />
 
       {/* Three-tab layout */}
       <Tabs defaultValue="match-predictions">

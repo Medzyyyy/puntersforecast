@@ -19,6 +19,9 @@ import { computeAllTeamPatterns, computeTeamPatterns } from "./services/team-pat
 import { fetchUpcomingMatchWeather, backfillHistoricalWeather } from "./services/weather-service";
 import { getESPNOddsMap, lookupMoneyline } from "./services/espn-odds";
 import { getAFLNRLOddsMap } from "./services/odds-api";
+import { syncRostersAndInjuriesForSports } from "./services/roster-injury-sync";
+import { generatePropProjectionsForSports } from "./services/prop-projector";
+import { backfillPlayerStats, backfillNRLPlayerStats } from "./services/player-stats-backfill";
 
 // Module-level timestamp: tracks last time AFL team patterns were recomputed via
 // sync-event trigger. Used to avoid redundant runs within the same hour.
@@ -1795,6 +1798,71 @@ async function computeLeagueStats() {
   }
 }
 
+/**
+ * Nightly Data Sync — Phase 1 (NBA / NHL / NRL)
+ *
+ * Runs sequentially each night to keep the data API populated:
+ *   1) Player-stats backfill — pulls boxscores for recently-finished games
+ *   2) Roster sync — derives active rosters from the freshly-backfilled stats
+ *   3) Injury sync — overlays ESPN injury reports onto player_impact
+ *   4) Prop projections — generates rolling-avg-based projections for upcoming games
+ *
+ * Each step is wrapped in try/catch so a partial failure does not block the others.
+ * Public so it can be triggered manually from an admin endpoint or test harness.
+ */
+export async function nightlyDataSync(): Promise<void> {
+  const sports = ["NBA", "NHL", "NRL"];
+  console.log(`[NIGHTLY-DATA-SYNC] Starting nightly data sync for ${sports.join(", ")}`);
+  const startedAt = Date.now();
+
+  // 1) Stats backfill.
+  //    - backfillPlayerStats() is currently NBA-only (the underlying SQL filters on league='NBA').
+  //    - NRL has its own dedicated backfill function.
+  //    - NHL stats arrive via the live match-sync ingestion path when boxscores finalize, so
+  //      no separate nightly NHL backfill is required for now.
+  try {
+    console.log("[NIGHTLY-DATA-SYNC] Step 1/4: NBA player-stats backfill (50 most recent games)");
+    await backfillPlayerStats(50);
+  } catch (err) {
+    console.error("[NIGHTLY-DATA-SYNC] NBA stats backfill failed:", err);
+  }
+  try {
+    console.log("[NIGHTLY-DATA-SYNC] Step 1/4b: NRL player-stats backfill (last 30 days)");
+    await backfillNRLPlayerStats(30);
+  } catch (err) {
+    console.error("[NIGHTLY-DATA-SYNC] NRL stats backfill failed:", err);
+  }
+
+  // 2 + 3) Rosters and injuries
+  try {
+    console.log("[NIGHTLY-DATA-SYNC] Step 2-3/4: rosters + injuries");
+    const results = await syncRostersAndInjuriesForSports(sports);
+    for (const r of results) {
+      console.log(
+        `[NIGHTLY-DATA-SYNC]   ${r.sport}: rosters=${r.rosters_upserted}, injuries=${r.injuries_applied}, errors=${r.errors.length}`,
+      );
+    }
+  } catch (err) {
+    console.error("[NIGHTLY-DATA-SYNC] Roster/injury sync failed:", err);
+  }
+
+  // 4) Prop projections for upcoming games
+  try {
+    console.log("[NIGHTLY-DATA-SYNC] Step 4/4: prop projections");
+    const results = await generatePropProjectionsForSports(sports);
+    for (const r of results) {
+      console.log(
+        `[NIGHTLY-DATA-SYNC]   ${r.league}: ${r.rows_inserted} props across ${r.matches_processed} matches`,
+      );
+    }
+  } catch (err) {
+    console.error("[NIGHTLY-DATA-SYNC] Prop projections failed:", err);
+  }
+
+  const elapsedSec = Math.round((Date.now() - startedAt) / 1000);
+  console.log(`[NIGHTLY-DATA-SYNC] Completed in ${elapsedSec}s`);
+}
+
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
 
@@ -1942,6 +2010,17 @@ export function initializeCronJobs() {
   // persists per-team transfer context (squad values, recent transfers) to the DB.
   cron.schedule("0 1 * * *", computeLeagueStats, { timezone: "UTC" });
   console.log("[CRON] Scheduled: League stats snapshot daily at 01:00 UTC");
+
+  // Nightly Data Sync — keeps the public data API populated for NBA/NHL/NRL.
+  // Runs at 00:00 UTC: stats backfill → rosters → injuries → prop projections.
+  cron.schedule("0 0 * * *", async () => {
+    try {
+      await nightlyDataSync();
+    } catch (err) {
+      console.error("[CRON] Nightly data sync failed:", err);
+    }
+  }, { timezone: "UTC" });
+  console.log("[CRON] Scheduled: Nightly data sync (rosters/injuries/stats/props) daily at 00:00 UTC");
 
   cron.schedule("0 6 * * 0", runWeeklyBacktest, { timezone: "UTC" });
   console.log("[CRON] Scheduled: Weekly backtest run every Sunday at 06:00 UTC");

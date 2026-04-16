@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { getActiveSports } from './config/sports';
 import { API_KEY_STORE, API_VERSION, apiKeyMiddleware, requirePro } from './middleware/apiKey';
 import { getTradingSignals, TradingSignal } from './services/sportsApiService';
+import { getDataCoverage } from './services/dataCoverage';
 import sportRouter from './routes/sport';
 import { db } from '../db';
 import { grading, predictions, matches, teams } from '@shared/schema';
@@ -80,10 +81,13 @@ router.get('/status', (_req: Request, res: Response) => {
     }),
     cross_sport_endpoints: [
       { path: '/v1/status', tier: 'public' },
+      { path: '/v1/data-coverage', tier: 'public' },
       { path: '/v1/accuracy', tier: 'free' },
       { path: '/v1/track-record', tier: 'pro' },
       { path: '/v1/signals/today', tier: 'pro' },
     ],
+    data_coverage_url: 'https://www.puntersforecast.com/v1/data-coverage',
+    data_coverage_note: 'Per-sport availability of rosters, injuries, player-stats, and player-props. Some endpoints return empty arrays for sports where the underlying data has not yet been backfilled — see data-coverage for current status.',
     tiers: {
       free: {
         requests_per_hour: 60,
@@ -106,6 +110,22 @@ router.get('/status', (_req: Request, res: Response) => {
     },
     timestamp: new Date().toISOString(),
   });
+});
+
+// GET /data-coverage — public, no auth. Lets the website + customers see
+// per-sport data availability so they don't get confused by empty endpoints.
+router.get('/data-coverage', async (_req: Request, res: Response) => {
+  try {
+    res.setHeader('Cache-Control', 'public, max-age=300'); // 5 min cache
+    const coverage = await getDataCoverage();
+    res.json(coverage);
+  } catch (err) {
+    res.status(503).json({
+      error: 'Data temporarily unavailable',
+      code: 'DATA_UNAVAILABLE',
+      retry_after_seconds: 60,
+    });
+  }
 });
 
 router.get('/admin/usage', (req: Request, res: Response) => {
