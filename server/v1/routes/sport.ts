@@ -82,6 +82,8 @@ router.param('sport', (req: SportRequest, res: Response, next, slug: string) => 
 
 router.get('/:sport/status', async (req: SportRequest, res: Response) => {
   const sport = req.sport!;
+  // Never cache — timestamp must always be fresh
+  res.setHeader('Cache-Control', 'no-store');
   try {
     const health = await getSportHealthStats(sport);
 
@@ -102,10 +104,13 @@ router.get('/:sport/status', async (req: SportRequest, res: Response) => {
     res.json({
       api: 'PuntersForecast API',
       version: API_VERSION,
+      base_url: 'https://www.puntersforecast.com',
       sport: sport.name,
       sport_slug: sport.slug,
       status: 'operational',
       draw_possible: sport.drawPossible,
+      auth_required: true,
+      auth_note: 'All endpoints require an x-api-key header. Free-tier keys are available at no cost — sign up at https://www.puntersforecast.com/developer',
       pipeline: {
         last_prediction_at: health.last_prediction_at,
         games_today: health.matches_today,
@@ -115,15 +120,15 @@ router.get('/:sport/status', async (req: SportRequest, res: Response) => {
       tiers: {
         free: {
           requests_per_hour: 60,
-          endpoints: ['teams', 'players', 'schedule', 'probabilities', 'patterns', 'historical', 'accuracy'],
+          endpoints: ['status', 'teams', 'players', 'schedule', 'probabilities', 'patterns', 'historical', 'accuracy'],
         },
         data: {
           requests_per_hour: 250,
-          endpoints: ['teams', 'players', 'schedule', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy'],
+          endpoints: ['status', 'teams', 'players', 'schedule', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy'],
         },
         pro: {
           requests_per_hour: 750,
-          endpoints: ['teams', 'players', 'schedule', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy', 'track-record', 'value-bets', 'player-props', 'signals'],
+          endpoints: ['status', 'teams', 'players', 'schedule', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy', 'track-record', 'value-bets', 'player-props', 'signals'],
         },
       },
       data_freshness: {

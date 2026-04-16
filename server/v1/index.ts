@@ -40,12 +40,18 @@ router.use((_req: Request, res: Response, next: NextFunction) => {
 });
 
 router.get('/status', (_req: Request, res: Response) => {
+  // Never cache — timestamp and pipeline health must always be fresh
+  res.setHeader('Cache-Control', 'no-store');
   res.json({
     api: 'PuntersForecast API',
     version: API_VERSION,
     status: 'operational',
+    base_url: 'https://www.puntersforecast.com',
+    auth_required: true,
+    auth_note: 'All endpoints require an x-api-key header. Free-tier keys are available at no cost — sign up at https://www.puntersforecast.com/developer',
     active_sports: getActiveSports().map(s => {
       const freeEndpoints = [
+        `/v1/${s.slug}/status`,
         `/v1/${s.slug}/teams`,
         `/v1/${s.slug}/players`,
         `/v1/${s.slug}/schedule`,
@@ -73,6 +79,7 @@ router.get('/status', (_req: Request, res: Response) => {
       };
     }),
     cross_sport_endpoints: [
+      { path: '/v1/status', tier: 'public' },
       { path: '/v1/accuracy', tier: 'free' },
       { path: '/v1/track-record', tier: 'pro' },
       { path: '/v1/signals/today', tier: 'pro' },
@@ -80,15 +87,15 @@ router.get('/status', (_req: Request, res: Response) => {
     tiers: {
       free: {
         requests_per_hour: 60,
-        endpoints: ['teams', 'players', 'schedule', 'probabilities', 'patterns', 'historical', 'accuracy'],
+        endpoints: ['status', 'teams', 'players', 'schedule', 'probabilities', 'patterns', 'historical', 'accuracy'],
       },
       data: {
         requests_per_hour: 250,
-        endpoints: ['teams', 'players', 'schedule', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy'],
+        endpoints: ['status', 'teams', 'players', 'schedule', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy'],
       },
       pro: {
         requests_per_hour: 750,
-        endpoints: ['teams', 'players', 'schedule', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy', 'track-record', 'value-bets', 'player-props', 'signals'],
+        endpoints: ['status', 'teams', 'players', 'schedule', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy', 'track-record', 'value-bets', 'player-props', 'signals'],
       },
     },
     docs_url: 'https://www.puntersforecast.com/developer',
