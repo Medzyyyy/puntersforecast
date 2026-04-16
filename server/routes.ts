@@ -3344,6 +3344,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Manual trigger: compute score projection bias + daily metrics now (admin only)
+  app.post('/api/admin/trigger-nightly-sync', async (req: any, res) => {
+    try {
+      const { nightlyDataSync } = await import('./cron-jobs');
+      console.log('[ADMIN] Manual nightly sync triggered via /api/admin/trigger-nightly-sync');
+      nightlyDataSync()
+        .then(() => console.log('[ADMIN] Manual nightly sync completed'))
+        .catch((e) => console.error('[ADMIN] Manual nightly sync failed:', e));
+      res.json({ success: true, message: 'Nightly sync started in background; watch workflow logs.' });
+    } catch (error) {
+      console.error('Error triggering nightly sync:', error);
+      res.status(500).json({ message: 'Failed to trigger nightly sync' });
+    }
+  });
+
   app.post('/api/admin/trigger-score-projection-metrics', async (req: any, res) => {
     try {
       const userId = req.user?.claims?.sub || req.user?.id || req.session?.userId;
