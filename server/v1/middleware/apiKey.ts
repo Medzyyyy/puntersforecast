@@ -38,11 +38,9 @@ function makeEmptyKeyRecord(tier: 'free' | 'data' | 'pro', createdAt?: string, a
   };
 }
 
-export const API_KEY_STORE: Record<string, KeyRecord> = {
-  'FREE_KEY': makeEmptyKeyRecord('free'),
-  'DATA_KEY': makeEmptyKeyRecord('data'),
-  'PRO_KEY': makeEmptyKeyRecord('pro'),
-};
+// Keys are loaded from the database (issued per-account from the API Keys page).
+// No shared/demo keys — every caller must sign up and generate their own.
+export const API_KEY_STORE: Record<string, KeyRecord> = {};
 
 // Rate limits per tier (requests per hour).
 // NOTE: A local copy of these numbers also lives in server/v1/index.ts
@@ -173,9 +171,8 @@ export function apiKeyMiddleware(req: Request, res: Response, next: NextFunction
     res.status(401).json({
       error: 'API key required',
       code: 'MISSING_KEY',
-      hint: 'Pass your key as the x-api-key request header. To test immediately, use the built-in demo key below.',
-      trial_key: 'FREE_KEY',
-      trial_note: 'x-api-key: FREE_KEY gives free-tier access (60 req/hr) with no sign-up required.',
+      hint: 'Pass your key as the x-api-key request header.',
+      get_key: 'Sign up at https://www.puntersforecast.com/developer and generate a key from your account API Keys page. The Free tier (60 req/hr) is available immediately on sign-up.',
       sign_up: 'https://www.puntersforecast.com/developer',
     });
     return;

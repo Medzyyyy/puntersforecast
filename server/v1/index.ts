@@ -48,12 +48,7 @@ router.get('/status', (_req: Request, res: Response) => {
     status: 'operational',
     base_url: 'https://www.puntersforecast.com/v1',
     auth_required: true,
-    auth_note: 'All endpoints require an x-api-key request header.',
-    trial: {
-      key: 'FREE_KEY',
-      tier: 'free',
-      note: 'Built-in demo key for immediate testing — no sign-up needed. Subject to the standard free-tier rate limit (60 req/hr). Get a persistent key at https://www.puntersforecast.com/developer',
-    },
+    auth_note: 'All endpoints require an x-api-key request header. Sign up at https://www.puntersforecast.com/developer to generate a key from your account API Keys page (Free tier 60 req/hr available immediately).',
     active_sports: getActiveSports().map(s => {
       const freeEndpoints = [
         `/v1/${s.slug}/status`,

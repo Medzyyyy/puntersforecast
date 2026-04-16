@@ -13,10 +13,10 @@ import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
 const QUICKSTART_CURL = `curl https://www.puntersforecast.com/v1/nba/probabilities \\
-  -H "x-api-key: FREE_KEY"`;
+  -H "x-api-key: YOUR_API_KEY"`;
 
 const QUICKSTART_JS = `const res = await fetch('https://www.puntersforecast.com/v1/nba/probabilities', {
-  headers: { 'x-api-key': 'FREE_KEY' }
+  headers: { 'x-api-key': 'YOUR_API_KEY' }
 });
 const data = await res.json();`;
 
@@ -90,7 +90,7 @@ const STATUS_RESPONSE = `{
 }`;
 
 const PROBS_REQUEST = `GET /v1/nba/probabilities
-x-api-key: FREE_KEY`;
+x-api-key: YOUR_API_KEY`;
 
 const PROBS_RESPONSE = `[
   {
@@ -117,7 +117,7 @@ const PROBS_RESPONSE = `[
 ]`;
 
 const PATTERNS_REQUEST = `GET /v1/nba/patterns
-x-api-key: FREE_KEY`;
+x-api-key: YOUR_API_KEY`;
 
 const PATTERNS_RESPONSE = `[
   {
@@ -138,7 +138,7 @@ const PATTERNS_RESPONSE = `[
 ]`;
 
 const PLAYERPROPS_REQUEST = `GET /v1/nba/player-props
-x-api-key: PRO_KEY`;
+x-api-key: YOUR_API_KEY`;
 
 const PLAYERPROPS_RESPONSE = `[
   {
@@ -170,7 +170,7 @@ const PLAYERPROPS_RESPONSE = `[
 ]`;
 
 const VALUEBETS_POST_REQUEST = `POST /v1/nba/value-bets
-x-api-key: PRO_KEY
+x-api-key: YOUR_API_KEY
 Content-Type: application/json
 
 [
@@ -196,7 +196,7 @@ const VALUEBETS_RESPONSE = `[
 ]`;
 
 const HISTORICAL_REQUEST = `GET /v1/nba/historical?limit=50&offset=0&season=2026
-x-api-key: FREE_KEY`;
+x-api-key: YOUR_API_KEY`;
 
 const HISTORICAL_RESPONSE = `[
   {
@@ -228,7 +228,7 @@ const HISTORICAL_RESPONSE = `[
 ]`;
 
 const VALUEBETS_GET_REQUEST = `GET /v1/nba/value-bets
-x-api-key: PRO_KEY`;
+x-api-key: YOUR_API_KEY`;
 
 const VALUEBETS_GET_RESPONSE = `[
   {
@@ -249,7 +249,7 @@ const VALUEBETS_GET_RESPONSE = `[
 ]`;
 
 const SIGNALS_REQUEST = `GET /v1/nba/signals
-x-api-key: PRO_KEY`;
+x-api-key: YOUR_API_KEY`;
 
 const SIGNALS_RESPONSE = `[
   {
@@ -292,7 +292,7 @@ const SIGNALS_RESPONSE = `[
 ]`;
 
 const SIGNALS_TODAY_REQUEST = `GET /v1/signals/today
-x-api-key: PRO_KEY`;
+x-api-key: YOUR_API_KEY`;
 
 const SIGNALS_TODAY_RESPONSE = `{
   "sport": "cross-sport",
@@ -331,7 +331,7 @@ const SIGNALS_TODAY_RESPONSE = `{
 }`;
 
 const TEAMS_REQUEST = `GET /v1/nba/teams
-x-api-key: FREE_KEY`;
+x-api-key: YOUR_API_KEY`;
 
 const TEAMS_RESPONSE = `{
   "sport": "nba",
@@ -358,7 +358,7 @@ const TEAMS_RESPONSE = `{
 }`;
 
 const PLAYERS_REQUEST = `GET /v1/nba/players
-x-api-key: FREE_KEY`;
+x-api-key: YOUR_API_KEY`;
 
 const PLAYERS_RESPONSE = `{
   "sport": "nba",
@@ -387,7 +387,7 @@ const PLAYERS_RESPONSE = `{
 }`;
 
 const SCHEDULE_REQUEST = `GET /v1/nba/schedule
-x-api-key: FREE_KEY`;
+x-api-key: YOUR_API_KEY`;
 
 const SCHEDULE_RESPONSE = `{
   "sport": "nba",
@@ -420,7 +420,7 @@ const SCHEDULE_RESPONSE = `{
 }`;
 
 const PLAYERSTATS_REQUEST = `GET /v1/nba/player-stats?limit=10
-x-api-key: DATA_KEY`;
+x-api-key: YOUR_API_KEY`;
 
 const PLAYERSTATS_RESPONSE = `{
   "sport": "nba",
@@ -448,7 +448,7 @@ const PLAYERSTATS_RESPONSE = `{
 }`;
 
 const PLAYERSTATS_EPL_REQUEST = `GET /v1/epl/player-stats?limit=10
-x-api-key: DATA_KEY`;
+x-api-key: YOUR_API_KEY`;
 
 const PLAYERSTATS_EPL_RESPONSE = `{
   "sport": "epl",
@@ -477,7 +477,7 @@ const PLAYERSTATS_EPL_RESPONSE = `{
 }`;
 
 const INJURIES_REQUEST = `GET /v1/nba/injuries
-x-api-key: DATA_KEY
+x-api-key: YOUR_API_KEY
 
 # Filter by status:
 GET /v1/nba/injuries?status=OUT`;
@@ -512,7 +512,7 @@ const INJURIES_RESPONSE = `{
 }`;
 
 const AFL_PLAYERS_REQUEST = `GET /v1/afl/players
-x-api-key: FREE_KEY`;
+x-api-key: YOUR_API_KEY`;
 
 const AFL_PLAYERS_RESPONSE = `{
   "sport": "afl",
@@ -542,7 +542,7 @@ const AFL_PLAYERS_RESPONSE = `{
 }`;
 
 const ACCURACY_REQUEST = `GET /v1/accuracy
-x-api-key: FREE_KEY`;
+x-api-key: YOUR_API_KEY`;
 
 const ACCURACY_RESPONSE = `{
   "total_graded": 843,
@@ -575,7 +575,7 @@ const ACCURACY_RESPONSE = `{
 }`;
 
 const TRACKRECORD_REQUEST = `GET /v1/track-record?limit=5&league=NBA
-x-api-key: PRO_KEY`;
+x-api-key: YOUR_API_KEY`;
 
 const TRACKRECORD_RESPONSE = `{
   "count": 5,
@@ -626,7 +626,7 @@ const BOT_EXAMPLE_JS = `// Trading Bot — PuntersForecast API
 // Poll /signals every 15 min, filter high-confidence picks,
 // size stakes with Kelly Criterion
 
-const API_KEY = 'YOUR_PRO_KEY';
+const API_KEY = 'YOUR_API_KEY';
 const SPORT   = 'nba';
 const MIN_SIGNAL_STRENGTH = 70;
 const BANKROLL = 1000;  // USD
@@ -664,7 +664,7 @@ setInterval(pollSignals, 15 * 60 * 1000);  // every 15 min
 pollSignals();`;
 
 const AUTH_CODE = `curl https://www.puntersforecast.com/v1/nba/teams \\
-  -H "x-api-key: FREE_KEY"`;
+  -H "x-api-key: YOUR_API_KEY"`;
 
 // ── Signals API samples ───────────────────────────────────────────────────────
 
@@ -885,8 +885,6 @@ const PLANS = [
     price: '$19',
     maxSports: 1,
     rateLimit: '250 req / hour',
-    demoKey: 'DATA_KEY',
-    demoKeyTestId: 'button-copy-data-key',
     testId: 'card-tier-single',
     features: [
       'All free endpoints',
@@ -901,8 +899,6 @@ const PLANS = [
     price: '$39',
     maxSports: 3,
     rateLimit: '250 req / hour',
-    demoKey: 'DATA_KEY',
-    demoKeyTestId: 'button-copy-data-key-bundle',
     testId: 'card-tier-bundle',
     features: [
       'All free endpoints',
@@ -917,8 +913,6 @@ const PLANS = [
     price: '$59',
     maxSports: 7,
     rateLimit: '750 req / hour',
-    demoKey: 'PRO_KEY',
-    demoKeyTestId: 'button-copy-pro-key',
     testId: 'card-tier-all',
     features: [
       'All Data endpoints',
@@ -1006,10 +1000,6 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
             <p className="text-xs font-mono text-muted-foreground">60 req / hour</p>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div>
-              <p className="text-xs font-mono text-muted-foreground mb-2">Demo key</p>
-              <CopyKeyButton value="FREE_KEY" testId="button-copy-free-key" />
-            </div>
             <ul className="space-y-1.5 text-xs">
               {['teams, players, schedule', 'probabilities, patterns', 'historical, accuracy'].map(f => (
                 <li key={f} className="flex items-start gap-2">
@@ -1033,10 +1023,6 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
               <p className="text-xs font-mono text-muted-foreground">{plan.rateLimit}</p>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div>
-                <p className="text-xs font-mono text-muted-foreground mb-2">Demo key</p>
-                <CopyKeyButton value={plan.demoKey} testId={plan.demoKeyTestId} />
-              </div>
               <ul className="space-y-1.5 text-xs">
                 {plan.features.map(f => (
                   <li key={f} className="flex items-start gap-2">
@@ -1417,7 +1403,7 @@ export default function Developer() {
         <section id="data-api-endpoints" data-testid="section-data-api-endpoints">
           <h2 className="font-mono text-xl font-semibold mb-1">Data API</h2>
           <p className="text-sm text-muted-foreground mb-3">
-            Structured roster, schedule, and player data. Free endpoints work without a paid key. Paid plan endpoints require a key from your account — use <span className="font-mono text-foreground">x-api-key: DATA_KEY</span> or <span className="font-mono text-foreground">x-api-key: PRO_KEY</span> to test right now.
+            Structured roster, schedule, and player data. Every request requires <span className="font-mono text-foreground">x-api-key: YOUR_API_KEY</span> — sign up and generate a key from your account API Keys page (Free tier 60 req/hr available immediately).
           </p>
           <div className="flex flex-wrap gap-3 mb-6 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5 bg-muted/60 rounded-md px-2.5 py-1.5 font-mono">
@@ -1671,15 +1657,19 @@ export default function Developer() {
             <p className="text-sm text-muted-foreground mb-4">
               Every request must include an{" "}
               <span className="font-mono text-foreground">x-api-key</span> header.
-              A built-in demo key lets you start immediately — no account required.
+              Sign up and generate a personal key from your account API Keys page — the Free tier (60 req/hr) is available immediately.
             </p>
-            <div className="bg-muted/30 border border-border rounded-md px-4 py-3 mb-4 flex flex-col gap-1.5">
-              <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Demo key — free tier · 60 req/hr · no sign-up needed</p>
-              <CopyKeyButton value="FREE_KEY" testId="button-copy-demo-key" />
-              <p className="font-mono text-[10px] text-muted-foreground">
-                Use <span className="text-foreground">x-api-key: FREE_KEY</span> to call any free-tier endpoint right now.
-                For a persistent key tied to your account, sign up below.
+            <div className="bg-muted/30 border border-border rounded-md px-4 py-3 mb-4 flex flex-col gap-2">
+              <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Get your API key</p>
+              <p className="text-xs text-muted-foreground">
+                Personal keys are issued from your account. Each key tracks its own usage and rate limit, so your traffic is never affected by other developers.
               </p>
+              <Link href="/account/api-keys" data-testid="link-create-api-key">
+                <Button size="sm" variant="default" className="w-fit">
+                  Create your API key
+                  <ChevronRight className="ml-1 h-3 w-3" />
+                </Button>
+              </Link>
             </div>
             <CodeBlock code={AUTH_CODE} language="bash" className="mb-6 max-w-sm" />
             <div className="overflow-x-auto">

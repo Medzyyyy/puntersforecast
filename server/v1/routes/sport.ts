@@ -110,12 +110,7 @@ router.get('/:sport/status', async (req: SportRequest, res: Response) => {
       status: 'operational',
       draw_possible: sport.drawPossible,
       auth_required: true,
-      auth_note: 'All endpoints require an x-api-key request header.',
-      trial: {
-        key: 'FREE_KEY',
-        tier: 'free',
-        note: 'Built-in demo key for immediate testing — no sign-up needed. Subject to the standard free-tier rate limit (60 req/hr). Get a persistent key at https://www.puntersforecast.com/developer',
-      },
+      auth_note: 'All endpoints require an x-api-key request header. Sign up at https://www.puntersforecast.com/developer to generate a key from your account API Keys page (Free tier 60 req/hr available immediately).',
       pipeline: {
         last_prediction_at: health.last_prediction_at,
         games_today: health.matches_today,
