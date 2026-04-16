@@ -668,7 +668,8 @@ async function pollSignals() {
 setInterval(pollSignals, 15 * 60 * 1000);  // every 15 min
 pollSignals();`;
 
-const AUTH_CODE = `x-api-key: YOUR_API_KEY`;
+const AUTH_CODE = `curl https://www.puntersforecast.com/v1/nba/teams \\
+  -H "x-api-key: FREE_KEY"`;
 
 // ── Signals API samples ───────────────────────────────────────────────────────
 
