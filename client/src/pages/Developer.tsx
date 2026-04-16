@@ -338,29 +338,22 @@ const TEAMS_RESPONSE = `{
   "count": 30,
   "teams": [
     {
-      "id": "1610612747",
+      "team_id": "1610612747",
+      "external_id": "LAL",
       "name": "Los Angeles Lakers",
       "abbreviation": "LAL",
       "short_code": "LAL",
-      "logo": null,
-      "league": "NBA",
-      "city": "Los Angeles",
-      "conference": "West",
-      "division": "Pacific"
+      "league": "NBA"
     },
     {
-      "id": "1610612744",
+      "team_id": "1610612744",
+      "external_id": "GSW",
       "name": "Golden State Warriors",
       "abbreviation": "GSW",
       "short_code": "GSW",
-      "logo": null,
-      "league": "NBA",
-      "city": "Golden State",
-      "conference": "West",
-      "division": "Pacific"
+      "league": "NBA"
     }
   ],
-  "note": "logo field is null — player photos and team logos are not included in this API.",
   "generated_at": "2026-04-10T18:00:00Z"
 }`;
 
@@ -378,7 +371,7 @@ const PLAYERS_RESPONSE = `{
       "position": "SF",
       "status": "ACTIVE",
       "injury_description": null,
-      "game_date": "2026-04-09"
+      "as_of": "2026-04-09"
     },
     {
       "player_name": "Anthony Davis",
@@ -387,7 +380,7 @@ const PLAYERS_RESPONSE = `{
       "position": "PF",
       "status": "QUESTIONABLE",
       "injury_description": "Left knee soreness",
-      "game_date": "2026-04-09"
+      "as_of": "2026-04-09"
     }
   ],
   "generated_at": "2026-04-10T18:00:00Z"
@@ -406,6 +399,7 @@ const SCHEDULE_RESPONSE = `{
       "away_team": "Golden State Warriors",
       "status": "FINAL",
       "start_time": "2026-04-09T23:00:00.000Z",
+      "venue": "Crypto.com Arena",
       "score_home": 118,
       "score_away": 104,
       "final_score": "118-104"
@@ -416,6 +410,7 @@ const SCHEDULE_RESPONSE = `{
       "away_team": "Miami Heat",
       "status": "SCHEDULED",
       "start_time": "2026-04-11T23:30:00.000Z",
+      "venue": "TD Garden",
       "score_home": null,
       "score_away": null,
       "final_score": null
@@ -1422,7 +1417,7 @@ export default function Developer() {
         <section id="data-api-endpoints" data-testid="section-data-api-endpoints">
           <h2 className="font-mono text-xl font-semibold mb-1">Data API</h2>
           <p className="text-sm text-muted-foreground mb-3">
-            Structured roster, schedule, and player data. Free endpoints work without a paid key — Data and Pro tier endpoints require <span className="font-mono text-foreground">x-api-key: DATA_KEY</span> or <span className="font-mono text-foreground">x-api-key: PRO_KEY</span>.
+            Structured roster, schedule, and player data. Free endpoints work without a paid key. Paid plan endpoints require a key from your account — use <span className="font-mono text-foreground">x-api-key: DATA_KEY</span> or <span className="font-mono text-foreground">x-api-key: PRO_KEY</span> to test right now.
           </p>
           <div className="flex flex-wrap gap-3 mb-6 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5 bg-muted/60 rounded-md px-2.5 py-1.5 font-mono">
@@ -1439,7 +1434,7 @@ export default function Developer() {
             <EndpointCard
               method="GET"
               path="/v1/{sport}/teams"
-              description="All teams in the league, including league name, city, conference, and division. Useful for building team pickers and validating team IDs against player or schedule data."
+              description="All teams in the league. Returns team name, abbreviation, short code, and league. Use team_id to cross-reference player and schedule responses."
               tier="FREE"
               requestCode={TEAMS_REQUEST}
               responseCode={TEAMS_RESPONSE}
@@ -1471,13 +1466,12 @@ export default function Developer() {
             <EndpointCard
               method="GET"
               path="/v1/{sport}/schedule"
-              description="Upcoming scheduled games plus completed results from the past 48 hours, including final scores. Use ?date_from and ?date_to to query specific date ranges. Filter by ?status=FINAL or ?status=SCHEDULED."
+              description="Upcoming scheduled games plus completed results from the past 48 hours, including final scores and venue. Use ?date=YYYY-MM-DD to filter to a specific day. Filter by ?status=FINAL or ?status=SCHEDULED."
               tier="FREE"
               params={[
+                { name: "date", type: "ISO date", description: "Filter to a specific day (e.g. 2026-04-10) — returns all matches on that date" },
                 { name: "status", type: "string", description: "FINAL or SCHEDULED — filters by match status" },
-                { name: "date_from", type: "ISO date", description: "Start of date range (e.g. 2026-04-01)" },
-                { name: "date_to", type: "ISO date", description: "End of date range (e.g. 2026-04-30)" },
-                { name: "limit", type: "integer", description: "Max results, default 50" },
+                { name: "limit", type: "integer", description: "Max results, default 50, max 200" },
               ]}
               requestCode={SCHEDULE_REQUEST}
               responseCode={SCHEDULE_RESPONSE}
@@ -1774,7 +1768,7 @@ export default function Developer() {
             <p className="text-xs font-mono text-muted-foreground uppercase tracking-widest mb-3">Endpoint coverage — all 7 sports</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
               {[
-                { ep: "teams", tier: "Free", desc: "Team list with league, city, conference" },
+                { ep: "teams", tier: "Free", desc: "Team list — name, abbreviation, league" },
                 { ep: "players", tier: "Free", desc: "Full roster with availability status" },
                 { ep: "schedule", tier: "Free", desc: "Upcoming + completed scores (48h)" },
                 { ep: "probabilities", tier: "Free", desc: "Win prob, spread & over/under projections" },
@@ -1785,6 +1779,7 @@ export default function Developer() {
                 { ep: "signals", tier: "Pro", desc: "Pick, edge %, Kelly fraction, signal strength" },
                 { ep: "player-props", tier: "Pro", desc: "OVER/UNDER props with confidence score" },
                 { ep: "value-bets", tier: "Pro", desc: "POST your odds → get edge % back" },
+                { ep: "track-record", tier: "Pro", desc: "Full WIN/LOSS/PENDING prediction history" },
               ].map(({ ep, tier, desc }) => (
                 <div key={ep} className="flex items-start gap-2">
                   <Badge

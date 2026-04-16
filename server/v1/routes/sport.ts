@@ -489,7 +489,6 @@ router.get('/:sport/teams', apiKeyMiddleware, async (req: SportRequest, res: Res
         abbreviation: teams.abbreviation,
         short_code: teams.shortCode,
         league: teams.league,
-        logo_url: teams.logo,
       })
       .from(teams)
       .where(eq(teams.league, sport.id))
