@@ -494,25 +494,25 @@ export default function MyApiKey() {
                       className="border-t border-border px-4 py-4 space-y-5"
                       data-testid="panel-included"
                     >
-                      {/* Raw structured data */}
+                      {/* Reference sports data */}
                       <div>
                         <div className="flex items-center gap-2 mb-2">
                           <Database className="h-3.5 w-3.5 text-muted-foreground" />
                           <p className="font-mono text-xs uppercase tracking-widest text-foreground">
-                            Raw structured data
+                            Reference sports data
                           </p>
                         </div>
                         <p className="text-xs text-muted-foreground mb-2.5">
-                          Cleaned, normalised data sourced from official league feeds — delivered as JSON, ready to drop into your app.
+                          Publicly available factual sports information, aggregated and normalised into a consistent JSON schema so you don't have to wrangle different formats across leagues.
                         </p>
                         <ul className="space-y-1.5 text-xs text-muted-foreground">
                           {[
-                            "Teams, rosters & abbreviations",
-                            "Schedules & upcoming fixtures",
-                            "Player rosters & positions",
-                            "Per-game player boxscores (player-stats)",
-                            "Live & historical injury reports",
-                            "Final scores & match results",
+                            "Team and roster reference (names, abbreviations)",
+                            "Match schedules and fixture lists",
+                            "Player rosters and positions",
+                            "Per-game player performance statistics",
+                            "Player availability and status indicators",
+                            "Match results and final scores",
                           ].map(item => (
                             <li key={item} className="flex items-start gap-2">
                               <Check className="h-3 w-3 text-foreground shrink-0 mt-0.5" />
