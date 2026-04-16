@@ -349,6 +349,7 @@ export const getMLBTeamSeasonStats = memoizee(getMLBTeamSeasonStatsUncached, {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const MLB_ESPN_SUMMARY_BASE = "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb";
+const MLB_STATSAPI_BASE = "https://statsapi.mlb.com/api/v1";
 
 export interface MLBPlayerStatRow {
   matchId: string;
@@ -478,4 +479,82 @@ export async function fetchMLBPlayerStats(
   }
 
   return Array.from(byPlayer.values());
+}
+
+/**
+ * Fallback: fetch player stats via official MLB Stats API for matches whose
+ * `externalId` is stored as `mlb-{gamePk}`. The MLB Stats API team IDs do
+ * NOT match our ESPN-derived `teams.espnTeamId`, so this routine falls back
+ * on the home/away convention.
+ */
+export async function fetchMLBPlayerStatsViaStatsAPI(
+  gamePk: string | number,
+  matchId: string,
+  internalHomeTeamId: string,
+  internalAwayTeamId: string,
+): Promise<MLBPlayerStatRow[]> {
+  let data: any = null;
+  try {
+    const res = await fetch(`${MLB_STATSAPI_BASE}/game/${gamePk}/boxscore`, {
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) return [];
+    data = await res.json();
+  } catch {
+    return [];
+  }
+
+  const num = (v: any): number | null => {
+    if (v === undefined || v === null || v === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  const rows: MLBPlayerStatRow[] = [];
+  for (const side of ["home", "away"] as const) {
+    const node = data?.teams?.[side];
+    if (!node) continue;
+    const teamId = side === "home" ? internalHomeTeamId : internalAwayTeamId;
+    const players = node.players ?? {};
+    const battingOrder: string[] = Array.isArray(node.battingOrder)
+      ? node.battingOrder.map((id: any) => `ID${id}`)
+      : [];
+
+    for (const playerKey of Object.keys(players)) {
+      const p = players[playerKey];
+      const fullName: string = p.person?.fullName ?? "";
+      if (!fullName) continue;
+      const batting = p.stats?.batting ?? {};
+      const pitching = p.stats?.pitching ?? {};
+
+      const hasBatting = (batting.atBats ?? 0) > 0;
+      const hasPitching = pitching.inningsPitched && pitching.inningsPitched !== "0.0";
+      const isInBattingOrder = battingOrder.includes(playerKey);
+      if (!hasBatting && !hasPitching && !isInBattingOrder) continue;
+
+      rows.push({
+        matchId,
+        teamId,
+        playerName: fullName,
+        playerApiId: p.person?.id ? String(p.person.id) : null,
+        position: p.position?.abbreviation ?? null,
+        isStarter: isInBattingOrder || (pitching.gamesStarted ?? 0) > 0,
+        minutes: "",
+        atBats: num(batting.atBats),
+        hits: num(batting.hits),
+        runs: num(batting.runs),
+        rbi: num(batting.rbi),
+        homeRuns: num(batting.homeRuns),
+        walks: num(batting.baseOnBalls),
+        strikeoutsBatter: num(batting.strikeOuts),
+        stolenBases: num(batting.stolenBases),
+        inningsPitched: pitching.inningsPitched ? String(pitching.inningsPitched) : null,
+        earnedRuns: num(pitching.earnedRuns),
+        strikeoutsPitcher: num(pitching.strikeOuts),
+        walksPitcher: num(pitching.baseOnBalls),
+        hitsAllowed: num(pitching.hits),
+      });
+    }
+  }
+  return rows;
 }

@@ -599,22 +599,34 @@ export async function backfillMLBPlayerStats(
       const awayTeam = await storage.getTeam(match.awayTeamId);
       if (!homeTeam || !awayTeam) { failed++; continue; }
 
-      // matches.externalId for MLB stores the ESPN event id (e.g. "401814958").
-      const espnEventId = String(match.externalId).replace(/^mlb-/, "");
-      if (!/^\d+$/.test(espnEventId)) {
-        console.warn(`[MLB BACKFILL] Skipping ${match.id}: bad externalId ${match.externalId}`);
+      // matches.externalId for MLB has two formats in the wild:
+      //   - "mlb-{gamePk}"  → use official MLB Stats API
+      //   - "{espnEventId}" → use ESPN summary endpoint
+      const raw = String(match.externalId);
+      const isStatsApi = raw.startsWith("mlb-");
+      const id = raw.replace(/^mlb-/, "");
+      if (!/^\d+$/.test(id)) {
+        console.warn(`[MLB BACKFILL] Skipping ${match.id}: bad externalId ${raw}`);
         failed++;
         continue;
       }
 
-      const rows = await fetchMLBPlayerStats(
-        espnEventId,
-        match.id,
-        homeTeam.espnTeamId ?? null,
-        awayTeam.espnTeamId ?? null,
-        match.homeTeamId,
-        match.awayTeamId,
-      );
+      const { fetchMLBPlayerStatsViaStatsAPI } = await import('./mlb-stats');
+      const rows = isStatsApi
+        ? await fetchMLBPlayerStatsViaStatsAPI(
+            id,
+            match.id,
+            match.homeTeamId,
+            match.awayTeamId,
+          )
+        : await fetchMLBPlayerStats(
+            id,
+            match.id,
+            homeTeam.espnTeamId ?? null,
+            awayTeam.espnTeamId ?? null,
+            match.homeTeamId,
+            match.awayTeamId,
+          );
       const filtered = rows.filter((r: any) => !covered.has(r.teamId));
       if (filtered.length === 0) { failed++; continue; }
 

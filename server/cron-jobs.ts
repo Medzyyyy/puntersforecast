@@ -1818,7 +1818,7 @@ async function computeLeagueStats() {
  * Public so it can be triggered manually from an admin endpoint or test harness.
  */
 export async function nightlyDataSync(): Promise<void> {
-  const sports = ["NBA", "NHL", "NRL"];
+  const sports = ["NBA", "NHL", "NRL", "EPL", "NFL", "AFL", "MLB"];
   console.log(`[NIGHTLY-DATA-SYNC] Starting nightly data sync for ${sports.join(", ")}`);
   const startedAt = Date.now();
 

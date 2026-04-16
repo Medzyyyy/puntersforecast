@@ -51,6 +51,7 @@ type PropDef = {
     | "receivingYards"
     | "receptions"
     | "hits"
+    | "runs"
     | "rbi"
     | "homeRuns"
     | "strikeoutsPitcher";
@@ -93,6 +94,7 @@ const SPORT_PROPS: Record<string, PropDef[]> = {
   ],
   MLB: [
     { column: "hits", label: "hits" },
+    { column: "runs", label: "runs" },
     { column: "rbi", label: "rbi" },
     { column: "homeRuns", label: "home_runs" },
     { column: "strikeoutsPitcher", label: "pitcher_strikeouts" },
