@@ -372,3 +372,146 @@ export async function sendLoginOtpEmail(to: string, code: string, username: stri
     throw new Error('Failed to send login verification code');
   }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// API trial lifecycle e-mails
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function sendApiTrialStartedEmail(
+  to: string,
+  username: string,
+  opts: { tier: 'data' | 'pro'; planLabel: string; priceLabel: string; trialEndsAt: Date }
+) {
+  const transporter = createTransport();
+  const dateStr = opts.trialEndsAt.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const baseUrl = process.env.REPLIT_DOMAINS?.split(',')[0] ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}` : 'http://localhost:5000';
+  try {
+    await transporter.sendMail({
+      from: FROM,
+      to,
+      subject: `[PuntersForecast API] Your 14-day free trial has started`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head><style>${SHARED_STYLES}</style></head>
+          <body>
+            <div class="container">
+              <div class="header">
+                <h1>&#9658; PUNTERS FORECAST</h1>
+                <p>API Trial Started</p>
+              </div>
+              <p>Hello <strong>${username}</strong>,</p>
+              <p>Your <strong>14-day free trial</strong> of the PuntersForecast <strong>${opts.planLabel}</strong> plan is now active. You will not be charged until <strong>${dateStr}</strong>.</p>
+              <p><strong>What you can do during the trial:</strong></p>
+              <p>&#9658; Hit every endpoint your tier unlocks — no rate-limit penalty.</p>
+              <p>&#9658; Wire the API into your app, dashboard, or Discord bot.</p>
+              <p>&#9658; Verify our predictions match what you see at <a href="${baseUrl}/results">/results</a>.</p>
+              <p><strong>What happens on day 14:</strong></p>
+              <p>Your card will be automatically charged <strong>${opts.priceLabel}</strong> and your service continues uninterrupted. Cancel anytime before then from <a href="${baseUrl}/my-api">My API</a> with one click — no questions asked, no charge.</p>
+              <a href="${baseUrl}/my-api" class="button">VIEW MY API KEY</a>
+              <div class="footer">
+                <p>&#9658; You're receiving this because you started a 14-day free trial. Manage your subscription at any time from My API. Do not reply to this email.</p>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+    console.log('[EMAIL] API trial started email sent to:', to);
+  } catch (error) {
+    console.error('[EMAIL] Error sending trial started email:', error);
+  }
+}
+
+export async function sendApiTrialEndingEmail(
+  to: string,
+  username: string,
+  opts: { daysRemaining: 3 | 1; planLabel: string; priceLabel: string; trialEndsAt: Date }
+) {
+  const transporter = createTransport();
+  const dateStr = opts.trialEndsAt.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const baseUrl = process.env.REPLIT_DOMAINS?.split(',')[0] ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}` : 'http://localhost:5000';
+  const headline = opts.daysRemaining === 3
+    ? 'Your free trial ends in 3 days'
+    : 'Your free trial ends tomorrow';
+  try {
+    await transporter.sendMail({
+      from: FROM,
+      to,
+      subject: `[PuntersForecast API] ${headline} — first charge ${opts.priceLabel}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head><style>${SHARED_STYLES}</style></head>
+          <body>
+            <div class="container">
+              <div class="header">
+                <h1>&#9658; PUNTERS FORECAST</h1>
+                <p>${headline}</p>
+              </div>
+              <p>Hello <strong>${username}</strong>,</p>
+              <p>Heads-up — your 14-day free trial of the <strong>${opts.planLabel}</strong> plan ends on <strong>${dateStr}</strong>.</p>
+              <p>If you do nothing, your card will be charged <strong>${opts.priceLabel}</strong> on that date and your API access will continue without interruption.</p>
+              <p><strong>If the API isn't a fit:</strong> cancel in one click from <a href="${baseUrl}/my-api">My API</a> before the trial ends and you will <strong>not be charged</strong>.</p>
+              <p><strong>Loving it so far?</strong> No action needed — sit back and let it auto-renew.</p>
+              <a href="${baseUrl}/my-api" class="button">MANAGE SUBSCRIPTION</a>
+              <div class="footer">
+                <p>&#9658; You can cancel anytime, no questions asked. Do not reply to this email.</p>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+    console.log(`[EMAIL] API trial ${opts.daysRemaining}-day reminder sent to:`, to);
+  } catch (error) {
+    console.error('[EMAIL] Error sending trial ending email:', error);
+  }
+}
+
+export async function sendApiTrialEndedEmail(
+  to: string,
+  username: string,
+  opts: { converted: boolean; planLabel: string; priceLabel: string }
+) {
+  const transporter = createTransport();
+  const baseUrl = process.env.REPLIT_DOMAINS?.split(',')[0] ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}` : 'http://localhost:5000';
+  const subject = opts.converted
+    ? `[PuntersForecast API] You're now on the ${opts.planLabel} plan`
+    : `[PuntersForecast API] Your trial has ended`;
+  try {
+    await transporter.sendMail({
+      from: FROM,
+      to,
+      subject,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head><style>${SHARED_STYLES}</style></head>
+          <body>
+            <div class="container">
+              <div class="header">
+                <h1>&#9658; PUNTERS FORECAST</h1>
+                <p>${opts.converted ? 'Welcome to ' + opts.planLabel : 'Trial Ended'}</p>
+              </div>
+              <p>Hello <strong>${username}</strong>,</p>
+              ${opts.converted
+                ? `<p>Your 14-day free trial has ended and your <strong>${opts.planLabel}</strong> subscription (${opts.priceLabel}) is now active. Thanks for trusting PuntersForecast — keep building.</p>
+                   <p>You can manage your subscription, change plans, or cancel anytime from <a href="${baseUrl}/my-api">My API</a>.</p>`
+                : `<p>Your free trial has ended and your card was not charged. Your API key has been moved back to the <strong>Free</strong> tier (100 req/hour, single-sport access).</p>
+                   <p>If you'd like to come back, you can re-subscribe anytime — no second trial, but no commitment either.</p>`
+              }
+              <a href="${baseUrl}/my-api" class="button">OPEN MY API</a>
+              <div class="footer">
+                <p>&#9658; Do not reply to this email.</p>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+    console.log('[EMAIL] API trial ended email sent to:', to);
+  } catch (error) {
+    console.error('[EMAIL] Error sending trial ended email:', error);
+  }
+}

@@ -36,6 +36,10 @@ interface MyKeyResponse {
   requestsThisHour?: number;
   requestsToday?: number;
   windowResetAt?: string;
+  hasStripeSubscription?: boolean;
+  trialEndsAt?: string | null;
+  isInTrial?: boolean;
+  trialDaysRemaining?: number;
 }
 
 function MaskedKey({ apiKey }: { apiKey: string }) {
@@ -270,19 +274,43 @@ export default function MyApiKey() {
           className="rounded-md border border-green-500/30 bg-green-500/10 px-4 py-3 text-sm text-green-600 dark:text-green-400"
           data-testid="banner-upgraded"
         >
-          You're now on Pro — your API key is active and ready to use.
+          {data?.isInTrial
+            ? <>Your <strong>14-day free trial</strong> is active — full access unlocked, no charge until {data?.trialEndsAt ? new Date(data.trialEndsAt).toLocaleDateString() : "trial end"}.</>
+            : <>You're now on Pro — your API key is active and ready to use.</>
+          }
+        </div>
+      )}
+
+      {data?.isInTrial && data?.trialEndsAt && (
+        <div
+          className="rounded-md border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-sm text-blue-700 dark:text-blue-400"
+          data-testid="banner-trial-active"
+        >
+          <p className="font-mono font-semibold">
+            Free trial — {data.trialDaysRemaining} day{data.trialDaysRemaining === 1 ? "" : "s"} remaining
+          </p>
+          <p className="text-xs mt-1 text-blue-700/80 dark:text-blue-400/80">
+            First charge on <strong>{new Date(data.trialEndsAt).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</strong>. Cancel anytime before then to avoid being charged — full refund not needed because we don't bill until the trial ends.
+          </p>
         </div>
       )}
       <div>
         <div className="flex items-center gap-2 mb-1">
           <h1 className="text-2xl font-mono font-bold">My API Key</h1>
           {hasKey && (
-            <Badge
-              variant={isPro ? "default" : "secondary"}
-              data-testid="badge-tier"
-            >
-              {isPro ? "PRO" : "FREE"}
-            </Badge>
+            <>
+              <Badge
+                variant={isPaid ? "default" : "secondary"}
+                data-testid="badge-tier"
+              >
+                {data?.tier === "pro" ? "PRO" : data?.tier === "data" ? "DATA" : "FREE"}
+              </Badge>
+              {data?.isInTrial && (
+                <Badge variant="outline" data-testid="badge-trial">
+                  TRIAL
+                </Badge>
+              )}
+            </>
           )}
         </div>
         <p className="text-sm text-muted-foreground">
@@ -324,7 +352,7 @@ export default function MyApiKey() {
                 <div className="space-y-1">
                   <p className="text-xs text-muted-foreground">Tier</p>
                   <p className="font-mono font-semibold text-sm" data-testid="text-tier">
-                    {isPro ? "Pro" : "Free"} — {data!.rateLimit} req/hr
+                    {data?.tier === "pro" ? "Pro" : data?.tier === "data" ? "Data" : "Free"} — {data!.rateLimit} req/hr
                   </p>
                 </div>
                 <div className="space-y-1">

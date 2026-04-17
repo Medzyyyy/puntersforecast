@@ -542,7 +542,7 @@ export default function Whitepaper() {
                 {
                   icon: Code2,
                   title: "Developer API",
-                  items: ["REST API — probabilities, patterns, signals, props", "Value-bet endpoint with Kelly fraction output", "Trading bot signals with line movement detection", "Free tier (100 req/hr) · Pro from $19/mo (1 sport, 500 req/hr), $39 (2–3 sports), $59 (4–7 sports, 2,000 req/hr)", "Rate-limit headers on every response"],
+                  items: ["REST API — probabilities, patterns, signals, props", "Value-bet endpoint with Kelly fraction output", "Trading bot signals with line movement detection", "Free tier (100 req/hr) · Paid plans from $19/mo (1 sport), $39 (2–3 sports), $59 (4–7 sports, 2,000 req/hr) — every paid plan includes a 14-day free trial, $0 charged until day 14, cancel anytime", "Rate-limit headers on every response"],
                 },
               ].map(({ icon: Icon, title, items }) => (
                 <div key={title} className="p-4 rounded-md border bg-card space-y-3">

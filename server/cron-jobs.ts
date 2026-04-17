@@ -1894,8 +1894,56 @@ export async function nightlyDataSync(): Promise<void> {
   console.log(`[NIGHTLY-DATA-SYNC] Completed in ${elapsedSec}s`);
 }
 
+// Daily sweep: notify users 3 days and 1 day before their 14-day API trial converts to paid.
+// We send each reminder at most once per trial (tracked via trialReminder*SentAt columns).
+export async function processApiTrialReminders(): Promise<void> {
+  try {
+    const now = Date.now();
+    // Window slightly larger than 24h on each side so a missed run still catches keys.
+    const targets: Array<{ which: '3day' | '1day'; min: number; max: number }> = [
+      { which: '3day', min: now + 2.5 * 86_400_000, max: now + 3.5 * 86_400_000 },
+      { which: '1day', min: now + 0.5 * 86_400_000, max: now + 1.5 * 86_400_000 },
+    ];
+
+    const { sendApiTrialEndingEmail } = await import('./email-service');
+
+    for (const t of targets) {
+      const candidates = await storage.getApiKeysWithTrialEndingBetween(t.min, t.max);
+      for (const k of candidates) {
+        // Skip if we have already sent this particular reminder for this trial.
+        if (t.which === '3day' && k.trialReminder3DaySentAt) continue;
+        if (t.which === '1day' && k.trialReminder1DaySentAt) continue;
+        if (!k.userId || !k.trialEndsAt) continue;
+
+        const userRecord = await storage.getUser(k.userId);
+        if (!userRecord?.email) continue;
+
+        const sportCount = (k.allowedSports?.length ?? 7);
+        const planLabel = sportCount === 1 ? '1 Sport' : sportCount <= 3 ? `${sportCount} Sports` : 'All 7 Sports';
+        const priceLabel = sportCount === 1 ? '$19/mo' : sportCount <= 3 ? '$39/mo' : '$59/mo';
+
+        await sendApiTrialEndingEmail(userRecord.email, userRecord.username || 'there', {
+          daysRemaining: t.which === '3day' ? 3 : 1,
+          planLabel,
+          priceLabel,
+          trialEndsAt: k.trialEndsAt,
+        });
+        await storage.markApiKeyTrialReminderSent(k.key, t.which);
+        console.log(`[CRON] Sent API trial ${t.which} reminder for key ${k.key.slice(0, 12)}...`);
+      }
+    }
+  } catch (err) {
+    console.error('[CRON] processApiTrialReminders failed:', err);
+  }
+}
+
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
+
+  // Daily at 09:00 UTC — sweep API trials expiring in ~3 days and ~1 day, send reminders.
+  cron.schedule("0 9 * * *", processApiTrialReminders, { timezone: "UTC" });
+  console.log("[CRON] Scheduled: API trial reminder sweep daily at 09:00 UTC");
+
 
   cron.schedule("0 * * * *", hourlyPredictionGeneration, {
     timezone: "UTC",

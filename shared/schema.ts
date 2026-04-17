@@ -2018,6 +2018,11 @@ export const apiKeys = pgTable("api_keys", {
   stripeSubscriptionId: varchar("stripe_subscription_id"),
   // null = unrestricted (legacy Pro / admin keys). Array = specific sport slugs this key can access on Pro endpoints.
   allowedSports: text("allowed_sports").array(),
+  // When the 14-day free trial converts to paid billing. Null = no trial / already converted.
+  trialEndsAt: timestamp("trial_ends_at"),
+  // Reminder e-mails we have already sent so the cron does not double-send.
+  trialReminder3DaySentAt: timestamp("trial_reminder_3day_sent_at"),
+  trialReminder1DaySentAt: timestamp("trial_reminder_1day_sent_at"),
   revokedAt: timestamp("revoked_at"),
   createdAt: timestamp("created_at").defaultNow(),
 });

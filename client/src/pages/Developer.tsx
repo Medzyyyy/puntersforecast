@@ -981,6 +981,20 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
       <p className="text-sm text-muted-foreground mb-3">
         Pay only for the sports you need.
       </p>
+
+      {/* Trial highlight banner — make sure no one misses it */}
+      <div
+        className="mb-4 rounded-md border-2 border-green-500/40 bg-green-500/10 px-4 py-3"
+        data-testid="banner-trial-promo"
+      >
+        <p className="font-mono text-sm font-bold text-green-700 dark:text-green-400">
+          14-DAY FREE TRIAL ON EVERY PAID PLAN
+        </p>
+        <p className="text-xs text-muted-foreground mt-1">
+          Start any paid plan, get full access for 14 days, and we don't charge your card until day 14. Cancel anytime before then with one click — <strong>$0 charged</strong>. No tricks, no first-month fees, no &ldquo;refund process.&rdquo;
+        </p>
+      </div>
+
       <p className="text-xs text-muted-foreground mb-6">
         Not sure yet?{" "}
         <Link href="/results" className="underline underline-offset-2 text-foreground hover:text-muted-foreground transition-colors" data-testid="link-track-record-pricing">
@@ -1019,8 +1033,11 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
             <CardHeader className="pb-3">
               <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">{plan.label}</p>
               <p className="font-mono text-3xl font-bold" data-testid={`text-price-${plan.key}`}>{plan.price}</p>
-              <p className="text-xs text-muted-foreground">/ month</p>
+              <p className="text-xs text-muted-foreground">/ month after trial</p>
               <p className="text-xs font-mono text-muted-foreground">{plan.rateLimit}</p>
+              <p className="mt-1 text-[10px] font-mono font-bold text-green-600 dark:text-green-400 uppercase tracking-wider">
+                14 days free
+              </p>
             </CardHeader>
             <CardContent className="space-y-4">
               <ul className="space-y-1.5 text-xs">
@@ -1106,7 +1123,7 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
 
       <div className="mt-2 space-y-1">
         <p className="text-xs text-muted-foreground">
-          Billed monthly · cancel anytime · 1 sport $19 · 2–3 sports $39 · all 7 sports $59
+          14-day free trial on every paid plan · billed monthly · cancel anytime · 1 sport $19 · 2–3 sports $39 · all 7 sports $59
         </p>
         <p className="text-xs text-muted-foreground">
           Historical data only — no live score streaming · No player photos · No odds data
@@ -1181,7 +1198,7 @@ export default function Developer() {
               </div>
             ))}
           </div>
-          <div className="flex flex-wrap gap-3 mb-10">
+          <div className="flex flex-wrap gap-3 mb-3">
             <Button
               onClick={() => scrollTo("pricing")}
               data-testid="link-get-free-key"
@@ -1197,6 +1214,9 @@ export default function Developer() {
               View Endpoints
             </Button>
           </div>
+          <p className="text-xs font-mono text-green-600 dark:text-green-400 mb-10" data-testid="text-trial-callout-hero">
+            ▶ Every paid plan includes a <strong>14-day free trial</strong> — full access, $0 charged until day 14, cancel anytime.
+          </p>
           <div className="flex flex-wrap gap-3">
             <div className="flex items-center gap-2 bg-muted/60 rounded-full px-4 py-1.5 text-sm font-mono">
               <span className="h-2 w-2 rounded-full bg-green-500 shrink-0 animate-pulse" />

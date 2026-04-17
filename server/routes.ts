@@ -11094,6 +11094,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         dayCount = liveRecord.requests.dayKey === today ? liveRecord.requests.dayCount : 0;
       }
 
+      const trialEndsAt = keyRecord.trialEndsAt;
+      const isInTrial = !!trialEndsAt && trialEndsAt.getTime() > Date.now();
+      const trialDaysRemaining = isInTrial && trialEndsAt
+        ? Math.max(0, Math.ceil((trialEndsAt.getTime() - Date.now()) / 86_400_000))
+        : 0;
+
       res.json({
         hasKey: true,
         key: keyRecord.key,
@@ -11104,6 +11110,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         requestsToday: dayCount,
         windowResetAt: new Date(windowStart + WINDOW_MS_LOCAL).toISOString(),
         hasStripeSubscription,
+        trialEndsAt: trialEndsAt ? trialEndsAt.toISOString() : null,
+        isInTrial,
+        trialDaysRemaining,
       });
     } catch (err) {
       console.error('[Developer] Error fetching key:', err);
@@ -11196,16 +11205,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const priceId = PRICE_IDS[priceKey];
       const sportLabel = selectedSports.map((s: string) => s.toUpperCase()).join(', ');
 
+      // 14-day free trial: granted only the first time THIS API key is subscribed. We
+      // intentionally ignore user.stripeSubscriptionId because it can refer to non-API
+      // (e.g. Pro Punter consumer) subscriptions, which would unfairly deny the trial.
+      const isFirstTimeSubscriber = !keyRecord.stripeSubscriptionId;
+      const TRIAL_DAYS = 14;
+
       const session = await stripe.checkout.sessions.create({
         customer: customerId,
         mode: 'subscription',
         line_items: [{ price: priceId, quantity: 1 }],
+        // Tier is derived from sport count: 1=data($19), 2-3=data($39), 4-7=pro($59)
+        // We pass it explicitly so the webhook does not have to re-derive from price id.
         metadata: {
           userId,
           apiKey: keyRecord.key,
           allowedSports: selectedSports.join(','),
+          newTier: count >= 4 ? 'pro' : 'data',
+          planLabel: count === 1 ? '1 Sport' : count <= 3 ? `${count} Sports` : 'All 7 Sports',
+          priceLabel: count === 1 ? '$19/mo' : count <= 3 ? '$39/mo' : '$59/mo',
         },
-        success_url: `${origin}/my-api?upgraded=1`,
+        subscription_data: isFirstTimeSubscriber
+          ? {
+              trial_period_days: TRIAL_DAYS,
+              // Tell Stripe to cancel automatically if the trial ends without a valid
+              // payment method on file rather than producing a draft invoice.
+              trial_settings: { end_behavior: { missing_payment_method: 'cancel' } },
+            }
+          : undefined,
+        // Required when using trial_period_days so Stripe still collects the card up front.
+        payment_method_collection: 'always',
+        success_url: `${origin}/my-api?upgraded=1${isFirstTimeSubscriber ? '&trial=1' : ''}`,
         cancel_url: `${origin}/developer#pricing`,
       });
 
@@ -11519,6 +11549,12 @@ export async function handleStripeDeveloperWebhook(req: any, res: any): Promise<
       return;
     }
 
+    // Helper: locate the API key bound to a Stripe subscription.
+    async function findKeyBySubscription(subId: string) {
+      const allKeys = await storage.getAllActiveApiKeys();
+      return allKeys.find(k => k.stripeSubscriptionId === subId);
+    }
+
     if (event.type === 'checkout.session.completed') {
       const session = event.data.object;
       const userId = session.metadata?.userId;
@@ -11530,23 +11566,157 @@ export async function handleStripeDeveloperWebhook(req: any, res: any): Promise<
         : null;
 
       if (userId && apiKey) {
-        // Respect newTier from tier-based checkout; fall back to 'pro' for legacy sports-based checkouts
+        // Idempotency: if this key is already on the target tier and bound to this same
+        // subscription, the webhook is being retried — no-op so we don't re-send emails.
+        const existingKey = await storage.getApiKeyByKey(apiKey);
         const newTierRaw = session.metadata?.newTier;
         const upgradedTier: 'data' | 'pro' = (newTierRaw === 'data' || newTierRaw === 'pro') ? newTierRaw : 'pro';
+        const alreadyProcessed = existingKey?.stripeSubscriptionId === subscriptionId
+          && existingKey?.tier === upgradedTier;
 
-        await storage.upgradeApiKeyTier(apiKey, upgradedTier, subscriptionId);
-        updateApiKeyTierInStore(apiKey, upgradedTier);
+        if (alreadyProcessed) {
+          console.log(`[Stripe Webhook] checkout.session.completed already processed for key ${apiKey} — skipping`);
+        } else {
+          await storage.upgradeApiKeyTier(apiKey, upgradedTier, subscriptionId);
+          updateApiKeyTierInStore(apiKey, upgradedTier);
 
-        // Store the per-sport restriction on the API key (null = all sports allowed)
-        await storage.updateApiKeyAllowedSports(apiKey, allowedSports);
-        updateApiKeyAllowedSportsInStore(apiKey, allowedSports);
+          // Store the per-sport restriction on the API key (null = all sports allowed)
+          await storage.updateApiKeyAllowedSports(apiKey, allowedSports);
+          updateApiKeyAllowedSportsInStore(apiKey, allowedSports);
 
-        if (subscriptionId) {
-          await storage.updateUser(userId, { stripeSubscriptionId: subscriptionId });
+          if (subscriptionId) {
+            await storage.updateUser(userId, { stripeSubscriptionId: subscriptionId });
+
+            // Pull the freshly created subscription so we can capture the trial_end timestamp.
+            try {
+              const sub: any = await stripe.subscriptions.retrieve(subscriptionId);
+              const trialEndUnix: number | null = sub?.trial_end ?? null;
+              if (trialEndUnix) {
+                const trialEndsAt = new Date(trialEndUnix * 1000);
+                await storage.updateApiKeyTrialEndsAt(apiKey, trialEndsAt);
+
+                try {
+                  const userRecord = await storage.getUser(userId);
+                  if (userRecord?.email) {
+                    const { sendApiTrialStartedEmail } = await import('./email-service');
+                    await sendApiTrialStartedEmail(userRecord.email, userRecord.username || 'there', {
+                      tier: upgradedTier,
+                      planLabel: session.metadata?.planLabel || (upgradedTier === 'pro' ? 'Pro' : 'Data'),
+                      priceLabel: session.metadata?.priceLabel || '',
+                      trialEndsAt,
+                    });
+                  }
+                } catch (emailErr) {
+                  console.error('[Stripe Webhook] Trial-started email failed (non-fatal):', emailErr);
+                }
+              }
+            } catch (subErr) {
+              console.error('[Stripe Webhook] Could not retrieve subscription for trial info:', subErr);
+            }
+          }
+
+          const sportsLabel = allowedSports ? allowedSports.join(', ') : 'all';
+          console.log(`[Stripe Webhook] Upgraded key ${apiKey} to ${upgradedTier} for user ${userId} — sports: ${sportsLabel}`);
+        }
+      }
+    }
+
+    if (event.type === 'customer.subscription.updated') {
+      const sub: any = event.data.object;
+      const subscriptionId: string = sub.id;
+      const status: string = sub.status;
+      const trialEndUnix: number | null = sub.trial_end ?? null;
+
+      const matchingKey = await findKeyBySubscription(subscriptionId);
+      if (matchingKey) {
+        const nowSec = Math.floor(Date.now() / 1000);
+        const trialJustConverted = matchingKey.trialEndsAt
+          && status === 'active'
+          && (!trialEndUnix || trialEndUnix <= nowSec);
+
+        // ── Trial converted to paid ─────────────────────────────
+        if (trialJustConverted) {
+          await storage.updateApiKeyTrialEndsAt(matchingKey.key, null);
+          console.log(`[Stripe Webhook] Trial converted for key ${matchingKey.key}`);
+
+          // Send conversion email — only fires when trialEndsAt was previously set, so
+          // the natural state-check makes this idempotent on Stripe retries.
+          if (matchingKey.userId) {
+            try {
+              const userRecord = await storage.getUser(matchingKey.userId);
+              if (userRecord?.email) {
+                const sportCount = matchingKey.allowedSports?.length ?? 7;
+                const planLabel = sportCount === 1 ? '1 Sport' : sportCount <= 3 ? `${sportCount} Sports` : 'All 7 Sports';
+                const priceLabel = sportCount === 1 ? '$19/mo' : sportCount <= 3 ? '$39/mo' : '$59/mo';
+                const { sendApiTrialEndedEmail } = await import('./email-service');
+                await sendApiTrialEndedEmail(userRecord.email, userRecord.username || 'there', {
+                  converted: true,
+                  planLabel,
+                  priceLabel,
+                });
+              }
+            } catch (emailErr) {
+              console.error('[Stripe Webhook] Trial-converted email failed (non-fatal):', emailErr);
+            }
+          }
         }
 
-        const sportsLabel = allowedSports ? allowedSports.join(', ') : 'all';
-        console.log(`[Stripe Webhook] Upgraded key ${apiKey} to ${upgradedTier} for user ${userId} — sports: ${sportsLabel}`);
+        // ── Trial extended/changed by Stripe (rare, e.g. via dashboard) ─
+        if (trialEndUnix && status === 'trialing') {
+          const newEnd = new Date(trialEndUnix * 1000);
+          if (!matchingKey.trialEndsAt || matchingKey.trialEndsAt.getTime() !== newEnd.getTime()) {
+            await storage.updateApiKeyTrialEndsAt(matchingKey.key, newEnd);
+          }
+        }
+
+        // ── Payment failure / dunning: downgrade once unpaid is reached ─
+        // Stripe retries automatically through `past_due`; we only revoke when retries
+        // are exhausted (`unpaid`) or Stripe gives up (`canceled` / `incomplete_expired`).
+        const dunningTerminal = status === 'unpaid' || status === 'canceled' || status === 'incomplete_expired';
+        if (dunningTerminal && matchingKey.tier !== 'free') {
+          await storage.upgradeApiKeyTier(matchingKey.key, 'free');
+          updateApiKeyTierInStore(matchingKey.key, 'free');
+          await storage.updateApiKeyAllowedSports(matchingKey.key, null);
+          updateApiKeyAllowedSportsInStore(matchingKey.key, null);
+          await storage.updateApiKeyTrialEndsAt(matchingKey.key, null);
+          console.log(`[Stripe Webhook] Subscription ${status} — downgraded key ${matchingKey.key} to free`);
+        }
+      }
+    }
+
+    if (event.type === 'customer.subscription.deleted') {
+      const sub: any = event.data.object;
+      const subscriptionId: string = sub.id;
+      const matchingKey = await findKeyBySubscription(subscriptionId);
+      if (matchingKey && matchingKey.tier !== 'free') {
+        // Was the user mid-trial when this fired? Drives the email copy.
+        const wasInTrial = !!matchingKey.trialEndsAt && matchingKey.trialEndsAt.getTime() > Date.now();
+
+        await storage.upgradeApiKeyTier(matchingKey.key, 'free');
+        updateApiKeyTierInStore(matchingKey.key, 'free');
+        await storage.updateApiKeyAllowedSports(matchingKey.key, null);
+        updateApiKeyAllowedSportsInStore(matchingKey.key, null);
+        await storage.updateApiKeyTrialEndsAt(matchingKey.key, null);
+        console.log(`[Stripe Webhook] Subscription cancelled — downgraded key ${matchingKey.key} to free`);
+
+        if (matchingKey.userId && wasInTrial) {
+          // Only send the "trial ended, $0 charged" email if the cancellation actually
+          // happened mid-trial. Cancellations after the paid period don't get this email
+          // because the wording would be inaccurate ("card was not charged").
+          try {
+            const userRecord = await storage.getUser(matchingKey.userId);
+            if (userRecord?.email) {
+              const { sendApiTrialEndedEmail } = await import('./email-service');
+              await sendApiTrialEndedEmail(userRecord.email, userRecord.username || 'there', {
+                converted: false,
+                planLabel: 'Free',
+                priceLabel: '$0',
+              });
+            }
+          } catch (emailErr) {
+            console.error('[Stripe Webhook] Trial-ended email failed (non-fatal):', emailErr);
+          }
+        }
       }
     }
 

@@ -507,6 +507,9 @@ export interface IStorage {
   createApiKeyRecord(data: { userId?: string | null; key: string; tier: 'free' | 'pro' }): Promise<ApiKey>;
   upgradeApiKeyTier(key: string, tier: 'free' | 'data' | 'pro', stripeSubscriptionId?: string): Promise<ApiKey | undefined>;
   updateApiKeyAllowedSports(key: string, sports: string[] | null): Promise<ApiKey | undefined>;
+  updateApiKeyTrialEndsAt(key: string, trialEndsAt: Date | null): Promise<ApiKey | undefined>;
+  markApiKeyTrialReminderSent(key: string, which: '3day' | '1day'): Promise<void>;
+  getApiKeysWithTrialEndingBetween(fromMs: number, toMs: number): Promise<ApiKey[]>;
   revokeApiKeyRecord(key: string): Promise<void>;
 
   // Odds Log
@@ -4695,6 +4698,43 @@ export class DatabaseStorage implements IStorage {
       .where(eq(apiKeys.key, key))
       .returning();
     return updated;
+  }
+
+  async updateApiKeyTrialEndsAt(key: string, trialEndsAt: Date | null): Promise<ApiKey | undefined> {
+    const [updated] = await db
+      .update(apiKeys)
+      .set({
+        trialEndsAt,
+        // Reset reminder flags whenever a new trial window is set; clears them when trial ends.
+        trialReminder3DaySentAt: null,
+        trialReminder1DaySentAt: null,
+      })
+      .where(eq(apiKeys.key, key))
+      .returning();
+    return updated;
+  }
+
+  async markApiKeyTrialReminderSent(key: string, which: '3day' | '1day'): Promise<void> {
+    const patch = which === '3day'
+      ? { trialReminder3DaySentAt: new Date() }
+      : { trialReminder1DaySentAt: new Date() };
+    await db.update(apiKeys).set(patch).where(eq(apiKeys.key, key));
+  }
+
+  async getApiKeysWithTrialEndingBetween(fromMs: number, toMs: number): Promise<ApiKey[]> {
+    const from = new Date(fromMs);
+    const to = new Date(toMs);
+    const rows = await db
+      .select()
+      .from(apiKeys)
+      .where(
+        and(
+          isNull(apiKeys.revokedAt),
+          gte(apiKeys.trialEndsAt, from),
+          lte(apiKeys.trialEndsAt, to),
+        ),
+      );
+    return rows;
   }
 
   async revokeApiKeyRecord(key: string): Promise<void> {
