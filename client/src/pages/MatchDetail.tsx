@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import {
   ArrowLeft, ChevronDown, ChevronUp, Flame, Wind, Activity,
   TrendingUp, AlertTriangle, Users, Zap, History, Target,
-  ChevronRight, BarChart2, Shield, Crown, RefreshCw
+  ChevronRight, BarChart2, Shield, Crown, RefreshCw, Info
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -1482,17 +1482,33 @@ export default function MatchDetail() {
                       </div>
                       <div className="flex gap-6">
                         <div className="text-right">
-                          <div className="font-mono text-[9px] text-muted-foreground tracking-widest mb-1">EDGE</div>
+                          <div
+                            className="font-mono text-[9px] text-muted-foreground tracking-widest mb-1 inline-flex items-center gap-1 cursor-help"
+                            title="EDGE = our model's win probability minus the market's implied probability. Positive edge means the price looks too long; negative means the market is shorter than our model."
+                          >
+                            EDGE
+                            <Info className="w-2.5 h-2.5 opacity-60" />
+                          </div>
                           <div
                             className={`font-mono font-black text-lg ${signalData.edge_pct >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}
                             data-testid="text-signal-edge"
                           >
                             {signalData.edge_pct >= 0 ? '+' : ''}{signalData.edge_pct.toFixed(1)}%
                           </div>
-                          <div className="font-mono text-[9px] text-muted-foreground">vs market</div>
+                          <div className="font-mono text-[9px] text-muted-foreground">
+                            {(signalData.home_moneyline != null || signalData.away_moneyline != null)
+                              ? 'vs market'
+                              : 'vs 50% baseline'}
+                          </div>
                         </div>
                         <div className="text-right">
-                          <div className="font-mono text-[9px] text-muted-foreground tracking-widest mb-1">KELLY</div>
+                          <div
+                            className="font-mono text-[9px] text-muted-foreground tracking-widest mb-1 inline-flex items-center gap-1 cursor-help"
+                            title="KELLY = the share of your bankroll the Kelly Criterion suggests staking, given the edge and the price. NO BET means the model sees no positive expected value at the current odds."
+                          >
+                            KELLY
+                            <Info className="w-2.5 h-2.5 opacity-60" />
+                          </div>
                           {signalData.kelly_fraction <= 0 ? (
                             <div className="font-mono font-black text-lg text-red-500 dark:text-red-400" data-testid="text-signal-kelly">
                               NO BET
@@ -1506,6 +1522,26 @@ export default function MatchDetail() {
                         </div>
                       </div>
                     </div>
+
+                    {signalData.kelly_fraction <= 0 && (signalData.home_moneyline != null || signalData.away_moneyline != null) && (
+                      <div
+                        className="font-mono text-[10px] text-muted-foreground bg-muted/30 border border-border/60 rounded-sm p-2 leading-relaxed"
+                        data-testid="text-no-bet-explanation"
+                      >
+                        <span className="font-bold text-foreground">Why no Kelly stake?</span>{' '}
+                        The market's price already reflects (or beats) our model's win probability for {signalData.pick_name}, so there's no positive expected value to bet into. Kelly only recommends a stake when our edge is positive at the current odds.
+                      </div>
+                    )}
+
+                    {(signalData.home_moneyline == null && signalData.away_moneyline == null) && (
+                      <div
+                        className="font-mono text-[10px] text-muted-foreground bg-muted/30 border border-border/60 rounded-sm p-2 leading-relaxed"
+                        data-testid="text-no-odds-explanation"
+                      >
+                        <span className="font-bold text-foreground">Edge shown vs 50% baseline.</span>{' '}
+                        We haven't pulled live moneylines for this matchup yet, so edge is computed against an even-money baseline rather than the real market price. Kelly will activate once odds are ingested.
+                      </div>
+                    )}
 
                     {/* Market Odds */}
                     <div>
