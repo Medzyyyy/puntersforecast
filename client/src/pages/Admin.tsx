@@ -183,7 +183,15 @@ export default function Admin() {
 
   const { data: usersResponse, isLoading } = useQuery<{ users: AdminUser[]; pagination: any }>({
     queryKey: ['/api/admin/users', { limit: 500, search: debouncedSearchTerm || undefined }],
+    queryFn: async () => {
+      const params = new URLSearchParams({ limit: "500" });
+      if (debouncedSearchTerm) params.set("search", debouncedSearchTerm);
+      const res = await fetch(`/api/admin/users?${params.toString()}`, { credentials: "include" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    },
     enabled: currentUserIsAdmin,
+    placeholderData: (previousData) => previousData,
   });
   
   const users = usersResponse?.users;
@@ -926,7 +934,10 @@ export default function Admin() {
 
   const filteredUsers = users || [];
 
-  if (isLoading) {
+  // Only show the full-page loader on the very first mount (no data yet).
+  // Subsequent fetches (e.g. when typing in the search box) keep the page rendered
+  // and the input focused, thanks to placeholderData on the query.
+  if (isLoading && !usersResponse) {
     return (
       <div className="min-h-screen bg-background p-6">
         <div className="max-w-7xl mx-auto">
