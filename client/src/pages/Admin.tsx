@@ -176,7 +176,7 @@ export default function Admin() {
   const currentUserIsStaff = currentUserIsAdmin || currentUserIsAnalyst;
 
   const { data: usersResponse, isLoading } = useQuery<{ users: AdminUser[]; pagination: any }>({
-    queryKey: ['/api/admin/users'],
+    queryKey: ['/api/admin/users', { limit: 500 }],
     enabled: currentUserIsAdmin,
   });
   
