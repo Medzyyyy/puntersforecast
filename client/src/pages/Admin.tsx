@@ -175,8 +175,14 @@ export default function Admin() {
   const { user: currentUser, isLoading: isAuthLoading, isAdmin: currentUserIsAdmin, isSuperAdmin: currentUserIsSuperAdmin, isAnalyst: currentUserIsAnalyst } = useAuth();
   const currentUserIsStaff = currentUserIsAdmin || currentUserIsAnalyst;
 
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearchTerm(searchTerm.trim()), 250);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
+
   const { data: usersResponse, isLoading } = useQuery<{ users: AdminUser[]; pagination: any }>({
-    queryKey: ['/api/admin/users', { limit: 500 }],
+    queryKey: ['/api/admin/users', { limit: 500, search: debouncedSearchTerm || undefined }],
     enabled: currentUserIsAdmin,
   });
   
@@ -902,10 +908,7 @@ export default function Admin() {
     );
   }
 
-  const filteredUsers = users?.filter(user =>
-    (user.username || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (user.email || '').toLowerCase().includes(searchTerm.toLowerCase())
-  ) || [];
+  const filteredUsers = users || [];
 
   if (isLoading) {
     return (
