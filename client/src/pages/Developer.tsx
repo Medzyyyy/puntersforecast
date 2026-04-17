@@ -1684,7 +1684,7 @@ export default function Developer() {
               <p className="text-xs text-muted-foreground">
                 Personal keys are issued from your account. Each key tracks its own usage and rate limit, so your traffic is never affected by other developers.
               </p>
-              <Link href="/account/api-keys" data-testid="link-create-api-key">
+              <Link href="/my-api" data-testid="link-create-api-key">
                 <Button size="sm" variant="default" className="w-fit">
                   Create your API key
                   <ChevronRight className="ml-1 h-3 w-3" />
