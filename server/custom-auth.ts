@@ -348,6 +348,28 @@ router.get("/user", async (req, res) => {
       : user.isModerator ? "moderator"
       : "user";
 
+    // Paying API customers (data/pro key tier) get the consumer Pro Punter
+    // subscription bundled in. Synthesise an active subscription on the
+    // response so every existing client check (useAuth.isPremium,
+    // PremiumGuard, etc.) just works without extra wiring.
+    let effectiveSubscriptionStatus = user.subscriptionStatus;
+    let effectiveSubscriptionTier = user.subscriptionTier;
+    let effectiveSubscriptionExpiresAt = user.subscriptionExpiresAt;
+    let proViaApiKey = false;
+    if (effectiveSubscriptionStatus !== 'active' && effectiveSubscriptionStatus !== 'trialing') {
+      try {
+        const apiKey = await storage.getApiKeyByUserId(userId);
+        if (apiKey && (apiKey.tier === 'data' || apiKey.tier === 'pro')) {
+          effectiveSubscriptionStatus = 'active';
+          effectiveSubscriptionTier = effectiveSubscriptionTier ?? 'pro';
+          effectiveSubscriptionExpiresAt = null;
+          proViaApiKey = true;
+        }
+      } catch (err) {
+        // Best-effort lookup — fall through to the user's actual status.
+      }
+    }
+
     res.json({
       id: user.id,
       email: user.email,
@@ -365,9 +387,10 @@ router.get("/user", async (req, res) => {
       notifyAchievement: user.notifyAchievement,
       notifyMatchStart: user.notifyMatchStart,
       notifyFollowerPick: user.notifyFollowerPick,
-      subscriptionStatus: user.subscriptionStatus,
-      subscriptionTier: user.subscriptionTier,
-      subscriptionExpiresAt: user.subscriptionExpiresAt,
+      subscriptionStatus: effectiveSubscriptionStatus,
+      subscriptionTier: effectiveSubscriptionTier,
+      subscriptionExpiresAt: effectiveSubscriptionExpiresAt,
+      proViaApiKey,
       emailVerified: user.emailVerified,
       twoFactorEnabled: user.twoFactorEnabled ?? false,
       role,

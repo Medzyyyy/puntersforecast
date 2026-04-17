@@ -3,6 +3,22 @@ import type { Request, Response, NextFunction } from "express";
 import { isPremiumLeague } from '../config/premium-leagues';
 
 /**
+ * Returns true if the given user has an active paid developer API key
+ * (data or pro tier). Paying API customers get the consumer Pro Punter
+ * subscription thrown in for free.
+ */
+export async function userHasPaidApiKey(userId: string | undefined | null, storage: any): Promise<boolean> {
+  if (!userId) return false;
+  try {
+    const apiKey = await storage.getApiKeyByUserId(userId);
+    if (!apiKey) return false;
+    return apiKey.tier === 'data' || apiKey.tier === 'pro';
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Check if a user can access premium league data.
  * Only premium subscribers, admins, super admins, and moderators can see premium leagues.
  * Guests and free users see nothing related to premium leagues.
@@ -56,12 +72,16 @@ export function requirePremium(storage: any) {
       const user = await storage.getUser(userId);
       
       if (!isPremiumUser(user)) {
-        return res.status(403).json({ 
-          message: "Premium subscription required",
-          upgradeUrl: "/subscribe"
-        });
+        // Paying API customers (data/pro tier key) get Pro Punter access too.
+        const hasPaidKey = await userHasPaidApiKey(userId, storage);
+        if (!hasPaidKey) {
+          return res.status(403).json({
+            message: "Premium subscription required",
+            upgradeUrl: "/subscribe"
+          });
+        }
       }
-      
+
       next();
     } catch (error) {
       console.error("Error checking premium status:", error);
