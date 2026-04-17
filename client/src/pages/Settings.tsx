@@ -11,6 +11,7 @@ import { Link } from "wouter";
 import {
   ExternalLink, Download, Trash2, Smartphone, Share,
   MoreVertical, Key, Monitor, Bell, Shield, User, ChevronDown, ChevronUp,
+  Mail, CheckCircle2,
 } from "lucide-react";
 import { usePWAInstall } from "@/hooks/usePWAInstall";
 import {
@@ -98,6 +99,26 @@ export default function Settings() {
     },
     onError: (e: any) => {
       toast({ title: "Invalid code", description: e?.message || "Code is invalid, expired, or already used.", variant: "destructive" });
+    },
+  });
+
+  const resendVerificationMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/auth/resend-verification");
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Verification email sent",
+        description: "Check your inbox for a 6-digit code, then enter it on the verify page.",
+      });
+    },
+    onError: (e: any) => {
+      toast({
+        title: "Couldn't send email",
+        description: e?.message || "Please try again in a moment.",
+        variant: "destructive",
+      });
     },
   });
 
@@ -394,6 +415,49 @@ export default function Settings() {
               data-testid="switch-notify-follower-pick"
             />
           </SettingRow>
+        </div>
+      </div>
+
+      {/* ── EMAIL ──────────────────────────────────────── */}
+      <div className="border-2 border-border" data-testid="email-panel">
+        <PanelHeader icon={Mail} label="EMAIL" />
+        <div className="px-4 py-4 space-y-3">
+          <div>
+            <p className="font-mono text-sm font-medium" data-testid="text-account-email">
+              {userData?.email ?? "—"}
+            </p>
+            {userData?.emailVerified ? (
+              <div className="mt-1 flex items-center gap-1.5">
+                <CheckCircle2 className="w-3 h-3 text-green-500" />
+                <span className="font-mono text-[10px] text-muted-foreground" data-testid="text-email-verified">
+                  Verified
+                </span>
+              </div>
+            ) : (
+              <p className="mt-1 font-mono text-[10px] text-muted-foreground" data-testid="text-email-unverified">
+                Not verified — some features may be limited until you confirm your address.
+              </p>
+            )}
+          </div>
+          {!userData?.emailVerified && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="font-mono"
+                onClick={() => resendVerificationMutation.mutate()}
+                disabled={resendVerificationMutation.isPending}
+                data-testid="button-resend-verification"
+              >
+                {resendVerificationMutation.isPending ? "Sending…" : "Resend verification email"}
+              </Button>
+              <Link href="/verify-email">
+                <Button variant="ghost" size="sm" className="font-mono" data-testid="link-enter-verification-code">
+                  I have a code
+                </Button>
+              </Link>
+            </div>
+          )}
         </div>
       </div>
 
