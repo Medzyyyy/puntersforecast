@@ -1627,6 +1627,13 @@ export default function MatchDetail() {
                         </div>
                       </div>
                     )}
+
+                    <div
+                      className="font-mono text-[8.5px] text-muted-foreground/50 tracking-wide pt-1 leading-relaxed"
+                      data-testid="text-signal-disclaimer"
+                    >
+                      Model output for informational purposes. Not a guaranteed outcome. Past performance does not predict future results. 18+ — please gamble responsibly.
+                    </div>
                   </div>
                 </div>
               )}
