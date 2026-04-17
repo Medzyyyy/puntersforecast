@@ -1043,6 +1043,7 @@ export async function syncAFLMatches(year?: number): Promise<number> {
     fetchAFLCurrentRound,
     buildAFLExternalId,
     mapAFLMatchStatus,
+    canonicalAFLTeamName,
   } = await import('./services/afl-api');
 
   // When year != current year, attempt to sync the entire season for that year;
@@ -1079,9 +1080,14 @@ export async function syncAFLMatches(year?: number): Promise<number> {
 
   for (const game of matches) {
     try {
-      const homeTeamName = game.home.team.name;
-      const awayTeamName = game.away.team.name;
-      if (!homeTeamName || !awayTeamName) continue;
+      const rawHomeName = game.home.team.name;
+      const rawAwayName = game.away.team.name;
+      if (!rawHomeName || !rawAwayName) continue;
+
+      // Canonicalize names so AFL API "Geelong Cats" maps to existing "Geelong"
+      // team row instead of creating a duplicate.
+      const homeTeamName = canonicalAFLTeamName(rawHomeName);
+      const awayTeamName = canonicalAFLTeamName(rawAwayName);
 
       const homeAbbrev = game.home.team.abbreviation ?? homeTeamName.substring(0, 4).toUpperCase();
       const awayAbbrev = game.away.team.abbreviation ?? awayTeamName.substring(0, 4).toUpperCase();

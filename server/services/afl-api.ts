@@ -17,19 +17,44 @@ const AFL_COMPETITION_ID = 1; // Toyota AFL Premiership
 
 // ── Match state mapping ────────────────────────────────────────────────────
 
-export type AFLMatchStatus = 'CONCLUDED' | 'SCHEDULED' | 'IN_PROGRESS' | 'PLACEHOLDER' | string;
+export type AFLMatchStatus = 'CONCLUDED' | 'SCHEDULED' | 'IN_PROGRESS' | 'LIVE' | 'PLACEHOLDER' | 'UNCONFIRMED_TEAMS' | 'POSTPONED' | 'CANCELLED' | string;
 
 export function mapAFLMatchStatus(status: AFLMatchStatus): 'SCHEDULED' | 'LIVE' | 'FINAL' | null {
   switch (status) {
     case 'CONCLUDED':
       return 'FINAL';
-    case 'SCHEDULED':
-      return 'SCHEDULED';
+    case 'IN_PROGRESS':
+    case 'LIVE':
+      return 'LIVE';
     case 'PLACEHOLDER':
       return null; // Skip — TBD opponents not yet determined
+    case 'SCHEDULED':
+    case 'UNCONFIRMED_TEAMS': // Future fixture, finals seeding not yet locked
+    case 'POSTPONED':
+    case 'CANCELLED':
     default:
-      return 'LIVE'; // IN_PROGRESS or any unknown status
+      // Anything not explicitly LIVE or FINAL is treated as scheduled.
+      // Previous behavior of defaulting to LIVE caused future fixtures with
+      // status 'UNCONFIRMED_TEAMS' to be shown as in-progress for days.
+      return 'SCHEDULED';
   }
+}
+
+// ── Team name normalization ────────────────────────────────────────────────
+// The AFL official API uses long names ("Geelong Cats") while older Squiggle
+// data used short names ("Geelong"). To prevent duplicate team rows we
+// canonicalize to the short form on lookup.
+const AFL_TEAM_ALIAS: Record<string, string> = {
+  'Adelaide Crows': 'Adelaide',
+  'Geelong Cats': 'Geelong',
+  'Gold Coast SUNS': 'Gold Coast',
+  'GWS GIANTS': 'Greater Western Sydney',
+  'Sydney Swans': 'Sydney',
+  'West Coast Eagles': 'West Coast',
+};
+
+export function canonicalAFLTeamName(name: string): string {
+  return AFL_TEAM_ALIAS[name] ?? name;
 }
 
 // ── AFL API types ──────────────────────────────────────────────────────────

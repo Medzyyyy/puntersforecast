@@ -78,8 +78,18 @@ export default function Completed() {
     sportFilter === 'ALL' || m.league === sportFilter
   ) || [];
 
-  const liveMatches = filteredMatches.filter(m => m.status === 'LIVE');
-  const completedMatches = filteredMatches.filter(m => m.status !== 'LIVE');
+  // Defensive guard: if a match has been "LIVE" for >6h with no score, it is
+  // almost certainly a stale-status bug rather than a real in-progress game.
+  const isStaleLive = (m: CompletedMatch) => {
+    if (m.status !== 'LIVE') return false;
+    const startedMs = new Date(m.startTime).getTime();
+    const ageHours = (Date.now() - startedMs) / 3_600_000;
+    const noScore = (m.homeScore ?? 0) === 0 && (m.awayScore ?? 0) === 0;
+    return ageHours > 6 && noScore;
+  };
+
+  const liveMatches = filteredMatches.filter(m => m.status === 'LIVE' && !isStaleLive(m));
+  const completedMatches = filteredMatches.filter(m => m.status !== 'LIVE' || isStaleLive(m));
 
   const groupBySport = (matchList: CompletedMatch[]) => {
     const grouped: Record<string, CompletedMatch[]> = {};
