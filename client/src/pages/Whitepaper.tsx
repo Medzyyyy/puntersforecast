@@ -542,7 +542,7 @@ export default function Whitepaper() {
                 {
                   icon: Code2,
                   title: "Developer API",
-                  items: ["REST API — probabilities, patterns, signals, props", "Value-bet endpoint with Kelly fraction output", "Trading bot signals with line movement detection", "Free tier (60 req/hr) · Pro from $19/mo (1 sport, 250 req/hr), $39 (2–3 sports), $59 (4–7 sports, 750 req/hr)", "Rate-limit headers on every response"],
+                  items: ["REST API — probabilities, patterns, signals, props", "Value-bet endpoint with Kelly fraction output", "Trading bot signals with line movement detection", "Free tier (100 req/hr) · Pro from $19/mo (1 sport, 500 req/hr), $39 (2–3 sports), $59 (4–7 sports, 2,000 req/hr)", "Rate-limit headers on every response"],
                 },
               ].map(({ icon: Icon, title, items }) => (
                 <div key={title} className="p-4 rounded-md border bg-card space-y-3">
@@ -631,7 +631,7 @@ export default function Whitepaper() {
                   "Public accuracy track record — 6-month rolling report per league",
                   "Player props expanded: broader sport coverage and more stat types",
                   "Mobile app (Android / iOS via PWA and Capacitor)",
-                  "PuntersForecast API launched — Free (60 req/hr) · Pro from $19/mo (tiered by sport count)",
+                  "PuntersForecast API launched — Free (100 req/hr) · Pro from $19/mo (tiered by sport count)",
                   "Developer portal with full endpoint documentation and trading bot examples",
                 ]}
               />

@@ -1875,10 +1875,10 @@ function registerV1AdminRoutes(app: Express) {
         if (u) userMap.set(uid, { username: u.username, email: u.email ?? '' });
       }));
 
-      const TIER_LIMITS: Record<string, number> = { free: 60, data: 250, pro: 750 };
+      const TIER_LIMITS: Record<string, number> = { free: 100, data: 500, pro: 2000 };
       const keys = Object.entries(store).map(([key, record]) => {
         const windowExpired = (now - record.requests.windowStart) >= WINDOW_MS;
-        const rateLimit = TIER_LIMITS[record.tier] ?? 60;
+        const rateLimit = TIER_LIMITS[record.tier] ?? 100;
         const windowRemaining = windowExpired ? rateLimit : Math.max(0, rateLimit - record.requests.windowCount);
         const dbRecord = dbKeyMap.get(key);
         const owner = dbRecord?.userId ? userMap.get(dbRecord.userId) ?? null : null;

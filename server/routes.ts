@@ -11073,8 +11073,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const liveRecord = API_KEY_STORE[keyRecord.key];
-      const TIER_LIMITS: Record<string, number> = { free: 60, data: 250, pro: 750 };
-      const RATE_LIMIT = TIER_LIMITS[keyRecord.tier] ?? 60;
+      const TIER_LIMITS: Record<string, number> = { free: 100, data: 500, pro: 2000 };
+      const RATE_LIMIT = TIER_LIMITS[keyRecord.tier] ?? 100;
       const WINDOW_MS_LOCAL = 60 * 60 * 1000;
 
       let windowCount = 0;

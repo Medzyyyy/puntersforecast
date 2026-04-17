@@ -884,13 +884,13 @@ const PLANS = [
     label: '1 Sport',
     price: '$19',
     maxSports: 1,
-    rateLimit: '250 req / hour',
+    rateLimit: '500 req / hour',
     testId: 'card-tier-single',
     features: [
       'All free endpoints',
       '/player-stats — per-game boxscores',
       '/injuries — full availability roster',
-      '250 req / hour',
+      '500 req / hour',
     ],
   },
   {
@@ -898,13 +898,13 @@ const PLANS = [
     label: '2–3 Sports',
     price: '$39',
     maxSports: 3,
-    rateLimit: '250 req / hour',
+    rateLimit: '500 req / hour',
     testId: 'card-tier-bundle',
     features: [
       'All free endpoints',
       '/player-stats — per-game boxscores',
       '/injuries — full availability roster',
-      '250 req / hour',
+      '500 req / hour',
     ],
   },
   {
@@ -912,7 +912,7 @@ const PLANS = [
     label: 'All 7 Sports',
     price: '$59',
     maxSports: 7,
-    rateLimit: '750 req / hour',
+    rateLimit: '2,000 req / hour',
     testId: 'card-tier-all',
     features: [
       'All Data endpoints',
@@ -920,7 +920,7 @@ const PLANS = [
       '/player-props — OVER/UNDER with confidence',
       '/value-bets — POST your odds → get edge %',
       '/track-record — full WIN/LOSS/PENDING history',
-      '750 req / hour',
+      '2,000 req / hour',
     ],
   },
 ];
@@ -997,7 +997,7 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
             <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Free</p>
             <p className="font-mono text-3xl font-bold" data-testid="text-price-free">$0</p>
             <p className="text-xs text-muted-foreground">/ month · all 7 sports</p>
-            <p className="text-xs font-mono text-muted-foreground">60 req / hour</p>
+            <p className="text-xs font-mono text-muted-foreground">100 req / hour</p>
           </CardHeader>
           <CardContent className="space-y-4">
             <ul className="space-y-1.5 text-xs">
@@ -1403,7 +1403,7 @@ export default function Developer() {
         <section id="data-api-endpoints" data-testid="section-data-api-endpoints">
           <h2 className="font-mono text-xl font-semibold mb-1">Data API</h2>
           <p className="text-sm text-muted-foreground mb-3">
-            Structured roster, schedule, and player data. Every request requires <span className="font-mono text-foreground">x-api-key: YOUR_API_KEY</span> — sign up and generate a key from your account API Keys page (Free tier 60 req/hr available immediately).
+            Structured roster, schedule, and player data. Every request requires <span className="font-mono text-foreground">x-api-key: YOUR_API_KEY</span> — sign up and generate a key from your account API Keys page (Free tier 100 req/hr available immediately).
           </p>
           <div className="flex flex-wrap gap-3 mb-6 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5 bg-muted/60 rounded-md px-2.5 py-1.5 font-mono">
@@ -1657,7 +1657,7 @@ export default function Developer() {
             <p className="text-sm text-muted-foreground mb-4">
               Every request must include an{" "}
               <span className="font-mono text-foreground">x-api-key</span> header.
-              Sign up and generate a personal key from your account API Keys page — the Free tier (60 req/hr) is available immediately.
+              Sign up and generate a personal key from your account API Keys page — the Free tier (100 req/hr) is available immediately.
             </p>
             <div className="bg-muted/30 border border-border rounded-md px-4 py-3 mb-4 flex flex-col gap-2">
               <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Get your API key</p>

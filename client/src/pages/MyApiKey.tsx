@@ -234,7 +234,7 @@ export default function MyApiKey() {
         <div className="rounded-md border bg-muted/30 p-4 space-y-2 text-left max-w-sm mx-auto">
           <p className="font-mono text-xs font-semibold text-muted-foreground uppercase tracking-widest">Free tier includes</p>
           {[
-            "60 requests/hour",
+            "100 requests/hour",
             "Win probability across 7 leagues",
             "Historical match data",
           ].map((item) => (
@@ -294,7 +294,7 @@ export default function MyApiKey() {
             <div>
               <p className="font-semibold text-lg mb-1">Get your free API key</p>
               <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-                60 requests/hour. Score projections, team betting patterns, and historical accuracy across all 7 sports.
+                100 requests/hour. Score projections, team betting patterns, and historical accuracy across all 7 sports.
               </p>
             </div>
             <Button
@@ -337,7 +337,7 @@ export default function MyApiKey() {
               <div className="space-y-4 pt-1">
                 <UsageBar
                   used={data!.requestsThisHour ?? 0}
-                  limit={data!.rateLimit ?? 60}
+                  limit={data!.rateLimit ?? 100}
                   label="Requests this hour"
                 />
                 <UsageBar
@@ -368,7 +368,7 @@ export default function MyApiKey() {
                 </div>
                 <p className="text-sm text-muted-foreground">
                   Pick the sports you want — price updates as you select.
-                  Up to 750 req/hour, signals, player props, and value-bet edges.
+                  Up to 2,000 req/hour, signals, player props, and value-bet edges.
                 </p>
               </CardHeader>
               <CardContent className="space-y-4">

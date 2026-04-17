@@ -46,9 +46,9 @@ export const API_KEY_STORE: Record<string, KeyRecord> = {};
 // NOTE: A local copy of these numbers also lives in server/v1/index.ts
 // inside the /admin/usage handler. If you change these, update that too.
 const RATE_LIMITS: Record<'free' | 'data' | 'pro', number> = {
-  free: 60,
-  data: 250,
-  pro: 750,
+  free: 100,
+  data: 500,
+  pro: 2000,
 };
 
 const WINDOW_MS = 60 * 60 * 1000;
