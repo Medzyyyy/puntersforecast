@@ -1532,6 +1532,12 @@ async function checkAndNotifyOddsReady() {
     }
 
     let totalNotified = 0;
+    // Bucket newly-notified matches per sport so we can send one digest email
+    // per sport per premium user at the end of the cycle (instead of one email
+    // per match, which is spammy across 7 sports).
+    const matchesBySport = new Map<string, { matchId: string; homeTeam: string; awayTeam: string }[]>();
+    let premiumUsersForCycle: { id: string; email: string; username: string }[] | null = null;
+
     for (const match of candidates) {
       try {
         const homeTeam = await storage.getTeam(match.homeTeamId);
@@ -1542,17 +1548,46 @@ async function checkAndNotifyOddsReady() {
         const moneyline = lookupMoneyline(oddsMap, homeTeam.name, awayTeam.name);
 
         if (moneyline) {
-          // notifyPremiumOddsReady now throws on critical failure — only mark
-          // oddsReadyNotifiedAt after the in-app fanout succeeds, so the match
-          // remains eligible for retry if something goes wrong.
-          await notifyPremiumOddsReady(match.id);
+          // In-app per-match notifications fan out here. Email is intentionally
+          // skipped — we batch a per-sport digest after the loop.
+          const result = await notifyPremiumOddsReady(match.id);
           await storage.markMatchOddsNotified(match.id);
           totalNotified++;
+
+          if (result) {
+            // Capture premium user list once per cycle (it's identical across calls).
+            if (!premiumUsersForCycle) premiumUsersForCycle = result.premiumUsers;
+            const bucket = matchesBySport.get(match.league) ?? [];
+            bucket.push({ matchId: match.id, homeTeam: result.homeTeamName, awayTeam: result.awayTeamName });
+            matchesBySport.set(match.league, bucket);
+          }
           console.log(`[ODDS-NOTIFY] Notified for ${homeTeam.name} vs ${awayTeam.name} (${match.league})`);
         }
       } catch (matchErr) {
         console.error(`[ODDS-NOTIFY] Error processing match ${match.id} — match stays eligible for retry:`, matchErr);
       }
+    }
+
+    // Send one digest email per (premium user, sport) for matches that went live this cycle.
+    if (premiumUsersForCycle && matchesBySport.size > 0) {
+      const { sendOddsReadySportDigestEmail } = await import('./email-service');
+      let emailsSent = 0;
+      for (const user of premiumUsersForCycle) {
+        for (const [sport, sportMatches] of matchesBySport) {
+          try {
+            await sendOddsReadySportDigestEmail(
+              user.email,
+              user.username ?? 'Forecaster',
+              sport,
+              sportMatches
+            );
+            emailsSent++;
+          } catch (emailErr) {
+            console.error(`[ODDS-NOTIFY] Failed to send ${sport} digest to user ${user.id}:`, emailErr);
+          }
+        }
+      }
+      console.log(`[ODDS-NOTIFY] Cycle digest complete — ${emailsSent} email(s) sent across ${matchesBySport.size} sport(s) to ${premiumUsersForCycle.length} premium user(s)`);
     }
 
     if (totalNotified > 0) {

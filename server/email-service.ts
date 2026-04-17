@@ -335,6 +335,74 @@ export async function sendOddsReadyEmail(
   }
 }
 
+export async function sendOddsReadySportDigestEmail(
+  to: string,
+  username: string,
+  sport: string,
+  matches: { homeTeam: string; awayTeam: string; matchId: string }[]
+) {
+  if (matches.length === 0) return;
+
+  const appUrl = process.env.REPLIT_DOMAINS?.split(',')[0]
+    ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`
+    : 'http://localhost:5000';
+
+  const matchRows = matches.map(m => `
+    <tr>
+      <td style="padding:8px 0;border-bottom:1px solid #2a2a2a;">
+        <a href="${appUrl}/match/${m.matchId}" style="color:#ffffff;text-decoration:none;font-weight:bold;">
+          ${m.homeTeam} vs ${m.awayTeam}
+        </a>
+      </td>
+      <td style="padding:8px 0;border-bottom:1px solid #2a2a2a;text-align:right;">
+        <a href="${appUrl}/match/${m.matchId}" style="color:#9ca3af;text-decoration:none;font-size:12px;">View signal &rarr;</a>
+      </td>
+    </tr>
+  `).join('');
+
+  const matchCount = matches.length;
+  const subject = matchCount === 1
+    ? `[PuntersForecast] ${sport} Signal Live: ${matches[0].homeTeam} vs ${matches[0].awayTeam}`
+    : `[PuntersForecast] ${matchCount} ${sport} signals live`;
+
+  const transporter = createTransport();
+  try {
+    await transporter.sendMail({
+      from: FROM,
+      to,
+      subject,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head><style>${SHARED_STYLES}</style></head>
+          <body>
+            <div class="container">
+              <div class="header">
+                <h1>&#9658; PUNTERS FORECAST</h1>
+                <p>${sport} &mdash; ${matchCount} signal${matchCount > 1 ? 's' : ''} live</p>
+              </div>
+              <p>Hello <strong>${username}</strong>,</p>
+              <p>Market odds are now available for the following ${sport} match${matchCount > 1 ? 'es' : ''}. The machine's betting signal${matchCount > 1 ? 's are' : ' is'} ready.</p>
+              <table style="width:100%;border-collapse:collapse;margin:16px 0;">
+                ${matchRows}
+              </table>
+              <p style="font-size:12px;color:#9ca3af;">Tap any match above to see the full prediction breakdown, probability analysis, and recommended bet &mdash; before lines move.</p>
+              <div class="footer">
+                <p>&#9658; PuntersForecast - The Machine's predictions never sleep</p>
+                <p>This is an automated message. Please do not reply to this email.</p>
+                <p style="font-size:10px;color:#6b7280;">You're receiving one email per sport per cycle. Manage email preferences in your account settings.</p>
+              </div>
+            </div>
+          </body>
+        </html>
+      `,
+    });
+    console.log(`[EMAIL] ${sport} signal digest (${matchCount} match${matchCount > 1 ? 'es' : ''}) sent to: ${to}`);
+  } catch (error) {
+    console.error('[EMAIL] Error sending odds-ready digest email:', error);
+  }
+}
+
 export async function sendLoginOtpEmail(to: string, code: string, username: string) {
   const transporter = createTransport();
   try {

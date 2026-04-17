@@ -1,6 +1,6 @@
 import { storage } from "./storage";
 import type { InsertNotification } from "@shared/schema";
-import { sendLineupChangeEmail, sendOddsReadyEmail } from "./email-service";
+import { sendLineupChangeEmail } from "./email-service";
 
 export async function notifyMatchStart(matchId: string) {
   try {
@@ -220,9 +220,17 @@ export async function notifyLineupChange(
   }
 }
 
-export async function notifyPremiumOddsReady(matchId: string): Promise<number> {
+// Returns the premium user list + match metadata so the caller (cron) can batch
+// emails by sport. In-app notifications are still per-match (cheap, useful) but
+// emails are coalesced into one digest per sport per cycle to avoid spam.
+export async function notifyPremiumOddsReady(matchId: string): Promise<{
+  notified: number;
+  premiumUsers: { id: string; email: string; username: string }[];
+  homeTeamName: string;
+  awayTeamName: string;
+} | null> {
   const match = await storage.getMatch(matchId);
-  if (!match) return 0;
+  if (!match) return null;
 
   const homeTeam = await storage.getTeam(match.homeTeamId);
   const awayTeam = await storage.getTeam(match.awayTeamId);
@@ -240,23 +248,9 @@ export async function notifyPremiumOddsReady(matchId: string): Promise<number> {
       message: `Odds are now available for ${homeTeamName} vs ${awayTeamName} — your betting signal is ready.`,
       relatedMatchId: matchId,
     } as InsertNotification);
-
-    // Email is best-effort — failure here does not block the in-app notification
-    try {
-      await sendOddsReadyEmail(
-        user.email,
-        user.username ?? 'Forecaster',
-        homeTeamName,
-        awayTeamName,
-        matchId
-      );
-    } catch (emailErr) {
-      console.error(`[NOTIFICATIONS] Failed to send odds-ready email to user ${user.id}:`, emailErr);
-    }
-
     notified++;
   }
 
-  console.log(`[ODDS-NOTIFY] Notified ${notified} premium users for ${homeTeamName} vs ${awayTeamName}`);
-  return notified;
+  console.log(`[ODDS-NOTIFY] In-app notified ${notified} premium users for ${homeTeamName} vs ${awayTeamName}`);
+  return { notified, premiumUsers, homeTeamName, awayTeamName };
 }
