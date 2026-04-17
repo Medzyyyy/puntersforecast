@@ -11072,6 +11072,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.json({ hasKey: false });
       }
 
+      const userRecord = await storage.getUser(userId);
+      const hasStripeSubscription = !!userRecord?.stripeCustomerId;
+
       const liveRecord = API_KEY_STORE[keyRecord.key];
       const TIER_LIMITS: Record<string, number> = { free: 100, data: 500, pro: 2000 };
       const RATE_LIMIT = TIER_LIMITS[keyRecord.tier] ?? 100;
@@ -11100,6 +11103,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         requestsThisHour: windowCount,
         requestsToday: dayCount,
         windowResetAt: new Date(windowStart + WINDOW_MS_LOCAL).toISOString(),
+        hasStripeSubscription,
       });
     } catch (err) {
       console.error('[Developer] Error fetching key:', err);
@@ -11226,7 +11230,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const user = await storage.getUser(userId);
       if (!user?.stripeCustomerId) {
-        return res.status(400).json({ error: 'No active subscription found' });
+        return res.status(400).json({
+          error: 'This API key was granted by an admin and is not billed through Stripe — there is nothing to manage or cancel.',
+        });
       }
 
       const origin = req.headers.origin || `${req.protocol}://${req.get('host')}`;

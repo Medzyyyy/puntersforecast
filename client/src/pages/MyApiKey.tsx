@@ -259,6 +259,9 @@ export default function MyApiKey() {
   const hasKey = data?.hasKey;
   const isPro = data?.tier === "pro";
   const isPaid = data?.tier === "pro" || data?.tier === "data";
+  // Only show the Stripe portal card when the key is actually billed through
+  // Stripe — admin-granted keys (no stripeCustomerId) have nothing to manage.
+  const canManageBilling = isPaid && !!data?.hasStripeSubscription;
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-10 space-y-8">
@@ -537,7 +540,7 @@ export default function MyApiKey() {
             </Card>
           )}
 
-          {isPaid && (
+          {canManageBilling && (
             <Card>
               <CardHeader className="pb-3">
                 <div className="flex items-center gap-2">
@@ -558,6 +561,19 @@ export default function MyApiKey() {
                   {billingPortalMutation.isPending ? "Opening…" : "Manage or Cancel Subscription"}
                 </Button>
               </CardContent>
+            </Card>
+          )}
+          {isPaid && !canManageBilling && (
+            <Card>
+              <CardHeader className="pb-3">
+                <div className="flex items-center gap-2">
+                  <Zap className="h-4 w-4 text-foreground shrink-0" />
+                  <p className="font-semibold">Complimentary access</p>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  This API key was granted directly by an admin and isn't billed through Stripe — there's nothing to manage or cancel here.
+                </p>
+              </CardHeader>
             </Card>
           )}
         </>
