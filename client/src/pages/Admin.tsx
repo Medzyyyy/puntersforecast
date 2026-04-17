@@ -10,6 +10,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -421,6 +423,18 @@ export default function Admin() {
       queryClient.invalidateQueries({ queryKey: ['/api/admin/v1/keys'] });
     },
     onError: () => toast({ title: "Error", description: "Failed to update tier", variant: "destructive" }),
+  });
+
+  const updateKeySportsMutation = useMutation({
+    mutationFn: async ({ key, allowedSports }: { key: string; allowedSports: string[] | null }) => {
+      const res = await apiRequest('PATCH', `/api/admin/v1/keys/${key}`, { allowedSports });
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Sports updated", description: "Tier auto-derived from sport count." });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/v1/keys'] });
+    },
+    onError: () => toast({ title: "Error", description: "Failed to update sports", variant: "destructive" }),
   });
 
   const resetQuotaMutation = useMutation({
@@ -2609,15 +2623,77 @@ export default function Admin() {
                       </td>
                       <td className="px-3 py-2">
                         <div className="flex items-center justify-end gap-1">
-                          <select
-                            className="font-mono text-[10px] border border-border bg-background px-1 py-1 rounded-md"
-                            value={k.tier}
-                            onChange={e => updateKeyTierMutation.mutate({ key: k.key, tier: e.target.value as 'free' | 'pro' })}
-                            data-testid={`select-tier-${k.key}`}
-                          >
-                            <option value="free">Free</option>
-                            <option value="pro">Pro</option>
-                          </select>
+                          <Popover>
+                            <PopoverTrigger asChild>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="font-mono text-[10px] h-7 px-2"
+                                data-testid={`button-edit-sports-${k.key}`}
+                                disabled={updateKeySportsMutation.isPending}
+                              >
+                                Sports
+                              </Button>
+                            </PopoverTrigger>
+                            <PopoverContent align="end" className="w-56 p-3">
+                              <p className="font-semibold text-xs mb-2">Allowed sports</p>
+                              <p className="text-[10px] text-muted-foreground mb-2">
+                                0 = Free · 1 = $19 · 2–3 = $39 · 4–7 = $59
+                              </p>
+                              <div className="space-y-1.5">
+                                {(['nba','nfl','mlb','nhl','epl','afl','nrl'] as const).map(sport => {
+                                  const current = Array.isArray(k.allowed_sports) ? k.allowed_sports : [];
+                                  const checked = current.includes(sport);
+                                  const cbId = `cb-sport-${k.key}-${sport}`;
+                                  return (
+                                    <div key={sport} className="flex items-center gap-2">
+                                      <Checkbox
+                                        id={cbId}
+                                        checked={checked}
+                                        onCheckedChange={(v) => {
+                                          const next = v
+                                            ? Array.from(new Set([...current, sport]))
+                                            : current.filter(s => s !== sport);
+                                          updateKeySportsMutation.mutate({ key: k.key, allowedSports: next });
+                                        }}
+                                        data-testid={`checkbox-sport-${k.key}-${sport}`}
+                                      />
+                                      <Label htmlFor={cbId} className="font-mono text-[10px] uppercase cursor-pointer">{sport}</Label>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                              <div className="mt-3 pt-2 border-t border-border flex flex-col gap-1">
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="font-mono text-[10px] h-6 justify-start"
+                                  onClick={() => updateKeySportsMutation.mutate({ key: k.key, allowedSports: ['nba','nfl','mlb','nhl','epl','afl','nrl'] })}
+                                  data-testid={`button-select-all-sports-${k.key}`}
+                                >
+                                  Select all (Pro $59)
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="font-mono text-[10px] h-6 justify-start"
+                                  onClick={() => updateKeySportsMutation.mutate({ key: k.key, allowedSports: [] })}
+                                  data-testid={`button-clear-sports-${k.key}`}
+                                >
+                                  Clear (Free)
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="font-mono text-[10px] h-6 justify-start"
+                                  onClick={() => updateKeySportsMutation.mutate({ key: k.key, allowedSports: null })}
+                                  data-testid={`button-unrestricted-sports-${k.key}`}
+                                >
+                                  Unrestricted (legacy)
+                                </Button>
+                              </div>
+                            </PopoverContent>
+                          </Popover>
                           <Button
                             size="icon"
                             variant="ghost"

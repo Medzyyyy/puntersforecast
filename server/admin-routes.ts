@@ -7,7 +7,7 @@ import { db } from "./db";
 import { messages, matches, users, adminActionLog, socialPosts, communityPosts, picks, contentReports, threads, threadParticipants, teams, grading, predictions, spreadPredictions } from "@shared/schema";
 import { eq, isNotNull, desc, sql, and, gte, lte, lt, isNull, inArray } from "drizzle-orm";
 import crypto from "crypto";
-import { API_KEY_STORE, createApiKey, revokeApiKey, updateApiKeyTier, resetApiKeyUsage, getApiKeyStore } from "./v1/middleware/apiKey";
+import { API_KEY_STORE, createApiKey, revokeApiKey, updateApiKeyTier, updateApiKeyAllowedSports, resetApiKeyUsage, getApiKeyStore } from "./v1/middleware/apiKey";
 import { getCacheStats, clearAllCache, clearSportCache, setStaleMode } from "./v1/utils/cache";
 import * as cacheModule from "./v1/utils/cache";
 import { getErrorLog, getErrorStats } from "./v1/utils/errorLog";
@@ -1875,9 +1875,10 @@ function registerV1AdminRoutes(app: Express) {
         if (u) userMap.set(uid, { username: u.username, email: u.email ?? '' });
       }));
 
+      const TIER_LIMITS: Record<string, number> = { free: 60, data: 250, pro: 750 };
       const keys = Object.entries(store).map(([key, record]) => {
         const windowExpired = (now - record.requests.windowStart) >= WINDOW_MS;
-        const rateLimit = record.tier === 'pro' ? 500 : 20;
+        const rateLimit = TIER_LIMITS[record.tier] ?? 60;
         const windowRemaining = windowExpired ? rateLimit : Math.max(0, rateLimit - record.requests.windowCount);
         const dbRecord = dbKeyMap.get(key);
         const owner = dbRecord?.userId ? userMap.get(dbRecord.userId) ?? null : null;
@@ -1961,17 +1962,44 @@ function registerV1AdminRoutes(app: Express) {
       }
       const schema = z.object({
         tier: z.enum(['free', 'data', 'pro']).optional(),
+        // null = unrestricted (all sports). Array of slugs = restrict to those sports.
+        // When provided, tier is auto-derived from sport count (0 -> free, 1 -> data, 2+ -> pro).
+        allowedSports: z.union([z.array(z.string()), z.null()]).optional(),
         resetUsage: z.boolean().optional(),
       });
       const parsed = schema.safeParse(req.body);
       if (!parsed.success) {
         return res.status(400).json({ error: parsed.error.errors[0].message });
       }
-      if (parsed.data.tier) {
-        updateApiKeyTier(key, parsed.data.tier);
-        // Persist tier change to DB
+
+      // If admin picked sports, derive tier from sport count.
+      let effectiveTier = parsed.data.tier;
+      if (parsed.data.allowedSports !== undefined) {
+        const sports = parsed.data.allowedSports;
+        if (sports === null) {
+          // Unrestricted = pro (legacy admin keys)
+          effectiveTier = effectiveTier ?? 'pro';
+        } else if (sports.length === 0) {
+          effectiveTier = 'free';
+        } else if (sports.length <= 3) {
+          // 1 sport = $19, 2-3 sports = $39 — both use the "data" middleware tier (250 req/hr)
+          effectiveTier = 'data';
+        } else {
+          // 4-7 sports = $59 — "pro" tier (750 req/hr)
+          effectiveTier = 'pro';
+        }
+        updateApiKeyAllowedSports(key, sports);
         try {
-          await storage.upgradeApiKeyTier(key, parsed.data.tier);
+          await storage.updateApiKeyAllowedSports(key, sports);
+        } catch (dbErr: any) {
+          console.warn('[Admin] Could not update API key allowedSports in DB:', dbErr?.message);
+        }
+      }
+
+      if (effectiveTier) {
+        updateApiKeyTier(key, effectiveTier);
+        try {
+          await storage.upgradeApiKeyTier(key, effectiveTier);
         } catch (dbErr: any) {
           console.warn('[Admin] Could not update API key tier in DB:', dbErr?.message);
         }
@@ -1979,7 +2007,7 @@ function registerV1AdminRoutes(app: Express) {
       if (parsed.data.resetUsage) {
         resetApiKeyUsage(key);
       }
-      logAdminAction({ performedBy: req.adminUser.id, actionType: "API_KEY_UPDATED", detail: `key=${key} tier=${parsed.data.tier ?? 'unchanged'} resetUsage=${!!parsed.data.resetUsage}` });
+      logAdminAction({ performedBy: req.adminUser.id, actionType: "API_KEY_UPDATED", detail: `key=${key} tier=${effectiveTier ?? 'unchanged'} sports=${parsed.data.allowedSports === undefined ? 'unchanged' : JSON.stringify(parsed.data.allowedSports)} resetUsage=${!!parsed.data.resetUsage}` });
       res.json({ updated: true, key: API_KEY_STORE[key] });
     } catch (err) {
       res.status(500).json({ error: "Failed to update key" });

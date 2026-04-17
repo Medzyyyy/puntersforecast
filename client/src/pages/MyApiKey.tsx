@@ -234,8 +234,8 @@ export default function MyApiKey() {
         <div className="rounded-md border bg-muted/30 p-4 space-y-2 text-left max-w-sm mx-auto">
           <p className="font-mono text-xs font-semibold text-muted-foreground uppercase tracking-widest">Free tier includes</p>
           {[
-            "20 requests/hour",
-            "Win probability across 11 leagues",
+            "60 requests/hour",
+            "Win probability across 7 leagues",
             "Historical match data",
           ].map((item) => (
             <div key={item} className="flex items-center gap-2">
@@ -258,6 +258,7 @@ export default function MyApiKey() {
 
   const hasKey = data?.hasKey;
   const isPro = data?.tier === "pro";
+  const isPaid = data?.tier === "pro" || data?.tier === "data";
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-10 space-y-8">
@@ -293,7 +294,7 @@ export default function MyApiKey() {
             <div>
               <p className="font-semibold text-lg mb-1">Get your free API key</p>
               <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-                20 requests/hour. Score projections, team betting patterns, and historical accuracy for NBA and more.
+                60 requests/hour. Score projections, team betting patterns, and historical accuracy across all 7 sports.
               </p>
             </div>
             <Button
@@ -336,7 +337,7 @@ export default function MyApiKey() {
               <div className="space-y-4 pt-1">
                 <UsageBar
                   used={data!.requestsThisHour ?? 0}
-                  limit={data!.rateLimit ?? 20}
+                  limit={data!.rateLimit ?? 60}
                   label="Requests this hour"
                 />
                 <UsageBar
@@ -367,7 +368,7 @@ export default function MyApiKey() {
                 </div>
                 <p className="text-sm text-muted-foreground">
                   Pick the sports you want — price updates as you select.
-                  500 req/hour, signals, player props, and value-bet edges.
+                  Up to 750 req/hour, signals, player props, and value-bet edges.
                 </p>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -536,15 +537,15 @@ export default function MyApiKey() {
             </Card>
           )}
 
-          {isPro && (
+          {isPaid && (
             <Card>
               <CardHeader className="pb-3">
                 <div className="flex items-center gap-2">
                   <Zap className="h-4 w-4 text-foreground shrink-0" />
-                  <p className="font-semibold">Manage Subscription</p>
+                  <p className="font-semibold">Manage or Cancel Subscription</p>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  Upgrade your plan, switch sports, update payment details, or cancel — all from the Stripe billing portal.
+                  Change sports, update payment details, or cancel anytime — all from the Stripe billing portal. Cancellation takes effect at the end of your current billing period.
                 </p>
               </CardHeader>
               <CardContent>
@@ -554,7 +555,7 @@ export default function MyApiKey() {
                   disabled={billingPortalMutation.isPending}
                   data-testid="button-manage-subscription"
                 >
-                  {billingPortalMutation.isPending ? "Opening…" : "Manage Subscription"}
+                  {billingPortalMutation.isPending ? "Opening…" : "Manage or Cancel Subscription"}
                 </Button>
               </CardContent>
             </Card>
