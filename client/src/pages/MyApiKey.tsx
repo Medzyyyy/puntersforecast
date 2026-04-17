@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Check, Copy, Eye, EyeOff, Key, Zap, ExternalLink, Lock, Rocket, ChevronDown, Database, Sparkles } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, Key, Zap, ExternalLink, ChevronDown, Database, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -115,46 +115,8 @@ const ENDPOINT_REFERENCE = [
   { method: "GET", path: "/v1/{sport}/value-bets", tier: "PRO ONLY" },
 ];
 
-function ComingSoon() {
-  return (
-    <div className="min-h-screen bg-background flex items-center justify-center px-4">
-      <div className="max-w-md w-full text-center space-y-6">
-        <div className="flex justify-center">
-          <div className="flex items-center justify-center w-16 h-16 rounded-md bg-primary/10 text-primary">
-            <Rocket className="w-7 h-7" />
-          </div>
-        </div>
-        <div className="space-y-2">
-          <h1 className="text-2xl font-mono font-bold tracking-tight">API Access Coming Soon</h1>
-          <p className="font-mono text-sm text-muted-foreground leading-relaxed">
-            The PuntersForecast developer API is currently in early access. We're validating performance
-            and preparing for a public launch. Stay tuned.
-          </p>
-        </div>
-        <div className="rounded-md border bg-muted/30 p-4 space-y-3 text-left">
-          <p className="font-mono text-xs font-semibold text-muted-foreground uppercase tracking-widest">What's coming</p>
-          {[
-            "Win probability feeds across 11 leagues",
-            "Player prop predictions with pattern signals",
-            "Trading bot signals with Kelly fraction output",
-            "Free tier (20 req/hr) and Pro tier ($19/mo)",
-          ].map((item) => (
-            <div key={item} className="flex items-start gap-2">
-              <Lock className="w-3 h-3 mt-0.5 shrink-0 text-muted-foreground/50" />
-              <span className="font-mono text-xs text-muted-foreground">{item}</span>
-            </div>
-          ))}
-        </div>
-        <p className="font-mono text-xs text-muted-foreground">
-          You'll be notified when access opens.
-        </p>
-      </div>
-    </div>
-  );
-}
-
 export default function MyApiKey() {
-  const { isAuthenticated, isAdmin } = useAuth();
+  const { isAuthenticated } = useAuth();
   const { showLoginModal } = useAuthModal();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
@@ -180,10 +142,6 @@ export default function MyApiKey() {
     "Manage your PuntersForecast developer API key. View usage stats and upgrade to Pro.",
     "/my-api"
   );
-
-  if (isAuthenticated && !isAdmin) {
-    return <ComingSoon />;
-  }
 
   const { data, isLoading } = useQuery<MyKeyResponse>({
     queryKey: ["/api/developer/my-key"],
