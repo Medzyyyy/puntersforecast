@@ -444,17 +444,12 @@ export function registerAdminRoutes(app: Express) {
   });
 
   /**
-   * PATCH /api/admin/users/:id/toggle-analyst - Toggle analyst role (admin or super admin)
+   * PATCH /api/admin/users/:id/toggle-analyst - Toggle analyst role (super admin only)
+   * Normal admins must issue an invite code instead.
    */
-  app.patch("/api/admin/users/:id/toggle-analyst", isAuthenticated, async (req: any, res) => {
+  app.patch("/api/admin/users/:id/toggle-analyst", isAuthenticated, requireSuperAdmin, async (req: any, res) => {
     try {
-      const callerUserId = req.session?.userId;
-      if (!callerUserId) return res.status(401).json({ error: "Authentication required" });
-      const callerUser = await storage.getUser(callerUserId);
-      if (!callerUser) return res.status(401).json({ error: "User not found" });
-      if (!callerUser.isAdmin && !callerUser.isSuperAdmin) {
-        return res.status(403).json({ error: "Admin or super admin access required" });
-      }
+      const callerUser = req.adminUser;
 
       const { id } = req.params;
       const user = await storage.getUser(id);
@@ -480,6 +475,50 @@ export function registerAdminRoutes(app: Express) {
     } catch (error) {
       console.error("Error toggling analyst:", error);
       res.status(500).json({ error: "Failed to toggle analyst role" });
+    }
+  });
+
+  /**
+   * PATCH /api/admin/users/:id/role - Instantly set a user's role (super admin only).
+   * Normal admins must use the invite-code flow instead.
+   * Body: { role: 'admin' | 'moderator' | 'analyst' | 'user' }
+   */
+  app.patch("/api/admin/users/:id/role", isAuthenticated, requireSuperAdmin, async (req: any, res) => {
+    try {
+      const schema = z.object({ role: z.enum(['admin', 'moderator', 'analyst', 'user']) });
+      const { role } = schema.parse(req.body);
+
+      const { id } = req.params;
+      const target = await storage.getUser(id);
+      if (!target) return res.status(404).json({ error: "User not found" });
+      if (isSuperAdminTarget(target)) return res.status(403).json({ error: "Cannot modify a super admin account" });
+
+      // Roles are mutually exclusive — set the chosen one true, all others false.
+      const updatePayload = {
+        isAdmin: role === 'admin',
+        isModerator: role === 'moderator',
+        isAnalyst: role === 'analyst',
+      };
+
+      const updatedUser = await storage.updateUser(id, updatePayload);
+      logAdminAction({
+        performedBy: req.adminUser.id,
+        actionType: "SET_ROLE",
+        targetUserId: id,
+        detail: `set to ${role}`,
+      });
+
+      res.json({
+        success: true,
+        user: updatedUser ? sanitizeAdminUser(updatedUser) : null,
+        message: `Role set to ${role}`,
+      });
+    } catch (error: any) {
+      if (error?.name === 'ZodError') {
+        return res.status(400).json({ error: "Invalid role. Must be one of: admin, moderator, analyst, user" });
+      }
+      console.error("Error setting role:", error);
+      res.status(500).json({ error: "Failed to set role" });
     }
   });
 

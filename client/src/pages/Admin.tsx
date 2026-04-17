@@ -643,6 +643,22 @@ export default function Admin() {
     },
   });
 
+  // Super-admin only: set a user's role instantly (no invite code needed).
+  const setRoleMutation = useMutation({
+    mutationFn: async ({ userId, role }: { userId: string; role: 'admin' | 'moderator' | 'analyst' | 'user' }) => {
+      const response = await apiRequest('PATCH', `/api/admin/users/${userId}/role`, { role });
+      return await response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/users'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/role-hierarchy'] });
+      toast({ title: data.message || "Role updated" });
+    },
+    onError: (err: any) => {
+      toast({ title: err?.message || "Failed to update role", variant: "destructive" });
+    },
+  });
+
   const cleanupStaleMutation = useMutation({
     mutationFn: async () => {
       const res = await apiRequest('POST', '/api/admin/cleanup-stale-matches', {});
@@ -1663,17 +1679,24 @@ export default function Admin() {
                         </div>
                         <div className="flex flex-wrap gap-2">
                           {!isAdminRole(user.role) && (<>
-                            {currentUserIsAdmin && (
-                              <Button size="sm" variant="outline" className="font-mono" onClick={() => toggleAnalystMutation.mutate(user.id)} disabled={toggleAnalystMutation.isPending} data-testid={`button-toggle-analyst-${user.id}`}>
-                                <UserCog className="w-4 h-4 mr-1" />
-                                {isAnalystRole(user.role) ? "Revoke Analyst" : "Make Analyst"}
-                              </Button>
-                            )}
-                            {currentUserIsAdmin && (
-                              <Button size="sm" variant="outline" className="font-mono" onClick={() => toggleModeratorMutation.mutate(user.id)} disabled={toggleModeratorMutation.isPending} data-testid={`button-toggle-mod-${user.id}`}>
-                                <UserCog className="w-4 h-4 mr-1" />
-                                {isModRole(user.role) ? "Revoke Mod" : "Make Mod"}
-                              </Button>
+                            {/* Super admin: instant role change via dropdown. Normal admins must use the Invite code flow below. */}
+                            {currentUserIsSuperAdmin && (
+                              <Select
+                                value={isAnalystRole(user.role) ? "analyst" : isModRole(user.role) ? "moderator" : "user"}
+                                onValueChange={(v) => setRoleMutation.mutate({ userId: user.id, role: v as 'admin' | 'moderator' | 'analyst' | 'user' })}
+                                disabled={setRoleMutation.isPending}
+                              >
+                                <SelectTrigger className="w-[140px] font-mono h-9" data-testid={`select-role-${user.id}`}>
+                                  <UserCog className="w-4 h-4 mr-1" />
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="user">User</SelectItem>
+                                  <SelectItem value="analyst">Analyst</SelectItem>
+                                  <SelectItem value="moderator">Moderator</SelectItem>
+                                  <SelectItem value="admin">Admin</SelectItem>
+                                </SelectContent>
+                              </Select>
                             )}
                             <Dialog onOpenChange={(open) => { if (!open) { setGeneratedCode(null); setInviteRole("moderator"); } }}>
                               <DialogTrigger asChild>
