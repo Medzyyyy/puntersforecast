@@ -34,6 +34,8 @@ interface ProfileData {
     stars: number;
     currentStreak: number;
     bestStreak: number;
+    activityStreak?: number;
+    bestActivityStreak?: number;
     weeklyWinCount: number;
     isPremium?: boolean;
     currentWeeklyChampion?: boolean;
@@ -241,15 +243,15 @@ export default function Profile() {
           </div>
           <div className="font-mono text-[10px] text-muted-foreground tracking-widest flex items-center gap-1.5 flex-wrap">
             <span>{data.user.rank.toUpperCase()} · {data.stats.totalPicks} PICKS MADE</span>
-            {data.user.currentStreak >= 2 && (
+            {(data.user.activityStreak ?? 0) >= 2 && (
               <span
-                className={`inline-flex items-center gap-1 ${streakColor(data.user.currentStreak)}`}
-                data-testid="text-header-streak"
-                title={`Current win streak: ${data.user.currentStreak} (best: ${data.user.bestStreak})`}
+                className={`inline-flex items-center gap-1 ${streakColor(data.user.activityStreak ?? 0)}`}
+                data-testid="text-header-activity-streak"
+                title={`Predicted ${data.user.activityStreak} days in a row (best: ${data.user.bestActivityStreak ?? 0})`}
               >
                 <span className="text-muted-foreground/40">·</span>
                 <Flame className="w-2.5 h-2.5" />
-                <span className="tabular-nums">{data.user.currentStreak} IN A ROW</span>
+                <span className="tabular-nums">{data.user.activityStreak} DAY STREAK</span>
               </span>
             )}
           </div>

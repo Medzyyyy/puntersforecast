@@ -2752,6 +2752,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           stars: user.stars,
           currentStreak: user.currentStreak,
           bestStreak: user.bestStreak,
+          activityStreak: user.activityStreak ?? 0,
+          bestActivityStreak: user.bestActivityStreak ?? 0,
           weeklyWinCount,
           currentWeeklyChampion: user.currentWeeklyChampion,
           currentMonthlyChampion: user.currentMonthlyChampion,
