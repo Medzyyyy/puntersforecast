@@ -1233,22 +1233,49 @@ export async function updateLiveScores(): Promise<void> {
             url = `${ESPN_BASE_URL}/baseball/mlb/summary?event=${match.externalId}`;
             break;
           case "AFL": {
-            // AFL uses the official AFL API for live score polling
+            // AFL live scores: try the official AFL API first, then fall back to
+            // Squiggle. The official API only knows match IDs ≤ 20000 (current
+            // season schema); legacy Squiggle-era externalIds and any matches
+            // the official API rejects/rate-limits get covered by Squiggle.
             try {
               const { fetchAFLMatchScore, mapAFLMatchStatus } = await import('./services/afl-api');
+              const { fetchAFLLiveScoreFromSquiggle } = await import('./services/squiggle-api');
+
+              let aflStatus: 'SCHEDULED' | 'LIVE' | 'FINAL' | null = null;
+              let aflHomeScore = 0;
+              let aflAwayScore = 0;
+              let source: 'afl-official' | 'squiggle' = 'afl-official';
+
               const aflMatch = await fetchAFLMatchScore(match.externalId!);
 
-              if (!aflMatch) {
-                // Squiggle-era ID (> 20000): fall back to bulk round sync once
-                await syncAFLMatches();
-                continue;
+              if (aflMatch) {
+                aflStatus = mapAFLMatchStatus(aflMatch.status);
+                if (!aflStatus) continue; // PLACEHOLDER — skip
+                aflHomeScore = aflMatch.home.score?.totalScore ?? 0;
+                aflAwayScore = aflMatch.away.score?.totalScore ?? 0;
+              } else {
+                // Squiggle fallback. Look up by team names + start time so we
+                // don't depend on the externalId provider.
+                const homeTeam = await storage.getTeam(match.homeTeamId);
+                const awayTeam = await storage.getTeam(match.awayTeamId);
+                if (!homeTeam || !awayTeam) {
+                  continue;
+                }
+                const sq = await fetchAFLLiveScoreFromSquiggle({
+                  homeTeamName: homeTeam.name,
+                  awayTeamName: awayTeam.name,
+                  startTime: match.startTime,
+                });
+                if (!sq) {
+                  // Neither source had this match — leave it alone.
+                  continue;
+                }
+                aflStatus = sq.status;
+                aflHomeScore = sq.homeScore;
+                aflAwayScore = sq.awayScore;
+                source = 'squiggle';
               }
 
-              const aflStatus = mapAFLMatchStatus(aflMatch.status);
-              if (!aflStatus) continue; // PLACEHOLDER – skip
-
-              const aflHomeScore = aflMatch.home.score?.totalScore ?? 0;
-              const aflAwayScore = aflMatch.away.score?.totalScore ?? 0;
               const oldStatus = match.status;
               const oldScoreHome = match.scoreHome;
               const oldScoreAway = match.scoreAway;
@@ -1260,7 +1287,7 @@ export async function updateLiveScores(): Promise<void> {
               });
 
               if (oldScoreHome !== aflHomeScore || oldScoreAway !== aflAwayScore || oldStatus !== aflStatus) {
-                console.log(`[SYNC] AFL updated: ${match.id} - ${aflAwayScore}-${aflHomeScore} (${aflStatus}${oldStatus !== aflStatus ? ` was ${oldStatus}` : ''})`);
+                console.log(`[SYNC] AFL updated (${source}): ${match.id} - ${aflAwayScore}-${aflHomeScore} (${aflStatus}${oldStatus !== aflStatus ? ` was ${oldStatus}` : ''})`);
                 broadcastScoreUpdate(match.id);
               }
 

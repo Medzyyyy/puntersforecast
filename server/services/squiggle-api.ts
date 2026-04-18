@@ -143,6 +143,73 @@ export async function getAFLGamesForRound(year: number, round: number): Promise<
   }
 }
 
+/**
+ * Live-score lookup for a single AFL match via Squiggle.
+ *
+ * Used as a fallback when the official AFL API (aflapi.afl.com.au) returns no
+ * data — e.g. for matches whose externalId came from the older Squiggle import
+ * (IDs > 20000) or when the official API is rate-limiting.
+ *
+ * We match on team names + start time (within ±6h tolerance) instead of ID,
+ * so the lookup works regardless of which provider seeded the externalId.
+ *
+ * Returns null if no match can be found in the current Squiggle round.
+ */
+export async function fetchAFLLiveScoreFromSquiggle(opts: {
+  homeTeamName: string;
+  awayTeamName: string;
+  startTime: Date;
+}): Promise<{
+  homeScore: number;
+  awayScore: number;
+  status: 'SCHEDULED' | 'LIVE' | 'FINAL';
+  squiggleGameId: number;
+} | null> {
+  const year = opts.startTime.getUTCFullYear();
+  // Use the cached-for-15-min year-wide endpoint; Squiggle returns scores live.
+  const games = await getAFLGames(year);
+  if (games.length === 0) return null;
+
+  // Normalize team names — Squiggle uses short names ("Geelong"), our DB may
+  // store either short or long ("Geelong Cats"). Strip nicknames and lowercase.
+  const norm = (s: string) =>
+    s.toLowerCase()
+      .replace(/\b(cats|crows|suns|giants|swans|eagles|kangaroos|tigers|magpies|hawks|lions|saints|demons|dockers|bombers|blues|power|bulldogs)\b/g, '')
+      .replace(/[^a-z]/g, '')
+      .trim();
+
+  const targetHome = norm(opts.homeTeamName);
+  const targetAway = norm(opts.awayTeamName);
+  const targetTimeMs = opts.startTime.getTime();
+  const TOLERANCE_MS = 6 * 60 * 60 * 1000; // ±6h
+
+  const candidate = games.find((g) => {
+    const sqHome = norm(g.hteam);
+    const sqAway = norm(g.ateam);
+    if (sqHome !== targetHome || sqAway !== targetAway) return false;
+    const sqTimeMs = g.unixtime * 1000;
+    return Math.abs(sqTimeMs - targetTimeMs) <= TOLERANCE_MS;
+  });
+
+  if (!candidate) return null;
+
+  // Squiggle status mapping:
+  //   complete = 0      → SCHEDULED (or just-started, no scores yet)
+  //   complete = 1..99  → LIVE (the number is % of game completed)
+  //   complete = 100    → FINAL
+  let status: 'SCHEDULED' | 'LIVE' | 'FINAL';
+  if (candidate.complete >= 100) status = 'FINAL';
+  else if (candidate.complete > 0) status = 'LIVE';
+  else status = 'SCHEDULED';
+
+  return {
+    homeScore: candidate.hscore ?? 0,
+    awayScore: candidate.ascore ?? 0,
+    status,
+    squiggleGameId: candidate.id,
+  };
+}
+
 /** Upcoming/incomplete AFL games for the current year. Cached 15 min. */
 export async function getAFLUpcomingGames(): Promise<SquiggleGame[]> {
   const year = new Date().getFullYear();
