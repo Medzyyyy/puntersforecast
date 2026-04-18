@@ -147,7 +147,94 @@ interface SoccerPlayerPattern {
   consistencyScore: number;
 }
 
-type PlayerPattern = NBAPlayerPattern | HockeyPlayerPattern | SoccerPlayerPattern;
+interface NFLPlayerPattern {
+  sportType: 'nfl';
+  playerName: string;
+  position: string | null;
+  primaryRole: 'pass' | 'rush' | 'rec';
+  gamesAnalyzed: number;
+  isStarter: boolean;
+  seasonAvg: {
+    passingYards: number; passingTouchdowns: number;
+    rushingYards: number; rushingTouchdowns: number;
+    receivingYards: number; receivingTouchdowns: number;
+    receptions: number; targets: number;
+  };
+  last10Avg: {
+    passingYards: number; passingTouchdowns: number;
+    rushingYards: number; rushingTouchdowns: number;
+    receivingYards: number; receivingTouchdowns: number;
+    receptions: number; targets: number;
+  };
+  trendDelta: number;
+  trendLabel: 'HOT' | 'COLD' | 'NEUTRAL';
+  homeAvgYds: number | null;
+  awayAvgYds: number | null;
+  homeGamesCount: number;
+  awayGamesCount: number;
+  completionPct: number | null;
+  catchPct: number | null;
+  yardsPerCarry: number | null;
+  seasonPrimaryYds: number;
+  consistencyScore: number;
+}
+
+interface MLBPlayerPattern {
+  sportType: 'mlb';
+  playerName: string;
+  position: string | null;
+  isPitcher: boolean;
+  gamesAnalyzed: number;
+  isStarter: boolean;
+  seasonAvg: Record<string, number>;
+  last10Avg: Record<string, number>;
+  trendDelta: number;
+  trendLabel: 'HOT' | 'COLD' | 'NEUTRAL';
+  battingAvg?: number | null;
+  era?: number | null;
+  whip?: number | null;
+  homeAvgHits?: number | null;
+  awayAvgHits?: number | null;
+  homeGamesCount?: number;
+  awayGamesCount?: number;
+  consistencyScore: number;
+}
+
+interface AFLPlayerPattern {
+  sportType: 'afl';
+  playerName: string;
+  position: string | null;
+  gamesAnalyzed: number;
+  isStarter: boolean;
+  seasonAvg: { disposals: number; kicks: number; handballs: number; marks: number; goals: number; behinds: number; tackles: number };
+  last10Avg: { disposals: number; kicks: number; handballs: number; marks: number; goals: number; tackles: number };
+  trendDelta: number;
+  trendLabel: 'HOT' | 'COLD' | 'NEUTRAL';
+  homeAvgDisp: number | null;
+  awayAvgDisp: number | null;
+  homeGamesCount: number;
+  awayGamesCount: number;
+  consistencyScore: number;
+}
+
+interface NRLPlayerPattern {
+  sportType: 'nrl';
+  playerName: string;
+  position: string | null;
+  gamesAnalyzed: number;
+  isStarter: boolean;
+  seasonAvg: { points: number; tackles: number; runs: number; goals: number; assists: number; triesProxy: number };
+  last10Avg: { points: number; tackles: number; runs: number; goals: number };
+  trendDelta: number;
+  trendLabel: 'HOT' | 'COLD' | 'NEUTRAL';
+  homeAvgPts: number | null;
+  awayAvgPts: number | null;
+  homeGamesCount: number;
+  awayGamesCount: number;
+  consistencyScore: number;
+}
+
+type PlayerPattern = NBAPlayerPattern | HockeyPlayerPattern | SoccerPlayerPattern | NFLPlayerPattern | MLBPlayerPattern | AFLPlayerPattern | NRLPlayerPattern;
 
 interface PlayerPatternsData {
   hasData: boolean;
@@ -155,7 +242,7 @@ interface PlayerPatternsData {
   teamId?: string;
   teamName?: string;
   league?: string;
-  sportType?: 'nba' | 'hockey' | 'soccer' | 'unsupported';
+  sportType?: 'nba' | 'hockey' | 'soccer' | 'nfl' | 'mlb' | 'afl' | 'nrl' | 'unsupported';
   players: PlayerPattern[];
 }
 
@@ -991,7 +1078,15 @@ export default function TeamDetail() {
                   ? 'Statistical tendencies from historical box scores — last 10 games, situational splits, recent form.'
                   : playerPatternsData.sportType === 'hockey'
                   ? 'Goals, assists, shots, save% proxy, plus/minus and B2B fatigue effects from historical game data.'
-                  : 'Goal contributions, shot accuracy, conversion rates and home/away splits from historical match data.'}
+                  : playerPatternsData.sportType === 'soccer'
+                  ? 'Goal contributions, shot accuracy, conversion rates and home/away splits from historical match data.'
+                  : playerPatternsData.sportType === 'nfl'
+                  ? 'Passing, rushing and receiving yards by role, completion / catch rates, plus recent-form trend.'
+                  : playerPatternsData.sportType === 'mlb'
+                  ? 'Batting averages, home runs, RBI for hitters; ERA, WHIP and strikeouts for pitchers — from historical box scores.'
+                  : playerPatternsData.sportType === 'afl'
+                  ? 'Disposals, kicks, marks, goals and tackles per match plus home/away splits from historical AFL game data.'
+                  : 'Points, tackles, runs and goals per match plus home/away splits from historical NRL game data.'}
               </p>
 
               {!playerPatternsData.hasData ? (
@@ -1301,6 +1396,276 @@ export default function TeamDetail() {
                               </div>
                             )}
                           </div>
+                          <ConsistencyBar score={player.consistencyScore} />
+                        </div>
+                      );
+                    }
+
+                    // ── NFL card ──────────────────────────────────────────
+                    if (player.sportType === 'nfl') {
+                      const role = player.primaryRole;
+                      const roleLabel = role === 'pass' ? 'PASSER' : role === 'rush' ? 'RUSHER' : 'RECEIVER';
+                      const homeVsAwayDiff = player.homeAvgYds !== null && player.awayAvgYds !== null
+                        ? player.homeAvgYds - player.awayAvgYds : null;
+                      const statRow = role === 'pass'
+                        ? [
+                            { label: 'PASS YD', value: player.last10Avg.passingYards.toFixed(1) },
+                            { label: 'PASS TD', value: player.last10Avg.passingTouchdowns.toFixed(2) },
+                            { label: 'RUSH YD', value: player.last10Avg.rushingYards.toFixed(1) },
+                            { label: 'CMP%', value: player.completionPct !== null ? `${player.completionPct}%` : '—' },
+                          ]
+                        : role === 'rush'
+                        ? [
+                            { label: 'RUSH YD', value: player.last10Avg.rushingYards.toFixed(1) },
+                            { label: 'RUSH TD', value: player.last10Avg.rushingTouchdowns.toFixed(2) },
+                            { label: 'REC YD', value: player.last10Avg.receivingYards.toFixed(1) },
+                            { label: 'YPC', value: player.yardsPerCarry !== null ? player.yardsPerCarry.toFixed(2) : '—' },
+                          ]
+                        : [
+                            { label: 'REC YD', value: player.last10Avg.receivingYards.toFixed(1) },
+                            { label: 'REC', value: player.last10Avg.receptions.toFixed(1) },
+                            { label: 'TGTS', value: player.last10Avg.targets.toFixed(1) },
+                            { label: 'CATCH%', value: player.catchPct !== null ? `${player.catchPct}%` : '—' },
+                          ];
+                      return (
+                        <div key={player.playerName} className="border border-border p-4 space-y-3" data-testid={`player-pattern-${idx}`}>
+                          <div className="flex items-start justify-between gap-2 flex-wrap">
+                            <div>
+                              <div className="font-mono font-bold text-sm" data-testid={`player-pattern-name-${idx}`}>{player.playerName}</div>
+                              <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-0.5">
+                                {player.position || roleLabel} · {player.gamesAnalyzed}G
+                              </div>
+                            </div>
+                            <div className={`flex items-center gap-1 font-mono font-bold text-xs ${trendColor}`} data-testid={`player-pattern-trend-${idx}`}>
+                              <TrendIcon className="w-3.5 h-3.5" />
+                              {player.trendLabel}
+                              {player.trendDelta !== 0 && (
+                                <span className="text-xs">({player.trendDelta > 0 ? '+' : ''}{player.trendDelta})</span>
+                              )}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1.5">LAST 10 AVG</div>
+                            <div className="grid grid-cols-4 divide-x divide-border border border-border">
+                              {statRow.map(stat => (
+                                <div key={stat.label} className="p-1.5 text-center">
+                                  <div className="font-mono font-bold text-sm">{stat.value}</div>
+                                  <div className="font-mono text-[10px] text-muted-foreground">{stat.label}</div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                          {(player.homeAvgYds !== null && player.awayAvgYds !== null) && (
+                            <div className="space-y-1.5">
+                              <div className="font-mono text-[10px] tracking-widest text-muted-foreground">SPLITS (PRIMARY YDS)</div>
+                              <div className="flex items-center justify-between font-mono text-xs">
+                                <span className="flex items-center gap-1 text-muted-foreground"><Home className="w-3 h-3" /> HOME/AWAY</span>
+                                <span className="flex items-center gap-2">
+                                  <span className="font-bold">{player.homeAvgYds.toFixed(1)}</span>
+                                  <span className="text-muted-foreground">/</span>
+                                  <span className="font-bold">{player.awayAvgYds.toFixed(1)}</span>
+                                  {homeVsAwayDiff !== null && Math.abs(homeVsAwayDiff) >= 5 && (
+                                    <span className={homeVsAwayDiff > 0 ? 'text-green-500' : 'text-red-500'}>
+                                      ({homeVsAwayDiff > 0 ? '+' : ''}{homeVsAwayDiff.toFixed(1)})
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                            </div>
+                          )}
+                          <ConsistencyBar score={player.consistencyScore} />
+                        </div>
+                      );
+                    }
+
+                    // ── MLB card ──────────────────────────────────────────
+                    if (player.sportType === 'mlb') {
+                      const statRow = player.isPitcher
+                        ? [
+                            { label: 'K', value: (player.last10Avg.strikeouts ?? 0).toFixed(2) },
+                            { label: 'IP', value: (player.last10Avg.inningsPitched ?? 0).toFixed(2) },
+                            { label: 'ER', value: (player.last10Avg.earnedRuns ?? 0).toFixed(2) },
+                            { label: 'ERA', value: player.era !== null && player.era !== undefined ? player.era.toFixed(2) : '—' },
+                          ]
+                        : [
+                            { label: 'H', value: (player.last10Avg.hits ?? 0).toFixed(2) },
+                            { label: 'HR', value: (player.last10Avg.homeRuns ?? 0).toFixed(2) },
+                            { label: 'RBI', value: (player.last10Avg.rbi ?? 0).toFixed(2) },
+                            { label: 'AVG', value: player.battingAvg !== null && player.battingAvg !== undefined ? player.battingAvg.toFixed(3).replace(/^0\./, '.') : '—' },
+                          ];
+                      return (
+                        <div key={player.playerName} className="border border-border p-4 space-y-3" data-testid={`player-pattern-${idx}`}>
+                          <div className="flex items-start justify-between gap-2 flex-wrap">
+                            <div>
+                              <div className="font-mono font-bold text-sm" data-testid={`player-pattern-name-${idx}`}>{player.playerName}</div>
+                              <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-0.5">
+                                {player.isPitcher ? 'PITCHER' : (player.position || 'BATTER')} · {player.gamesAnalyzed}G
+                              </div>
+                            </div>
+                            <div className={`flex items-center gap-1 font-mono font-bold text-xs ${trendColor}`} data-testid={`player-pattern-trend-${idx}`}>
+                              <TrendIcon className="w-3.5 h-3.5" />
+                              {player.trendLabel}
+                              {player.trendDelta !== 0 && (
+                                <span className="text-xs">({player.trendDelta > 0 ? '+' : ''}{player.trendDelta})</span>
+                              )}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1.5">LAST 10 AVG</div>
+                            <div className="grid grid-cols-4 divide-x divide-border border border-border">
+                              {statRow.map(stat => (
+                                <div key={stat.label} className="p-1.5 text-center">
+                                  <div className="font-mono font-bold text-sm">{stat.value}</div>
+                                  <div className="font-mono text-[10px] text-muted-foreground">{stat.label}</div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                          {player.isPitcher ? (
+                            <div className="flex items-center justify-between font-mono text-xs">
+                              <span className="flex items-center gap-1 text-muted-foreground"><BarChart2 className="w-3 h-3" /> WHIP</span>
+                              <span className="font-bold">{player.whip !== null && player.whip !== undefined ? player.whip.toFixed(2) : '—'}</span>
+                            </div>
+                          ) : (
+                            (player.homeAvgHits !== null && player.homeAvgHits !== undefined && player.awayAvgHits !== null && player.awayAvgHits !== undefined) && (
+                              <div className="flex items-center justify-between font-mono text-xs">
+                                <span className="flex items-center gap-1 text-muted-foreground"><Home className="w-3 h-3" /> HITS H/A</span>
+                                <span className="flex items-center gap-2">
+                                  <span className="font-bold">{player.homeAvgHits.toFixed(2)}</span>
+                                  <span className="text-muted-foreground">/</span>
+                                  <span className="font-bold">{player.awayAvgHits.toFixed(2)}</span>
+                                </span>
+                              </div>
+                            )
+                          )}
+                          <ConsistencyBar score={player.consistencyScore} />
+                        </div>
+                      );
+                    }
+
+                    // ── AFL card ──────────────────────────────────────────
+                    if (player.sportType === 'afl') {
+                      const homeVsAwayDiff = player.homeAvgDisp !== null && player.awayAvgDisp !== null
+                        ? player.homeAvgDisp - player.awayAvgDisp : null;
+                      return (
+                        <div key={player.playerName} className="border border-border p-4 space-y-3" data-testid={`player-pattern-${idx}`}>
+                          <div className="flex items-start justify-between gap-2 flex-wrap">
+                            <div>
+                              <div className="font-mono font-bold text-sm" data-testid={`player-pattern-name-${idx}`}>{player.playerName}</div>
+                              <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-0.5">
+                                {player.position || (player.isStarter ? 'STARTER' : 'BENCH')} · {player.gamesAnalyzed}G
+                              </div>
+                            </div>
+                            <div className={`flex items-center gap-1 font-mono font-bold text-xs ${trendColor}`} data-testid={`player-pattern-trend-${idx}`}>
+                              <TrendIcon className="w-3.5 h-3.5" />
+                              {player.trendLabel}
+                              {player.trendDelta !== 0 && (
+                                <span className="text-xs">({player.trendDelta > 0 ? '+' : ''}{player.trendDelta})</span>
+                              )}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1.5">LAST 10 AVG</div>
+                            <div className="grid grid-cols-4 divide-x divide-border border border-border">
+                              {[
+                                { label: 'DISP', value: player.last10Avg.disposals.toFixed(1) },
+                                { label: 'MARK', value: player.last10Avg.marks.toFixed(1) },
+                                { label: 'GOAL', value: player.last10Avg.goals.toFixed(2) },
+                                { label: 'TKL', value: player.last10Avg.tackles.toFixed(1) },
+                              ].map(stat => (
+                                <div key={stat.label} className="p-1.5 text-center">
+                                  <div className="font-mono font-bold text-sm">{stat.value}</div>
+                                  <div className="font-mono text-[10px] text-muted-foreground">{stat.label}</div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                          <div className="space-y-1.5">
+                            <div className="font-mono text-[10px] tracking-widest text-muted-foreground">SPLITS (DISPOSALS)</div>
+                            <div className="flex items-center justify-between font-mono text-xs">
+                              <span className="flex items-center gap-1 text-muted-foreground"><BarChart2 className="w-3 h-3" /> KICKS / HB</span>
+                              <span className="flex items-center gap-2">
+                                <span className="font-bold">{player.last10Avg.kicks.toFixed(1)}</span>
+                                <span className="text-muted-foreground">/</span>
+                                <span className="font-bold">{player.last10Avg.handballs.toFixed(1)}</span>
+                              </span>
+                            </div>
+                            {(player.homeAvgDisp !== null && player.awayAvgDisp !== null) && (
+                              <div className="flex items-center justify-between font-mono text-xs">
+                                <span className="flex items-center gap-1 text-muted-foreground"><Home className="w-3 h-3" /> HOME/AWAY</span>
+                                <span className="flex items-center gap-2">
+                                  <span className="font-bold">{player.homeAvgDisp.toFixed(1)}</span>
+                                  <span className="text-muted-foreground">/</span>
+                                  <span className="font-bold">{player.awayAvgDisp.toFixed(1)}</span>
+                                  {homeVsAwayDiff !== null && Math.abs(homeVsAwayDiff) >= 1.5 && (
+                                    <span className={homeVsAwayDiff > 0 ? 'text-green-500' : 'text-red-500'}>
+                                      ({homeVsAwayDiff > 0 ? '+' : ''}{homeVsAwayDiff.toFixed(1)})
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                          <ConsistencyBar score={player.consistencyScore} />
+                        </div>
+                      );
+                    }
+
+                    // ── NRL card ──────────────────────────────────────────
+                    if (player.sportType === 'nrl') {
+                      const homeVsAwayDiff = player.homeAvgPts !== null && player.awayAvgPts !== null
+                        ? player.homeAvgPts - player.awayAvgPts : null;
+                      return (
+                        <div key={player.playerName} className="border border-border p-4 space-y-3" data-testid={`player-pattern-${idx}`}>
+                          <div className="flex items-start justify-between gap-2 flex-wrap">
+                            <div>
+                              <div className="font-mono font-bold text-sm" data-testid={`player-pattern-name-${idx}`}>{player.playerName}</div>
+                              <div className="font-mono text-[10px] tracking-widest text-muted-foreground mt-0.5">
+                                {player.position || (player.isStarter ? 'STARTER' : 'BENCH')} · {player.gamesAnalyzed}G
+                              </div>
+                            </div>
+                            <div className={`flex items-center gap-1 font-mono font-bold text-xs ${trendColor}`} data-testid={`player-pattern-trend-${idx}`}>
+                              <TrendIcon className="w-3.5 h-3.5" />
+                              {player.trendLabel}
+                              {player.trendDelta !== 0 && (
+                                <span className="text-xs">({player.trendDelta > 0 ? '+' : ''}{player.trendDelta})</span>
+                              )}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1.5">LAST 10 AVG</div>
+                            <div className="grid grid-cols-4 divide-x divide-border border border-border">
+                              {[
+                                { label: 'PTS', value: player.last10Avg.points.toFixed(2) },
+                                { label: 'TKL', value: player.last10Avg.tackles.toFixed(1) },
+                                { label: 'RUNS', value: player.last10Avg.runs.toFixed(1) },
+                                { label: 'TRY≈', value: player.seasonAvg.triesProxy.toFixed(2) },
+                              ].map(stat => (
+                                <div key={stat.label} className="p-1.5 text-center">
+                                  <div className="font-mono font-bold text-sm">{stat.value}</div>
+                                  <div className="font-mono text-[10px] text-muted-foreground">{stat.label}</div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                          {(player.homeAvgPts !== null && player.awayAvgPts !== null) && (
+                            <div className="space-y-1.5">
+                              <div className="font-mono text-[10px] tracking-widest text-muted-foreground">SPLITS (PTS)</div>
+                              <div className="flex items-center justify-between font-mono text-xs">
+                                <span className="flex items-center gap-1 text-muted-foreground"><Home className="w-3 h-3" /> HOME/AWAY</span>
+                                <span className="flex items-center gap-2">
+                                  <span className="font-bold">{player.homeAvgPts.toFixed(2)}</span>
+                                  <span className="text-muted-foreground">/</span>
+                                  <span className="font-bold">{player.awayAvgPts.toFixed(2)}</span>
+                                  {homeVsAwayDiff !== null && Math.abs(homeVsAwayDiff) >= 1 && (
+                                    <span className={homeVsAwayDiff > 0 ? 'text-green-500' : 'text-red-500'}>
+                                      ({homeVsAwayDiff > 0 ? '+' : ''}{homeVsAwayDiff.toFixed(2)})
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                            </div>
+                          )}
                           <ConsistencyBar score={player.consistencyScore} />
                         </div>
                       );

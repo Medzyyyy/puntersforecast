@@ -1106,5 +1106,13 @@ export async function getTeamBettingPatternsByName(
         LIMIT 1
       `);
   if (result.rows.length === 0) return null;
-  return result.rows[0] as Record<string, unknown>;
+  // Raw SQL returns snake_case column names; convert to camelCase so callers
+  // (and the JSON API response) match the rest of the codebase / UI.
+  const row = result.rows[0] as Record<string, unknown>;
+  const camel: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(row)) {
+    const ck = k.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+    camel[ck] = v;
+  }
+  return camel;
 }

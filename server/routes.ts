@@ -5092,21 +5092,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const league = teamData.league ?? '';
 
-      // Supported leagues for player pattern analysis
-      const NBA_LEAGUES = ['NBA'];
-      const HOCKEY_LEAGUES = ['NHL'];
-      const SOCCER_LEAGUES = ['EPL'];
-      const isNBA = NBA_LEAGUES.includes(league);
-      const isHockey = HOCKEY_LEAGUES.includes(league);
-      const isSoccer = SOCCER_LEAGUES.includes(league);
+      // Supported leagues for player pattern analysis (all 7 sports)
+      const isNBA = league === 'NBA';
+      const isHockey = league === 'NHL';
+      const isSoccer = league === 'EPL';
+      const isNFL = league === 'NFL';
+      const isMLB = league === 'MLB';
+      const isAFL = league === 'AFL';
+      const isNRL = league === 'NRL';
 
-      if (!isNBA && !isHockey && !isSoccer) {
+      const sportType: 'nba' | 'hockey' | 'soccer' | 'nfl' | 'mlb' | 'afl' | 'nrl' | 'unsupported' =
+        isNBA ? 'nba' :
+        isHockey ? 'hockey' :
+        isSoccer ? 'soccer' :
+        isNFL ? 'nfl' :
+        isMLB ? 'mlb' :
+        isAFL ? 'afl' :
+        isNRL ? 'nrl' :
+        'unsupported';
+
+      if (sportType === 'unsupported') {
         return res.json({
           hasData: false,
           league,
           message: "Player pattern analytics not available for this sport",
           players: [],
-          sportType: 'unsupported',
+          sportType,
         });
       }
 
@@ -5135,6 +5146,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
           shots: playerGameStats.shots,
           shotsOnTarget: playerGameStats.shotsOnTarget,
           saves: playerGameStats.saves,
+          tackles: playerGameStats.tackles,
+          // NFL stats
+          passingYards: playerGameStats.passingYards,
+          passingTouchdowns: playerGameStats.passingTouchdowns,
+          passAttempts: playerGameStats.passAttempts,
+          passCompletions: playerGameStats.passCompletions,
+          interceptionsThrown: playerGameStats.interceptionsThrown,
+          rushingYards: playerGameStats.rushingYards,
+          rushingTouchdowns: playerGameStats.rushingTouchdowns,
+          rushingAttempts: playerGameStats.rushingAttempts,
+          receivingYards: playerGameStats.receivingYards,
+          receivingTouchdowns: playerGameStats.receivingTouchdowns,
+          receptions: playerGameStats.receptions,
+          targets: playerGameStats.targets,
+          // MLB stats
+          atBats: playerGameStats.atBats,
+          hits: playerGameStats.hits,
+          runs: playerGameStats.runs,
+          rbi: playerGameStats.rbi,
+          homeRuns: playerGameStats.homeRuns,
+          walks: playerGameStats.walks,
+          strikeoutsBatter: playerGameStats.strikeoutsBatter,
+          inningsPitched: playerGameStats.inningsPitched,
+          earnedRuns: playerGameStats.earnedRuns,
+          strikeoutsPitcher: playerGameStats.strikeoutsPitcher,
+          walksPitcher: playerGameStats.walksPitcher,
+          hitsAllowed: playerGameStats.hitsAllowed,
+          // AFL stats
+          disposals: playerGameStats.disposals,
+          kicks: playerGameStats.kicks,
+          handballs: playerGameStats.handballs,
+          marks: playerGameStats.marks,
+          behinds: playerGameStats.behinds,
+          hitOuts: playerGameStats.hitOuts,
           // Universal
           minutes: playerGameStats.minutes,
           isStarter: playerGameStats.isStarter,
@@ -5157,7 +5202,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           league,
           message: "No box score data available yet for this team",
           players: [],
-          sportType: isNBA ? 'nba' : isHockey ? 'hockey' : 'soccer',
+          sportType,
         });
       }
 
@@ -5178,6 +5223,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
         shots: number | null;
         shotsOnTarget: number | null;
         saves: number | null;
+        tackles: number | null;
+        passingYards: number | null;
+        passingTouchdowns: number | null;
+        passAttempts: number | null;
+        passCompletions: number | null;
+        interceptionsThrown: number | null;
+        rushingYards: number | null;
+        rushingTouchdowns: number | null;
+        rushingAttempts: number | null;
+        receivingYards: number | null;
+        receivingTouchdowns: number | null;
+        receptions: number | null;
+        targets: number | null;
+        atBats: number | null;
+        hits: number | null;
+        runs: number | null;
+        rbi: number | null;
+        homeRuns: number | null;
+        walks: number | null;
+        strikeoutsBatter: number | null;
+        inningsPitched: string | null;
+        earnedRuns: number | null;
+        strikeoutsPitcher: number | null;
+        walksPitcher: number | null;
+        hitsAllowed: number | null;
+        disposals: number | null;
+        kicks: number | null;
+        handballs: number | null;
+        marks: number | null;
+        behinds: number | null;
+        hitOuts: number | null;
         minutes: string | null;
         isStarter: boolean;
         matchId: string;
@@ -5491,24 +5567,401 @@ export async function registerRoutes(app: Express): Promise<Server> {
             consistencyScore,
           });
         }
+
+        // ── NFL pattern ─────────────────────────────────────────────────────
+        if (isNFL) {
+          const position = (games[0]?.position ?? '').toUpperCase();
+          const sumF = (sel: (g: StatRow) => number | null, arr: StatRow[]) =>
+            arr.reduce((s, g) => s + (sel(g) ?? 0), 0);
+          const avgF = (sel: (g: StatRow) => number | null, arr: StatRow[]) =>
+            arr.length > 0 ? sumF(sel, arr) / arr.length : 0;
+
+          const seasonPassYds = avgF(g => g.passingYards, games);
+          const seasonPassTds = avgF(g => g.passingTouchdowns, games);
+          const seasonRushYds = avgF(g => g.rushingYards, games);
+          const seasonRushTds = avgF(g => g.rushingTouchdowns, games);
+          const seasonRecYds = avgF(g => g.receivingYards, games);
+          const seasonRecTds = avgF(g => g.receivingTouchdowns, games);
+          const seasonReceptions = avgF(g => g.receptions, games);
+          const seasonTargets = avgF(g => g.targets, games);
+
+          const last10PassYds = avgF(g => g.passingYards, last10);
+          const last10PassTds = avgF(g => g.passingTouchdowns, last10);
+          const last10RushYds = avgF(g => g.rushingYards, last10);
+          const last10RushTds = avgF(g => g.rushingTouchdowns, last10);
+          const last10RecYds = avgF(g => g.receivingYards, last10);
+          const last10RecTds = avgF(g => g.receivingTouchdowns, last10);
+          const last10Receptions = avgF(g => g.receptions, last10);
+          const last10Targets = avgF(g => g.targets, last10);
+
+          // Determine primary metric by position (or by which stat is dominant)
+          const isQB = position === 'QB' || seasonPassYds > Math.max(seasonRushYds, seasonRecYds);
+          const isRB = !isQB && (position === 'RB' || position === 'FB' || seasonRushYds >= seasonRecYds);
+          const primaryYdsKey: 'pass' | 'rush' | 'rec' = isQB ? 'pass' : isRB ? 'rush' : 'rec';
+          const primaryGetter = primaryYdsKey === 'pass' ? (g: StatRow) => g.passingYards
+            : primaryYdsKey === 'rush' ? (g: StatRow) => g.rushingYards
+            : (g: StatRow) => g.receivingYards;
+
+          const seasonPrimary = avgF(primaryGetter, games);
+          const last5Primary = avgF(primaryGetter, last5);
+          const trendDelta = parseFloat((last5Primary - seasonPrimary).toFixed(1));
+
+          // Splits home/away on primary yards
+          const homeAvgYds = homeGames.length > 0 ? avgF(primaryGetter, homeGames) : null;
+          const awayAvgYds = awayGames.length > 0 ? avgF(primaryGetter, awayGames) : null;
+
+          // Completion% / catch%
+          const totalCompletions = sumF(g => g.passCompletions, games);
+          const totalAttempts = sumF(g => g.passAttempts, games);
+          const completionPct = totalAttempts > 0
+            ? parseFloat(((totalCompletions / totalAttempts) * 100).toFixed(1)) : null;
+          const totalReceptions = sumF(g => g.receptions, games);
+          const totalTargets = sumF(g => g.targets, games);
+          const catchPct = totalTargets > 0
+            ? parseFloat(((totalReceptions / totalTargets) * 100).toFixed(1)) : null;
+          const totalRushAtts = sumF(g => g.rushingAttempts, games);
+          const totalRushYds = sumF(g => g.rushingYards, games);
+          const yardsPerCarry = totalRushAtts > 0
+            ? parseFloat((totalRushYds / totalRushAtts).toFixed(2)) : null;
+
+          // Trend threshold scales with the metric magnitude
+          const trendThreshold = Math.max(8, seasonPrimary * 0.12);
+
+          const primaryArr = last10.map(g => primaryGetter(g) ?? 0);
+          const stdDevPrimary = calcStdDev(primaryArr);
+          const primaryMean = primaryArr.reduce((a, b) => a + b, 0) / Math.max(primaryArr.length, 1);
+          const consistencyScore = Math.max(0, Math.min(100,
+            Math.round(100 - (stdDevPrimary / Math.max(primaryMean, 1)) * 45)));
+
+          playerPatterns.push({
+            sportType: 'nfl',
+            playerName,
+            position: position || null,
+            primaryRole: primaryYdsKey,
+            gamesAnalyzed: games.length,
+            isStarter: hasStarterRecord,
+            seasonAvg: {
+              passingYards: parseFloat(seasonPassYds.toFixed(1)),
+              passingTouchdowns: parseFloat(seasonPassTds.toFixed(2)),
+              rushingYards: parseFloat(seasonRushYds.toFixed(1)),
+              rushingTouchdowns: parseFloat(seasonRushTds.toFixed(2)),
+              receivingYards: parseFloat(seasonRecYds.toFixed(1)),
+              receivingTouchdowns: parseFloat(seasonRecTds.toFixed(2)),
+              receptions: parseFloat(seasonReceptions.toFixed(1)),
+              targets: parseFloat(seasonTargets.toFixed(1)),
+            },
+            last10Avg: {
+              passingYards: parseFloat(last10PassYds.toFixed(1)),
+              passingTouchdowns: parseFloat(last10PassTds.toFixed(2)),
+              rushingYards: parseFloat(last10RushYds.toFixed(1)),
+              rushingTouchdowns: parseFloat(last10RushTds.toFixed(2)),
+              receivingYards: parseFloat(last10RecYds.toFixed(1)),
+              receivingTouchdowns: parseFloat(last10RecTds.toFixed(2)),
+              receptions: parseFloat(last10Receptions.toFixed(1)),
+              targets: parseFloat(last10Targets.toFixed(1)),
+            },
+            trendDelta,
+            trendLabel: trendDelta >= trendThreshold ? 'HOT' : trendDelta <= -trendThreshold ? 'COLD' : 'NEUTRAL',
+            homeAvgYds: homeAvgYds !== null ? parseFloat(homeAvgYds.toFixed(1)) : null,
+            awayAvgYds: awayAvgYds !== null ? parseFloat(awayAvgYds.toFixed(1)) : null,
+            homeGamesCount: homeGames.length,
+            awayGamesCount: awayGames.length,
+            completionPct,
+            catchPct,
+            yardsPerCarry,
+            seasonPrimaryYds: parseFloat(seasonPrimary.toFixed(1)),
+            consistencyScore,
+          });
+        }
+
+        // ── MLB pattern ─────────────────────────────────────────────────────
+        if (isMLB) {
+          const position = (games[0]?.position ?? '').toUpperCase();
+          const parseIp = (ip: string | null | undefined): number => {
+            if (!ip) return 0;
+            // Format like "6.2" means 6 innings 2 outs => 6 + 2/3
+            const [whole, frac] = String(ip).split('.');
+            return (parseInt(whole, 10) || 0) + ((parseInt(frac || '0', 10) || 0) / 3);
+          };
+
+          const totalIp = games.reduce((s, g) => s + parseIp(g.inningsPitched), 0);
+          const isPitcher = position === 'P' || position === 'SP' || position === 'RP' ||
+            totalIp >= games.length * 0.3; // pitched in ≥30% of appearances
+
+          const sumF = (sel: (g: StatRow) => number | null, arr: StatRow[]) =>
+            arr.reduce((s, g) => s + (sel(g) ?? 0), 0);
+          const avgF = (sel: (g: StatRow) => number | null, arr: StatRow[]) =>
+            arr.length > 0 ? sumF(sel, arr) / arr.length : 0;
+
+          if (isPitcher) {
+            const seasonIp = totalIp / games.length;
+            const seasonEr = avgF(g => g.earnedRuns, games);
+            const seasonK = avgF(g => g.strikeoutsPitcher, games);
+            const seasonBb = avgF(g => g.walksPitcher, games);
+            const seasonHA = avgF(g => g.hitsAllowed, games);
+
+            const last10Ip = last10.reduce((s, g) => s + parseIp(g.inningsPitched), 0) / last10.length;
+            const last10Er = avgF(g => g.earnedRuns, last10);
+            const last10K = avgF(g => g.strikeoutsPitcher, last10);
+
+            const totalEr = sumF(g => g.earnedRuns, games);
+            const era = totalIp > 0 ? parseFloat(((totalEr / totalIp) * 9).toFixed(2)) : null;
+            const totalBbAll = sumF(g => g.walksPitcher, games);
+            const totalHaAll = sumF(g => g.hitsAllowed, games);
+            const whip = totalIp > 0 ? parseFloat(((totalBbAll + totalHaAll) / totalIp).toFixed(2)) : null;
+
+            const last5Ip = last5.reduce((s, g) => s + parseIp(g.inningsPitched), 0) / last5.length;
+            const last5K = avgF(g => g.strikeoutsPitcher, last5);
+            // For pitchers HOT = more Ks than season avg
+            const trendDelta = parseFloat((last5K - seasonK).toFixed(2));
+
+            const arr = last10.map(g => g.strikeoutsPitcher ?? 0);
+            const mean = arr.reduce((a, b) => a + b, 0) / Math.max(arr.length, 1);
+            const stdDev = calcStdDev(arr);
+            const consistencyScore = Math.max(0, Math.min(100,
+              Math.round(100 - (stdDev / Math.max(mean, 0.5)) * 40)));
+
+            playerPatterns.push({
+              sportType: 'mlb',
+              playerName,
+              position: position || null,
+              isPitcher: true,
+              gamesAnalyzed: games.length,
+              isStarter: hasStarterRecord,
+              seasonAvg: {
+                inningsPitched: parseFloat(seasonIp.toFixed(2)),
+                earnedRuns: parseFloat(seasonEr.toFixed(2)),
+                strikeouts: parseFloat(seasonK.toFixed(2)),
+                walks: parseFloat(seasonBb.toFixed(2)),
+                hitsAllowed: parseFloat(seasonHA.toFixed(2)),
+              },
+              last10Avg: {
+                inningsPitched: parseFloat(last10Ip.toFixed(2)),
+                earnedRuns: parseFloat(last10Er.toFixed(2)),
+                strikeouts: parseFloat(last10K.toFixed(2)),
+              },
+              era,
+              whip,
+              trendDelta,
+              trendLabel: trendDelta >= 1 ? 'HOT' : trendDelta <= -1 ? 'COLD' : 'NEUTRAL',
+              consistencyScore,
+            });
+          } else {
+            // Batter
+            const seasonHits = avgF(g => g.hits, games);
+            const seasonAB = avgF(g => g.atBats, games);
+            const seasonHr = avgF(g => g.homeRuns, games);
+            const seasonRbi = avgF(g => g.rbi, games);
+            const seasonRuns = avgF(g => g.runs, games);
+            const seasonBb = avgF(g => g.walks, games);
+            const seasonK = avgF(g => g.strikeoutsBatter, games);
+
+            const last10Hits = avgF(g => g.hits, last10);
+            const last10Hr = avgF(g => g.homeRuns, last10);
+            const last10Rbi = avgF(g => g.rbi, last10);
+
+            const totalHits = sumF(g => g.hits, games);
+            const totalAB = sumF(g => g.atBats, games);
+            const battingAvg = totalAB > 0 ? parseFloat((totalHits / totalAB).toFixed(3)) : null;
+
+            const last5Hits = avgF(g => g.hits, last5);
+            const trendDelta = parseFloat((last5Hits - seasonHits).toFixed(2));
+
+            const homeAvgHits = homeGames.length > 0 ? avgF(g => g.hits, homeGames) : null;
+            const awayAvgHits = awayGames.length > 0 ? avgF(g => g.hits, awayGames) : null;
+
+            const arr = last10.map(g => g.hits ?? 0);
+            const mean = arr.reduce((a, b) => a + b, 0) / Math.max(arr.length, 1);
+            const stdDev = calcStdDev(arr);
+            const consistencyScore = Math.max(0, Math.min(100,
+              Math.round(100 - (stdDev / Math.max(mean, 0.5)) * 40)));
+
+            playerPatterns.push({
+              sportType: 'mlb',
+              playerName,
+              position: position || null,
+              isPitcher: false,
+              gamesAnalyzed: games.length,
+              isStarter: hasStarterRecord,
+              seasonAvg: {
+                hits: parseFloat(seasonHits.toFixed(2)),
+                atBats: parseFloat(seasonAB.toFixed(2)),
+                homeRuns: parseFloat(seasonHr.toFixed(2)),
+                rbi: parseFloat(seasonRbi.toFixed(2)),
+                runs: parseFloat(seasonRuns.toFixed(2)),
+                walks: parseFloat(seasonBb.toFixed(2)),
+                strikeouts: parseFloat(seasonK.toFixed(2)),
+              },
+              last10Avg: {
+                hits: parseFloat(last10Hits.toFixed(2)),
+                homeRuns: parseFloat(last10Hr.toFixed(2)),
+                rbi: parseFloat(last10Rbi.toFixed(2)),
+              },
+              battingAvg,
+              trendDelta,
+              trendLabel: trendDelta >= 0.4 ? 'HOT' : trendDelta <= -0.4 ? 'COLD' : 'NEUTRAL',
+              homeAvgHits: homeAvgHits !== null ? parseFloat(homeAvgHits.toFixed(2)) : null,
+              awayAvgHits: awayAvgHits !== null ? parseFloat(awayAvgHits.toFixed(2)) : null,
+              homeGamesCount: homeGames.length,
+              awayGamesCount: awayGames.length,
+              consistencyScore,
+            });
+          }
+        }
+
+        // ── AFL pattern ─────────────────────────────────────────────────────
+        if (isAFL) {
+          const position = (games[0]?.position ?? '');
+          const sumF = (sel: (g: StatRow) => number | null, arr: StatRow[]) =>
+            arr.reduce((s, g) => s + (sel(g) ?? 0), 0);
+          const avgF = (sel: (g: StatRow) => number | null, arr: StatRow[]) =>
+            arr.length > 0 ? sumF(sel, arr) / arr.length : 0;
+
+          const seasonDisp = avgF(g => g.disposals, games);
+          const seasonKicks = avgF(g => g.kicks, games);
+          const seasonHandballs = avgF(g => g.handballs, games);
+          const seasonMarks = avgF(g => g.marks, games);
+          const seasonGoals = avgF(g => g.goals, games);
+          const seasonBehinds = avgF(g => g.behinds, games);
+          const seasonTackles = avgF(g => g.tackles, games);
+
+          const last10Disp = avgF(g => g.disposals, last10);
+          const last10Kicks = avgF(g => g.kicks, last10);
+          const last10Handballs = avgF(g => g.handballs, last10);
+          const last10Marks = avgF(g => g.marks, last10);
+          const last10Goals = avgF(g => g.goals, last10);
+          const last10Tackles = avgF(g => g.tackles, last10);
+
+          const last5Disp = avgF(g => g.disposals, last5);
+          const trendDelta = parseFloat((last5Disp - seasonDisp).toFixed(1));
+
+          const homeAvgDisp = homeGames.length > 0 ? avgF(g => g.disposals, homeGames) : null;
+          const awayAvgDisp = awayGames.length > 0 ? avgF(g => g.disposals, awayGames) : null;
+
+          const arr = last10.map(g => g.disposals ?? 0);
+          const mean = arr.reduce((a, b) => a + b, 0) / Math.max(arr.length, 1);
+          const stdDev = calcStdDev(arr);
+          const consistencyScore = Math.max(0, Math.min(100,
+            Math.round(100 - (stdDev / Math.max(mean, 1)) * 45)));
+
+          playerPatterns.push({
+            sportType: 'afl',
+            playerName,
+            position: position || null,
+            gamesAnalyzed: games.length,
+            isStarter: hasStarterRecord,
+            seasonAvg: {
+              disposals: parseFloat(seasonDisp.toFixed(1)),
+              kicks: parseFloat(seasonKicks.toFixed(1)),
+              handballs: parseFloat(seasonHandballs.toFixed(1)),
+              marks: parseFloat(seasonMarks.toFixed(1)),
+              goals: parseFloat(seasonGoals.toFixed(2)),
+              behinds: parseFloat(seasonBehinds.toFixed(2)),
+              tackles: parseFloat(seasonTackles.toFixed(1)),
+            },
+            last10Avg: {
+              disposals: parseFloat(last10Disp.toFixed(1)),
+              kicks: parseFloat(last10Kicks.toFixed(1)),
+              handballs: parseFloat(last10Handballs.toFixed(1)),
+              marks: parseFloat(last10Marks.toFixed(1)),
+              goals: parseFloat(last10Goals.toFixed(2)),
+              tackles: parseFloat(last10Tackles.toFixed(1)),
+            },
+            trendDelta,
+            trendLabel: trendDelta >= 2 ? 'HOT' : trendDelta <= -2 ? 'COLD' : 'NEUTRAL',
+            homeAvgDisp: homeAvgDisp !== null ? parseFloat(homeAvgDisp.toFixed(1)) : null,
+            awayAvgDisp: awayAvgDisp !== null ? parseFloat(awayAvgDisp.toFixed(1)) : null,
+            homeGamesCount: homeGames.length,
+            awayGamesCount: awayGames.length,
+            consistencyScore,
+          });
+        }
+
+        // ── NRL pattern ─────────────────────────────────────────────────────
+        if (isNRL) {
+          const position = (games[0]?.position ?? '');
+          const sumF = (sel: (g: StatRow) => number | null, arr: StatRow[]) =>
+            arr.reduce((s, g) => s + (sel(g) ?? 0), 0);
+          const avgF = (sel: (g: StatRow) => number | null, arr: StatRow[]) =>
+            arr.length > 0 ? sumF(sel, arr) / arr.length : 0;
+
+          const seasonPts = avgF(g => g.points, games);
+          const seasonTackles = avgF(g => g.tackles, games);
+          const seasonRuns = avgF(g => g.runs, games);
+          const seasonGoals = avgF(g => g.goals, games);
+          const seasonAssists = avgF(g => g.assists, games);
+
+          const last10Pts = avgF(g => g.points, last10);
+          const last10Tackles = avgF(g => g.tackles, last10);
+          const last10Runs = avgF(g => g.runs, last10);
+          const last10Goals = avgF(g => g.goals, last10);
+
+          // NRL: try ≈ 4 pts, goal ≈ 2 pts; rough tries proxy = (points - 2*goals) / 4
+          const seasonTriesProxy = Math.max(0, (seasonPts - 2 * seasonGoals) / 4);
+
+          const last5Pts = avgF(g => g.points, last5);
+          const trendDelta = parseFloat((last5Pts - seasonPts).toFixed(2));
+
+          const homeAvgPts = homeGames.length > 0 ? avgF(g => g.points, homeGames) : null;
+          const awayAvgPts = awayGames.length > 0 ? avgF(g => g.points, awayGames) : null;
+
+          const arr = last10.map(g => g.points ?? 0);
+          const mean = arr.reduce((a, b) => a + b, 0) / Math.max(arr.length, 1);
+          const stdDev = calcStdDev(arr);
+          const consistencyScore = Math.max(0, Math.min(100,
+            Math.round(100 - (stdDev / Math.max(mean, 1)) * 40)));
+
+          playerPatterns.push({
+            sportType: 'nrl',
+            playerName,
+            position: position || null,
+            gamesAnalyzed: games.length,
+            isStarter: hasStarterRecord,
+            seasonAvg: {
+              points: parseFloat(seasonPts.toFixed(2)),
+              tackles: parseFloat(seasonTackles.toFixed(1)),
+              runs: parseFloat(seasonRuns.toFixed(1)),
+              goals: parseFloat(seasonGoals.toFixed(2)),
+              assists: parseFloat(seasonAssists.toFixed(2)),
+              triesProxy: parseFloat(seasonTriesProxy.toFixed(2)),
+            },
+            last10Avg: {
+              points: parseFloat(last10Pts.toFixed(2)),
+              tackles: parseFloat(last10Tackles.toFixed(1)),
+              runs: parseFloat(last10Runs.toFixed(1)),
+              goals: parseFloat(last10Goals.toFixed(2)),
+            },
+            trendDelta,
+            trendLabel: trendDelta >= 1.5 ? 'HOT' : trendDelta <= -1.5 ? 'COLD' : 'NEUTRAL',
+            homeAvgPts: homeAvgPts !== null ? parseFloat(homeAvgPts.toFixed(2)) : null,
+            awayAvgPts: awayAvgPts !== null ? parseFloat(awayAvgPts.toFixed(2)) : null,
+            homeGamesCount: homeGames.length,
+            awayGamesCount: awayGames.length,
+            consistencyScore,
+          });
+        }
       }
 
       // Sort: starters first, then by primary scoring metric desc
       playerPatterns.sort((a, b) => {
         if (a.isStarter !== b.isStarter) return (a.isStarter ? -1 : 1);
-        // Primary sort key depends on sport
-        const aPrimary = isNBA ? (a.seasonAvg as {points:number})?.points :
-          isHockey ? (a.seasonAvgPoints as number ?? 0) :
-          (a.seasonAvgContrib as number ?? 0);
-        const bPrimary = isNBA ? (b.seasonAvg as {points:number})?.points :
-          isHockey ? (b.seasonAvgPoints as number ?? 0) :
-          (b.seasonAvgContrib as number ?? 0);
-        return (bPrimary ?? 0) - (aPrimary ?? 0);
+        const primaryFor = (p: Record<string, unknown>): number => {
+          if (isNBA) return (p.seasonAvg as {points:number})?.points ?? 0;
+          if (isHockey) return (p.seasonAvgPoints as number ?? 0);
+          if (isSoccer) return (p.seasonAvgContrib as number ?? 0);
+          if (isNFL) return (p.seasonPrimaryYds as number ?? 0);
+          if (isMLB) return p.isPitcher
+            ? ((p.seasonAvg as {strikeouts?:number})?.strikeouts ?? 0)
+            : ((p.seasonAvg as {hits?:number})?.hits ?? 0);
+          if (isAFL) return (p.seasonAvg as {disposals?:number})?.disposals ?? 0;
+          if (isNRL) return (p.seasonAvg as {points?:number})?.points ?? 0;
+          return 0;
+        };
+        return primaryFor(b) - primaryFor(a);
       });
 
       // Cap to top 12 players for predictable UI density
       const topPlayers = playerPatterns.slice(0, 12);
-      const sportType = isNBA ? 'nba' : isHockey ? 'hockey' : 'soccer';
 
       res.json({
         hasData: topPlayers.length > 0,
