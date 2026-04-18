@@ -1726,6 +1726,16 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
           matchId,
           match.homeTeamId,
           match.awayTeamId,
+          // Fallback for legacy numeric externalIds: look up the fixture by
+          // canonical team names + kickoff date so player stats can still be
+          // ingested and the externalId migrated to the new format.
+          (homeTeam?.name && awayTeam?.name)
+            ? {
+                startTime: new Date(match.startTime),
+                homeTeamName: homeTeam.name,
+                awayTeamName: awayTeam.name,
+              }
+            : undefined,
         );
         if (playerStats.length > 0) {
           await storage.savePlayerGameStats(playerStats);

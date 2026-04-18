@@ -230,13 +230,16 @@ export async function backfillNRLPlayerStats(
 
   let processed = 0, successful = 0, failed = 0, skipped = 0;
 
-  // Find completed NRL matches with an externalId
+  // Find completed NRL matches with an externalId.
+  // Pull startTime so legacy numeric externalIds can be reconstructed via the
+  // team+date fallback in fetchNRLPlayerStats.
   const completedMatches = await db
     .select({
       id: matches.id,
       externalId: matches.externalId,
       homeTeamId: matches.homeTeamId,
       awayTeamId: matches.awayTeamId,
+      startTime: matches.startTime,
     })
     .from(matches)
     .where(and(
@@ -267,11 +270,23 @@ export async function backfillNRLPlayerStats(
     try {
       console.log(`[NRL BACKFILL] [${processed}/${limit}] Processing ${match.id} (${match.externalId})`);
 
+      // Look up team names so legacy numeric externalIds can fall back to a
+      // team+date fixture lookup inside fetchNRLPlayerStats.
+      const homeTeam = await storage.getTeam(match.homeTeamId);
+      const awayTeam = await storage.getTeam(match.awayTeamId);
+
       const playerStats = await fetchNRLPlayerStats(
         match.externalId!,
         match.id,
         match.homeTeamId,
         match.awayTeamId,
+        (homeTeam?.name && awayTeam?.name)
+          ? {
+              startTime: new Date(match.startTime),
+              homeTeamName: homeTeam.name,
+              awayTeamName: awayTeam.name,
+            }
+          : undefined,
       );
 
       if (playerStats.length === 0) {

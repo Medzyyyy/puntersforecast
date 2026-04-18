@@ -334,6 +334,75 @@ function externalIdToMatchCentrePath(externalId: string): string | null {
   return `/draw/nrl-premiership/${year}/${round}/${slug}/`;
 }
 
+// In-memory cache: season → round → fixtures.
+// Keeps fallback lookups cheap when many legacy matches share a season.
+const seasonRoundsCache = new Map<number, Map<number, NRLFixture[]>>();
+
+/**
+ * Locate an NRL fixture by team identifiers and kickoff date.
+ *
+ * Used as a fallback when a stored externalId predates the
+ * "nrl-{year}-round-{n}-{slug}" format (e.g. legacy numeric IDs like "603293").
+ * Scans every round of the given season until a fixture matches the supplied
+ * team identifiers (nickname OR canonical name on either side) and the
+ * kickoff date.
+ *
+ * Returns null if nothing is found.
+ */
+export async function findNRLFixtureByTeamsAndDate(
+  startTime: Date,
+  homeTeamId: string | undefined,
+  awayTeamId: string | undefined,
+): Promise<NRLFixture | null> {
+  const season = startTime.getUTCFullYear();
+  const targetDate = startTime.toISOString().slice(0, 10); // YYYY-MM-DD
+
+  let roundsCache = seasonRoundsCache.get(season);
+  if (!roundsCache) {
+    roundsCache = new Map();
+    seasonRoundsCache.set(season, roundsCache);
+  }
+
+  const norm = (s: string | undefined) => (s ?? '').trim().toLowerCase();
+  const homeKey = norm(homeTeamId);
+  const awayKey = norm(awayTeamId);
+
+  const teamMatches = (apiNickname: string, target: string): boolean => {
+    if (!target) return false;
+    const apiNick = norm(apiNickname);
+    const apiCanonical = norm(resolveNRLTeamName(apiNickname));
+    return apiNick === target || apiCanonical === target;
+  };
+
+  // NRL season is 27 regular rounds + finals (max ~30). Scan up to 30.
+  for (let round = 1; round <= 30; round++) {
+    let fixtures = roundsCache.get(round);
+    if (fixtures === undefined) {
+      try {
+        fixtures = await fetchNRLRound(season, round);
+      } catch {
+        fixtures = [];
+      }
+      roundsCache.set(round, fixtures);
+      // Politeness delay between round fetches
+      await new Promise(r => setTimeout(r, 200));
+    }
+    if (fixtures.length === 0) continue;
+
+    const found = fixtures.find(f => {
+      const fxDate = f.clock.kickOffTimeLong.slice(0, 10);
+      if (fxDate !== targetDate) return false;
+      return (
+        teamMatches(f.homeTeam.nickName, homeKey) &&
+        teamMatches(f.awayTeam.nickName, awayKey)
+      );
+    });
+    if (found) return found;
+  }
+
+  return null;
+}
+
 /**
  * Parse a raw NRL match centre player-stats response into NRLPlayerStatRow[].
  * Handles two common formats:
@@ -499,8 +568,39 @@ export async function fetchNRLPlayerStats(
   matchId: string,
   homeTeamId: string,
   awayTeamId: string,
+  fallback?: {
+    startTime: Date;
+    homeTeamName: string;
+    awayTeamName: string;
+  },
 ): Promise<NRLPlayerStatRow[]> {
-  const path = externalIdToMatchCentrePath(externalId);
+  let path = externalIdToMatchCentrePath(externalId);
+
+  // Fallback: legacy externalIds (e.g. bare numeric "603293" from older syncs)
+  // can't be parsed into a matchCentrePath. Look up the fixture by team
+  // identifiers + date, then persist the migrated externalId so future calls
+  // hit the fast path.
+  if (!path && fallback) {
+    console.log(`[NRL PLAYER STATS] Reconstructing matchCentrePath via team+date fallback (externalId=${externalId})`);
+    const fixture = await findNRLFixtureByTeamsAndDate(
+      fallback.startTime,
+      fallback.homeTeamName,
+      fallback.awayTeamName,
+    );
+    if (fixture) {
+      path = fixture.matchCentreUrl;
+      const newExternalId = buildNRLExternalId(fixture.matchCentreUrl);
+      console.log(`[NRL PLAYER STATS] Resolved via fallback: ${externalId} → ${newExternalId}`);
+      try {
+        const { storage } = await import('../storage');
+        await storage.updateMatch(matchId, { externalId: newExternalId });
+        console.log(`[NRL PLAYER STATS] Migrated externalId for match ${matchId}`);
+      } catch (e: any) {
+        console.warn(`[NRL PLAYER STATS] Failed to persist externalId migration for ${matchId}: ${e?.message ?? e}`);
+      }
+    }
+  }
+
   if (!path) {
     console.warn(`[NRL PLAYER STATS] Could not reconstruct matchCentrePath from externalId: ${externalId}`);
     return [];
