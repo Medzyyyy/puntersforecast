@@ -239,8 +239,19 @@ export default function Profile() {
               />
             </h1>
           </div>
-          <div className="font-mono text-[10px] text-muted-foreground tracking-widest">
-            {data.user.rank.toUpperCase()} · {data.stats.totalPicks} PICKS MADE
+          <div className="font-mono text-[10px] text-muted-foreground tracking-widest flex items-center gap-1.5 flex-wrap">
+            <span>{data.user.rank.toUpperCase()} · {data.stats.totalPicks} PICKS MADE</span>
+            {data.user.currentStreak >= 2 && (
+              <span
+                className={`inline-flex items-center gap-1 ${streakColor(data.user.currentStreak)}`}
+                data-testid="text-header-streak"
+                title={`Current win streak: ${data.user.currentStreak} (best: ${data.user.bestStreak})`}
+              >
+                <span className="text-muted-foreground/40">·</span>
+                <Flame className="w-2.5 h-2.5" />
+                <span className="tabular-nums">{data.user.currentStreak} IN A ROW</span>
+              </span>
+            )}
           </div>
         </div>
         {!isOwnProfile && (
