@@ -1,5 +1,5 @@
 import { db } from "../db";
-import { spreadPredictions, matches, teams, playerImpact, teamScoreBias, scoreProjectionMetricsDaily, staffMatchIntel, teamBettingPatterns, teamEloDaily, type SpreadPrediction } from "@shared/schema";
+import { spreadPredictions, scorePredictions, matches, teams, playerImpact, teamScoreBias, scoreProjectionMetricsDaily, staffMatchIntel, teamBettingPatterns, teamEloDaily, type SpreadPrediction } from "@shared/schema";
 import { eq, desc, isNull, sql, or, and, ilike, inArray } from "drizzle-orm";
 import { getPatternOUPick } from "./team-pattern-calculator";
 import { fetchMatchWeather, getStoredWeather, applyWeatherToProjection, getVenueParkFactor } from "./weather-service";
@@ -1591,6 +1591,58 @@ export async function createSpreadPrediction(
         },
       })
       .returning();
+
+    // Mirror the projected scores into score_predictions so the Track Record
+    // "Score Predictions" tab is populated. Same idempotency contract as the
+    // spread_predictions write above (one row per match, updated on re-run).
+    // Failure here must NOT block returning the spread prediction.
+    try {
+      const matchRow = await db
+        .select({ homeTeamId: matches.homeTeamId, awayTeamId: matches.awayTeamId })
+        .from(matches)
+        .where(eq(matches.id, matchId))
+        .limit(1);
+      const homeTeamId = matchRow[0]?.homeTeamId ?? null;
+      const awayTeamId = matchRow[0]?.awayTeamId ?? null;
+
+      const predictedTotal = weatherAdjustedHome + weatherAdjustedAway;
+      await db
+        .insert(scorePredictions)
+        .values({
+          matchId,
+          league,
+          homeTeamId,
+          awayTeamId,
+          predictedHomeScore: weatherAdjustedHome,
+          predictedAwayScore: weatherAdjustedAway,
+          predictedTotal,
+          contextTags: {
+            spreadConfidence: scores.spreadConfidence,
+            totalConfidence: scores.totalConfidence,
+            modelVersion: MODEL_VERSION,
+            source: 'spread-prediction-service',
+          },
+        })
+        .onConflictDoUpdate({
+          target: scorePredictions.matchId,
+          set: {
+            league,
+            homeTeamId,
+            awayTeamId,
+            predictedHomeScore: weatherAdjustedHome,
+            predictedAwayScore: weatherAdjustedAway,
+            predictedTotal,
+            contextTags: {
+              spreadConfidence: scores.spreadConfidence,
+              totalConfidence: scores.totalConfidence,
+              modelVersion: MODEL_VERSION,
+              source: 'spread-prediction-service',
+            },
+          },
+        });
+    } catch (scoreErr) {
+      console.error(`[SCORE-PREDICT] Failed to mirror score prediction for ${matchId}:`, scoreErr);
+    }
 
     console.log(`[SPREAD-PREDICT] Created prediction for ${matchId}: Spread ${scores.spread}, Total ${scores.total}${marketTotalLine ? `, Market O/U: ${marketTotalLine}, AI Pick: ${aiTotalPick}` : ''}`);
     return prediction;

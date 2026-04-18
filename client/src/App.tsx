@@ -166,6 +166,7 @@ function Router() {
           <Route path="/match/:matchId" component={MatchDetail} />
           <Route path="/privacy" component={Privacy} />
           <Route path="/terms" component={Terms} />
+          <Route path="/track-record" component={Results} />
           <Route path="/results" component={Results} />
           <Route path="/analytics" component={Analytics} />
           <Route path="/analytics/team/:league/:teamId" component={TeamDetail} />

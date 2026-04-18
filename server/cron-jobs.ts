@@ -2,7 +2,7 @@ import cron from "node-cron";
 import { storage } from "./storage";
 import { db } from "./db";
 import { pool } from "./db";
-import { users, messages, matches, playerImpactJobs, teams, playerPropPredictions, scorePredictions, playerGameStats } from "@shared/schema";
+import { users, messages, matches, playerImpactJobs, teams, playerPropPredictions, scorePredictions, playerGameStats, spreadPredictions } from "@shared/schema";
 import { eq, and, gte, lte, sql, isNull } from "drizzle-orm";
 import { notifyMatchStart, notifyLineupChange, notifyPremiumOddsReady } from "./notifications";
 import { getInjuriesForTeam } from "./services/espn-injuries";
@@ -2167,6 +2167,16 @@ export function initializeCronJobs() {
       console.error("[CRON] Startup sync failed:", err);
     }
 
+    // Bootstrap score_predictions from spread_predictions if it's empty.
+    // Handles the case where spread predictions existed before the score_predictions
+    // writer was added to spread-prediction-service.ts — without this, the Track
+    // Record "Score Predictions" tab would stay empty forever in production.
+    try {
+      await backfillScorePredictionsFromSpread();
+    } catch (err) {
+      console.error("[CRON] Startup score_predictions backfill failed:", err);
+    }
+
     // Bootstrap ELO for any sport that has completed matches but no ELO rows.
     // This handles first-boot and post-deploy scenarios where ELO wasn't seeded yet.
     try {
@@ -2193,4 +2203,59 @@ export function initializeCronJobs() {
       console.error("[CRON] Startup ELO bootstrap failed:", err);
     }
   }, 5000);
+}
+
+/**
+ * Backfill score_predictions from spread_predictions for any match that has a
+ * spread prediction but no matching score_predictions row. This makes the
+ * Track Record "Score Predictions" tab populate immediately in production
+ * (instead of having to wait for new spread predictions to flow through).
+ *
+ * Idempotent: uses ON CONFLICT (match_id) DO NOTHING. Safe to call repeatedly.
+ */
+export async function backfillScorePredictionsFromSpread(): Promise<{ inserted: number }> {
+  try {
+    const result = await pool.query<{ inserted: string }>(
+      `WITH ins AS (
+         INSERT INTO score_predictions (
+           match_id, league, home_team_id, away_team_id,
+           predicted_home_score, predicted_away_score, predicted_total,
+           context_tags, created_at
+         )
+         SELECT
+           sp.match_id,
+           sp.league,
+           m.home_team_id,
+           m.away_team_id,
+           sp.predicted_home_score,
+           sp.predicted_away_score,
+           sp.predicted_home_score + sp.predicted_away_score,
+           jsonb_build_object(
+             'spreadConfidence', sp.spread_confidence,
+             'totalConfidence', sp.total_confidence,
+             'modelVersion', sp.model_version,
+             'source', 'backfill-from-spread'
+           ),
+           sp.created_at
+         FROM spread_predictions sp
+         JOIN matches m ON m.id = sp.match_id
+         WHERE NOT EXISTS (
+           SELECT 1 FROM score_predictions sc WHERE sc.match_id = sp.match_id
+         )
+         ON CONFLICT (match_id) DO NOTHING
+         RETURNING id
+       )
+       SELECT COUNT(*)::text AS inserted FROM ins`
+    );
+    const inserted = Number(result.rows[0]?.inserted ?? 0);
+    if (inserted > 0) {
+      console.log(`[BACKFILL] score_predictions: inserted ${inserted} row(s) from existing spread_predictions`);
+    } else {
+      console.log(`[BACKFILL] score_predictions: nothing to backfill (all spread predictions already mirrored)`);
+    }
+    return { inserted };
+  } catch (err) {
+    console.error('[BACKFILL] score_predictions backfill failed:', err);
+    return { inserted: 0 };
+  }
 }

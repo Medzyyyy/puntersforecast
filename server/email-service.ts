@@ -473,7 +473,7 @@ export async function sendApiTrialStartedEmail(
               <p><strong>What you can do during the trial:</strong></p>
               <p>&#9658; Hit every endpoint your tier unlocks — no rate-limit penalty.</p>
               <p>&#9658; Wire the API into your app, dashboard, or Discord bot.</p>
-              <p>&#9658; Verify our predictions match what you see at <a href="${baseUrl}/results">/results</a>.</p>
+              <p>&#9658; Verify our predictions match what you see at <a href="${baseUrl}/track-record">/track-record</a>.</p>
               <p><strong>What happens on day 14:</strong></p>
               <p>Your card will be automatically charged <strong>${opts.priceLabel}</strong> and your service continues uninterrupted. Cancel anytime before then from <a href="${baseUrl}/my-api">My API</a> with one click — no questions asked, no charge.</p>
               <a href="${baseUrl}/my-api" class="button">VIEW MY API KEY</a>

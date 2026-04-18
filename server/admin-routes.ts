@@ -394,6 +394,36 @@ export function registerAdminRoutes(app: Express) {
   /**
    * POST /api/admin/run-value-bet-analysis - Manually trigger value bet analysis
    */
+  // Manually trigger the nightly data sync (rosters, injuries, prop projections,
+  // score predictions backfill). Useful immediately after a deploy when the
+  // production tables (player_impact, player_prop_predictions, score_predictions)
+  // are empty and we don't want to wait until 00:00 UTC for the cron to run.
+  app.post("/api/admin/run-nightly-data-sync", isAuthenticated, requireAdmin, async (_req, res) => {
+    try {
+      const { nightlyDataSync, backfillScorePredictionsFromSpread } = await import('./cron-jobs');
+      // Kick off the sync in the background so the request doesn't time out —
+      // the work takes minutes (boxscores + ESPN injury fetch per team + prop
+      // projections per upcoming match).
+      (async () => {
+        try {
+          console.log('[ADMIN] Manual nightly data sync triggered');
+          await nightlyDataSync();
+          await backfillScorePredictionsFromSpread();
+          console.log('[ADMIN] Manual nightly data sync complete');
+        } catch (err) {
+          console.error('[ADMIN] Manual nightly data sync failed:', err);
+        }
+      })();
+      res.json({
+        success: true,
+        message: 'Nightly data sync started in background. Check server logs for progress (typically 2-10 minutes).',
+      });
+    } catch (error) {
+      console.error("Error triggering nightly data sync:", error);
+      res.status(500).json({ error: "Failed to trigger nightly data sync" });
+    }
+  });
+
   app.post("/api/admin/run-value-bet-analysis", isAuthenticated, requireAnalyst, async (_req, res) => {
     try {
       const { analyzeValueBets } = await import('./services/betting-lab');

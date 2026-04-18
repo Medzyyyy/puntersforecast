@@ -9,7 +9,7 @@ import { Separator } from "@/components/ui/separator";
 
 const navItems = [
   { href: "/socials", label: "Social Feed", icon: Users, testId: "link-socials" },
-  { href: "/results", label: "Track Record", icon: ClipboardList, testId: "link-results" },
+  { href: "/track-record", label: "Track Record", icon: ClipboardList, testId: "link-track-record" },
   { href: "/analytics", label: "Intel", icon: BarChart3, testId: "link-analytics" },
   { href: "/completed", label: "Results", icon: CheckSquare, testId: "link-completed" },
   { href: "/leaderboards", label: "Rankings", icon: Trophy, testId: "link-leaderboards" },

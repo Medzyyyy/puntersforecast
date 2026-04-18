@@ -7,7 +7,7 @@ import { Trophy, Star, TrendingUp, Calendar } from "lucide-react";
 const STORAGE_KEY = "competition-modal-seen";
 
 // Don't auto-pop on public/dev-facing pages — they're meant for clean viewing
-const SUPPRESSED_PATHS = ["/results", "/developer", "/my-api"];
+const SUPPRESSED_PATHS = ["/track-record", "/results", "/developer", "/my-api"];
 
 export default function CompetitionModal() {
   const [location] = useLocation();

@@ -997,7 +997,7 @@ function PricingSection({ scrollTo }: { scrollTo: (id: string) => void }) {
 
       <p className="text-xs text-muted-foreground mb-6">
         Not sure yet?{" "}
-        <Link href="/results" className="underline underline-offset-2 text-foreground hover:text-muted-foreground transition-colors" data-testid="link-track-record-pricing">
+        <Link href="/track-record" className="underline underline-offset-2 text-foreground hover:text-muted-foreground transition-colors" data-testid="link-track-record-pricing">
           See our full prediction history
         </Link>{" "}
         — every pick we have ever made, publicly graded.
@@ -1164,8 +1164,8 @@ export default function Developer() {
             No scraping. No model building. We've done the work — you call the endpoint.
           </p>
 
-          {/* Proof-of-work callout — links to /results */}
-          <Link href="/results">
+          {/* Proof-of-work callout — links to /track-record */}
+          <Link href="/track-record">
             <div
               className="inline-flex items-center gap-3 border border-border bg-muted/40 rounded-md px-4 py-3 mb-8 hover-elevate cursor-pointer group max-w-xl"
               data-testid="link-track-record-hero"
