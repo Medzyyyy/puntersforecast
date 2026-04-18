@@ -3,8 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PuntersForecast — AI Sports Predictions & Betting Intelligence API</title>
-    <meta name="description" content="AI-powered sports predictions across NBA, EPL, NFL, MLB, AFL, NHL, La Liga, Bundesliga, UCL, MLS and NRL. Agree or disagree with The Machine — earn stars, climb the leaderboard, or access validated betting intelligence via the PuntersForecast API." />
+    <!-- Title kept under ~60 chars so Google doesn't truncate it on mobile.
+         The brand name is front-loaded so it stays visible even when cut off. -->
+    <title>PuntersForecast: AI Sports Predictions for NBA, NFL, EPL & More</title>
+    <!-- Description ~155 chars, action-oriented, mentions all major sports
+         and the dual product (free picks + paid API) for richer SERP snippets. -->
+    <meta name="description" content="Daily AI sports predictions across NBA, NFL, EPL, MLB, NHL, AFL & NRL. Free picks for fans, validated betting intelligence API for pros. Beat The Machine." />
 
     <!-- Canonical -->
     <link rel="canonical" href="https://www.puntersforecast.com/" />
@@ -33,9 +37,51 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="PuntersForecast" />
+    <!-- Favicons. Google Search shows the favicon next to the result, but it
+         only reliably picks up PNG/ICO at multiples of 48px. We list the PNG
+         first (so Google grabs it) and keep the SVG as a sharper fallback for
+         modern browsers/PWAs. -->
+    <link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png" />
+    <link rel="icon" href="/icon-512.png" sizes="512x512" type="image/png" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="icon" href="/icon-192.svg" sizes="192x192" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon-512.png" />
+
+    <!-- Structured data so Google can render a richer search result.
+         Organization markup makes the brand name + logo eligible for the
+         knowledge panel and the favicon slot of the SERP. WebSite markup
+         tells Google the canonical name for the site (so the title in
+         search results matches our brand instead of getting truncated). -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Organization",
+          "@id": "https://www.puntersforecast.com/#organization",
+          "name": "PuntersForecast",
+          "alternateName": "Punters Forecast",
+          "url": "https://www.puntersforecast.com/",
+          "logo": {
+            "@type": "ImageObject",
+            "url": "https://www.puntersforecast.com/icon-512.png",
+            "width": 512,
+            "height": 512
+          },
+          "description": "AI-powered sports prediction platform covering NBA, NFL, EPL, MLB, NHL, AFL and NRL. Free daily picks for fans plus a validated betting intelligence API for professionals.",
+          "sameAs": []
+        },
+        {
+          "@type": "WebSite",
+          "@id": "https://www.puntersforecast.com/#website",
+          "url": "https://www.puntersforecast.com/",
+          "name": "PuntersForecast",
+          "alternateName": "Punters Forecast",
+          "inLanguage": "en",
+          "publisher": { "@id": "https://www.puntersforecast.com/#organization" }
+        }
+      ]
+    }
+    </script>
     
     <!-- Google tag (gtag.js) -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-961CWJN1GN"></script>
