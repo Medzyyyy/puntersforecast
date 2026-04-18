@@ -59,3 +59,8 @@ integrations = ["javascript_log_in_with_replit:1.0.0", "javascript_database:1.0.
 [postMerge]
 path = "scripts/post-merge.sh"
 timeoutMs = 20000
+
+[userenv]
+
+[userenv.production]
+PUBLIC_APP_URL = "https://www.puntersforecast.com"

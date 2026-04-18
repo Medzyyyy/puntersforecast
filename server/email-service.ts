@@ -28,17 +28,41 @@ const FROM = `PuntersForecast <${process.env.GMAIL_USER ?? 'admin@puntersforecas
  * janeway.replit.dev preview URL instead of www.puntersforecast.com.
  */
 function getAppBaseUrl(): string {
+  const PROD_URL = 'https://www.puntersforecast.com';
+
   const override = process.env.PUBLIC_APP_URL?.trim();
   if (override) {
     return override.replace(/\/$/, '');
   }
-  if (process.env.NODE_ENV === 'production') {
-    return 'https://www.puntersforecast.com';
+
+  // Treat any of these as "running in the deployed environment"
+  const isDeployed =
+    process.env.REPLIT_DEPLOYMENT === '1' ||
+    process.env.NODE_ENV === 'production';
+  if (isDeployed) {
+    return PROD_URL;
   }
-  const replitDomain = process.env.REPLIT_DOMAINS?.split(',')[0]?.trim();
-  if (replitDomain) {
-    return `https://${replitDomain}`;
+
+  // Otherwise pick the first non-dev-preview Replit domain we find. We
+  // never want emails (which are sent to real users) to link to a
+  // .replit.dev / .janeway.replit.dev preview URL.
+  const replitDomains = (process.env.REPLIT_DOMAINS ?? '')
+    .split(',')
+    .map(d => d.trim())
+    .filter(Boolean);
+  const realDomain = replitDomains.find(
+    d => !/\.replit\.dev$/i.test(d) && !/\.janeway\.replit\.dev$/i.test(d),
+  );
+  if (realDomain) {
+    return `https://${realDomain}`;
   }
+
+  // If the only domain available is a dev preview, prefer the prod URL
+  // over leaking the preview link into an email.
+  if (replitDomains.length > 0) {
+    return PROD_URL;
+  }
+
   return 'http://localhost:5000';
 }
 
