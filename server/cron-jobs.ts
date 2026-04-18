@@ -2177,6 +2177,29 @@ export function initializeCronJobs() {
       console.error("[CRON] Startup score_predictions backfill failed:", err);
     }
 
+    // Auto-seed player_impact / injuries / prop projections if player_impact is
+    // empty. This makes the Track Record "Player Props" tab populate on its own
+    // after a fresh deploy, without anyone needing to call the admin endpoint.
+    // Runs in the background — takes a few minutes (boxscores + ESPN injuries
+    // + per-match prop projections), so we don't block the startup path.
+    (async () => {
+      try {
+        const { rows } = await pool.query<{ cnt: string }>(
+          `SELECT COUNT(*)::text AS cnt FROM player_impact`
+        );
+        const impactCount = Number(rows[0]?.cnt ?? 0);
+        if (impactCount === 0) {
+          console.log("[CRON] Startup: player_impact is empty, running nightly data sync to seed rosters/injuries/props...");
+          await nightlyDataSync();
+          console.log("[CRON] Startup: initial player_impact seed complete");
+        } else {
+          console.log(`[CRON] Startup: player_impact has ${impactCount} rows, skipping initial seed`);
+        }
+      } catch (err) {
+        console.error("[CRON] Startup player_impact seed failed:", err);
+      }
+    })();
+
     // Bootstrap ELO for any sport that has completed matches but no ELO rows.
     // This handles first-boot and post-deploy scenarios where ELO wasn't seeded yet.
     try {
