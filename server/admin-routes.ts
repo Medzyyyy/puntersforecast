@@ -1504,8 +1504,21 @@ export function registerAdminRoutes(app: Express) {
     const year: number = typeof bodyYear === "number" ? bodyYear : defaultYear;
     const seasonLabel = sport === "NFL" ? `${year}-${String(year + 1).slice(2)}` : String(year);
 
+    // Optional: also backfill per-player box-score stats for the FINAL matches.
+    // The nightly cron only does 30 games/night, which is too slow to bootstrap
+    // an empty MLB/AFL stats table. Set withPlayerStats=true to fill the hole
+    // in one call. playerStatsLimit caps how many missing matches we process.
+    const withPlayerStats: boolean = req.body?.withPlayerStats === true;
+    const playerStatsLimit: number = Number.isFinite(req.body?.playerStatsLimit)
+      ? Math.max(1, Math.min(5000, Number(req.body.playerStatsLimit)))
+      : 500;
+
     const jobId = `${sport}-${Date.now()}`;
-    backfillJobs.set(jobId, { sport, season: seasonLabel, year, status: "running", startedAt: new Date().toISOString() });
+    backfillJobs.set(jobId, {
+      sport, season: seasonLabel, year, status: "running",
+      withPlayerStats, playerStatsLimit,
+      startedAt: new Date().toISOString(),
+    });
 
     // Respond immediately with job metadata
     res.json({
@@ -1542,6 +1555,24 @@ export function registerAdminRoutes(app: Express) {
         console.log(`[BACKFILL] Job ${jobId}: ${eloCount} Elo rows. Backfilling team memories...`);
         const memoriesCount = await backfillTeamMemories(sport as "AFL" | "NFL" | "MLB" | "NBA" | "EPL");
 
+        let playerStatsResult: {
+          processed: number; successful: number; failed: number; skipped: number;
+        } | null = null;
+        if (withPlayerStats) {
+          console.log(`[BACKFILL] Job ${jobId}: chaining player-stats backfill (limit=${playerStatsLimit})...`);
+          const psModule = await import("./services/player-stats-backfill");
+          if (sport === "AFL") {
+            playerStatsResult = await psModule.backfillAFLPlayerStats(playerStatsLimit);
+          } else if (sport === "MLB") {
+            playerStatsResult = await psModule.backfillMLBPlayerStats(playerStatsLimit);
+          } else if (sport === "NFL") {
+            playerStatsResult = await psModule.backfillNFLPlayerStats(playerStatsLimit);
+          }
+          if (playerStatsResult) {
+            console.log(`[BACKFILL] Job ${jobId}: player stats →`, playerStatsResult);
+          }
+        }
+
         const summary = {
           sport,
           season: seasonLabel,
@@ -1549,6 +1580,7 @@ export function registerAdminRoutes(app: Express) {
           matchesSynced,
           eloRowsProcessed: eloCount,
           memoriesCreated: memoriesCount,
+          playerStats: playerStatsResult,
           status: "complete" as const,
           completedAt: new Date().toISOString(),
         };
