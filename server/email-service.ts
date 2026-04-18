@@ -17,6 +17,31 @@ function createTransport() {
 
 const FROM = `PuntersForecast <${process.env.GMAIL_USER ?? 'admin@puntersforecast.com'}>`;
 
+/**
+ * Public-facing base URL used in every email link. Resolution order:
+ *   1. PUBLIC_APP_URL env var (lets ops override without code changes)
+ *   2. Custom production domain when running in production
+ *   3. The Replit dev domain (REPLIT_DOMAINS) — only used in dev/preview
+ *   4. http://localhost:5000 as a final fallback
+ *
+ * Without this, emails sent from production were linking to the internal
+ * janeway.replit.dev preview URL instead of www.puntersforecast.com.
+ */
+function getAppBaseUrl(): string {
+  const override = process.env.PUBLIC_APP_URL?.trim();
+  if (override) {
+    return override.replace(/\/$/, '');
+  }
+  if (process.env.NODE_ENV === 'production') {
+    return 'https://www.puntersforecast.com';
+  }
+  const replitDomain = process.env.REPLIT_DOMAINS?.split(',')[0]?.trim();
+  if (replitDomain) {
+    return `https://${replitDomain}`;
+  }
+  return 'http://localhost:5000';
+}
+
 export async function sendVerificationEmail(
   to: string,
   code: string,
@@ -76,7 +101,7 @@ export async function sendPasswordResetEmail(
   resetToken: string,
   username: string
 ) {
-  const resetUrl = `${process.env.REPLIT_DOMAINS?.split(',')[0] || 'http://localhost:5000'}/reset-password/${resetToken}`;
+  const resetUrl = `${getAppBaseUrl()}/reset-password/${resetToken}`;
   const transporter = createTransport();
   try {
     await transporter.sendMail({
@@ -163,7 +188,7 @@ export async function sendPasswordChangedEmail(to: string, username: string) {
               <p>Your PuntersForecast password was successfully changed on <strong>${changedAt}</strong>.</p>
               <p>If you made this change, no further action is needed.</p>
               <p>If you did <strong>not</strong> make this change, please reset your password immediately using the link below or contact our support team.</p>
-              <a href="${process.env.REPLIT_DOMAINS?.split(',')[0] || 'http://localhost:5000'}/forgot-password" class="button">RESET PASSWORD</a>
+              <a href="${getAppBaseUrl()}/forgot-password" class="button">RESET PASSWORD</a>
               <div class="footer">
                 <p>&#9658; PuntersForecast - The Machine's predictions never sleep</p>
                 <p>This is an automated security notification. Please do not reply to this email.</p>
@@ -204,7 +229,7 @@ export async function sendWelcomeEmail(to: string, username: string) {
               <p><strong>&#9658; Earn stars</strong> — correct picks earn you stars and move you up the leaderboard.</p>
               <p><strong>&#9658; Track your streak</strong> — build a winning streak to unlock higher ranks.</p>
               <p><strong>&#9658; Developer API</strong> — access our prediction data programmatically from My API.</p>
-              <a href="${process.env.REPLIT_DOMAINS?.split(',')[0] || 'http://localhost:5000'}" class="button">START PICKING</a>
+              <a href="${getAppBaseUrl()}" class="button">START PICKING</a>
               <div class="footer">
                 <p>&#9658; PuntersForecast - The Machine's predictions never sleep</p>
                 <p>You're receiving this because you created a PuntersForecast account. Do not reply to this email.</p>
@@ -230,9 +255,7 @@ export async function sendLineupChangeEmail(
   changedPlayers: { name: string; team: string; newStatus: string }[],
   revoteUntil: Date
 ) {
-  const appUrl = process.env.REPLIT_DOMAINS?.split(',')[0]
-    ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`
-    : 'http://localhost:5000';
+  const appUrl = getAppBaseUrl();
   const matchUrl = `${appUrl}/match/${matchId}`;
   const deadline = revoteUntil.toUTCString();
 
@@ -294,9 +317,7 @@ export async function sendOddsReadyEmail(
   awayTeam: string,
   matchId: string
 ) {
-  const appUrl = process.env.REPLIT_DOMAINS?.split(',')[0]
-    ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`
-    : 'http://localhost:5000';
+  const appUrl = getAppBaseUrl();
   const matchUrl = `${appUrl}/match/${matchId}`;
 
   const transporter = createTransport();
@@ -343,9 +364,7 @@ export async function sendOddsReadySportDigestEmail(
 ) {
   if (matches.length === 0) return;
 
-  const appUrl = process.env.REPLIT_DOMAINS?.split(',')[0]
-    ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}`
-    : 'http://localhost:5000';
+  const appUrl = getAppBaseUrl();
 
   const matchRows = matches.map(m => `
     <tr>
@@ -452,7 +471,7 @@ export async function sendApiTrialStartedEmail(
 ) {
   const transporter = createTransport();
   const dateStr = opts.trialEndsAt.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-  const baseUrl = process.env.REPLIT_DOMAINS?.split(',')[0] ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}` : 'http://localhost:5000';
+  const baseUrl = getAppBaseUrl();
   try {
     await transporter.sendMail({
       from: FROM,
@@ -498,7 +517,7 @@ export async function sendApiTrialEndingEmail(
 ) {
   const transporter = createTransport();
   const dateStr = opts.trialEndsAt.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-  const baseUrl = process.env.REPLIT_DOMAINS?.split(',')[0] ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}` : 'http://localhost:5000';
+  const baseUrl = getAppBaseUrl();
   const headline = opts.daysRemaining === 3
     ? 'Your free trial ends in 3 days'
     : 'Your free trial ends tomorrow';
@@ -543,7 +562,7 @@ export async function sendApiTrialEndedEmail(
   opts: { converted: boolean; planLabel: string; priceLabel: string }
 ) {
   const transporter = createTransport();
-  const baseUrl = process.env.REPLIT_DOMAINS?.split(',')[0] ? `https://${process.env.REPLIT_DOMAINS.split(',')[0]}` : 'http://localhost:5000';
+  const baseUrl = getAppBaseUrl();
   const subject = opts.converted
     ? `[PuntersForecast API] You're now on the ${opts.planLabel} plan`
     : `[PuntersForecast API] Your trial has ended`;
