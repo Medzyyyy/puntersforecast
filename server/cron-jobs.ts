@@ -2180,8 +2180,15 @@ export function initializeCronJobs() {
     // Auto-seed player_impact / injuries / prop projections if player_impact is
     // empty. This makes the Track Record "Player Props" tab populate on its own
     // after a fresh deploy, without anyone needing to call the admin endpoint.
-    // Runs in the background — takes a few minutes (boxscores + ESPN injuries
-    // + per-match prop projections), so we don't block the startup path.
+    //
+    // IMPORTANT: We deliberately SKIP the slow/fragile player-stats backfill
+    // step from nightlyDataSync — it can take 20+ min of ESPN calls and has
+    // hung in the past, which prevented the actual roster sync from ever
+    // running. Production already has 37k+ player_game_stats rows from regular
+    // ingestion, so the roster sync builds player_impact from those directly
+    // (DB-only, no external calls — completes in seconds).
+    //
+    // The full nightly sync still runs at 00:00 UTC for stats backfills.
     (async () => {
       try {
         const { rows } = await pool.query<{ cnt: string }>(
@@ -2189,9 +2196,30 @@ export function initializeCronJobs() {
         );
         const impactCount = Number(rows[0]?.cnt ?? 0);
         if (impactCount === 0) {
-          console.log("[CRON] Startup: player_impact is empty, running nightly data sync to seed rosters/injuries/props...");
-          await nightlyDataSync();
-          console.log("[CRON] Startup: initial player_impact seed complete");
+          console.log("[CRON] Startup: player_impact is empty, seeding rosters from existing player_game_stats...");
+          const sports = ['NBA', 'NHL', 'NRL', 'EPL', 'NFL', 'AFL', 'MLB'];
+
+          // Step A: Build player_impact from existing player_game_stats (fast,
+          // DB-only). This alone is enough to unblock the prop projector.
+          const rosterResults = await syncRostersAndInjuriesForSports(sports);
+          for (const r of rosterResults) {
+            console.log(`[CRON] Startup seed: ${r.sport} → rosters=${r.rosters_upserted}, injuries=${r.injuries_applied}`);
+          }
+
+          // Step B: Generate prop projections for upcoming matches now that
+          // player_impact is populated. Wrapped so a prop failure doesn't
+          // leave the page broken — the next nightly cron will retry.
+          try {
+            console.log("[CRON] Startup seed: generating prop projections...");
+            const propResults = await generatePropProjectionsForSports(sports);
+            for (const r of propResults) {
+              console.log(`[CRON] Startup seed: ${r.league} → matches=${r.matches_processed}, prop rows inserted=${r.rows_inserted}`);
+            }
+          } catch (err) {
+            console.error("[CRON] Startup seed: prop projection generation failed:", err);
+          }
+
+          console.log("[CRON] Startup seed: complete");
         } else {
           console.log(`[CRON] Startup: player_impact has ${impactCount} rows, skipping initial seed`);
         }
