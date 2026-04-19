@@ -864,16 +864,37 @@ export async function getHistoricalResults(
       const pick = row.machinePick ?? '';
       const startTime = row.startTime instanceof Date ? row.startTime : new Date(String(row.startTime));
 
+      // CONSISTENCY GUARANTEE (matches the live-prediction fix):
+      // When a projected score exists, the reported pick MUST follow the
+      // projected margin — even for legacy historical predictions where
+      // `machinePick` was stored independently of the spread. This prevents
+      // API customers from seeing rows like "we picked Houston" alongside
+      // "raw_home_prob=0.65 for Lakers". Spread is the single source of truth.
+      const spread = spreadMap.get(row.matchId);
+      const hasSpread = spread?.predictedHomeScore != null && spread?.predictedAwayScore != null;
+      const margin = hasSpread ? (spread!.predictedHomeScore! - spread!.predictedAwayScore!) : null;
+
+      let effectivePick: 'HOME' | 'AWAY' | 'DRAW' | '' = '';
+      if (hasSpread && margin !== null) {
+        if (sport.drawPossible && Math.abs(margin) < 0.5) {
+          effectivePick = 'DRAW';
+        } else {
+          effectivePick = margin > 0 ? 'HOME' : (margin < 0 ? 'AWAY' : (pick as 'HOME' | 'AWAY' | 'DRAW' | ''));
+        }
+      } else if (pick === 'HOME' || pick === 'AWAY' || pick === 'DRAW') {
+        effectivePick = pick;
+      }
+
       let ourPick: string;
       let result: 'WIN' | 'LOSS';
 
-      if (pick === 'HOME') {
+      if (effectivePick === 'HOME') {
         ourPick = homeTeam;
         result = scoreHome > scoreAway ? 'WIN' : 'LOSS';
-      } else if (pick === 'AWAY') {
+      } else if (effectivePick === 'AWAY') {
         ourPick = awayTeam;
         result = scoreAway > scoreHome ? 'WIN' : 'LOSS';
-      } else if (pick === 'DRAW') {
+      } else if (effectivePick === 'DRAW') {
         ourPick = 'Draw';
         result = scoreHome === scoreAway ? 'WIN' : 'LOSS';
       } else {
@@ -883,13 +904,11 @@ export async function getHistoricalResults(
 
       // Derive raw win probabilities from spread predictions (logistic on score margin).
       // For confidence-based sports without spread predictions, fall back to confidence_pct.
-      const spread = spreadMap.get(row.matchId);
       let rawHomeProb: number | null = null;
       let rawAwayProb: number | null = null;
       let rawDrawProb: number | null = null;
 
-      if (spread?.predictedHomeScore != null && spread?.predictedAwayScore != null) {
-        const margin = spread.predictedHomeScore - spread.predictedAwayScore;
+      if (hasSpread && margin !== null) {
         rawHomeProb = round3(1 / (1 + Math.exp(-margin / sport.scoreScale)));
         rawAwayProb = round3(1 - rawHomeProb);
         if (sport.drawPossible && rawHomeProb < 0.60 && rawAwayProb < 0.60) {
