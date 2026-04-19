@@ -1242,14 +1242,43 @@ export async function calculateWinProbability(params: {
   console.log(`[ANALYTICS] Probabilities - Home: ${homeWinProb.toFixed(1)}%, Away: ${awayWinProb.toFixed(1)}%, Draw: ${drawProb.toFixed(1)}%`);
 
   // Determine recommendation
+  // CONSISTENCY GUARANTEE: When a projected score margin exists, the moneyline
+  // pick MUST align with it. Pattern recognition and ML signals already feed
+  // into the projected score via the spread service, so the projected margin
+  // is the single source of truth for "who we think wins". This prevents the
+  // bad-look case of (e.g.) "Lakers -9 projected, but pick = Houston".
   let recommendation: "HOME" | "AWAY" | "DRAW";
-  if (match.league === "EPL" && drawProb >= 26) {
-    recommendation = "DRAW";
-  } else if (homeWinProb > awayWinProb) {
-    recommendation = "HOME";
+  const isEpl = match.league === "EPL";
+  if (projectedHomeMargin !== undefined) {
+    // EPL: only call a draw when the projected margin is essentially flat AND
+    // the draw probability is meaningfully high. Otherwise follow the margin.
+    if (isEpl && Math.abs(projectedHomeMargin) < 0.5 && drawProb >= 26) {
+      recommendation = "DRAW";
+    } else if (projectedHomeMargin > 0) {
+      recommendation = "HOME";
+    } else if (projectedHomeMargin < 0) {
+      recommendation = "AWAY";
+    } else {
+      // Exact zero margin — fall back to probabilities
+      recommendation = isEpl && drawProb >= 26
+        ? "DRAW"
+        : (homeWinProb >= awayWinProb ? "HOME" : "AWAY");
+    }
   } else {
-    recommendation = "AWAY";
+    // No spread projection available — fall back to pure probability ranking
+    if (isEpl && drawProb >= 26) {
+      recommendation = "DRAW";
+    } else if (homeWinProb > awayWinProb) {
+      recommendation = "HOME";
+    } else {
+      recommendation = "AWAY";
+    }
   }
+  console.log(
+    `[ANALYTICS] Recommendation=${recommendation} ` +
+    `(margin=${projectedHomeMargin?.toFixed(1) ?? 'n/a'}, ` +
+    `home=${homeWinProb.toFixed(1)}%, away=${awayWinProb.toFixed(1)}%, draw=${drawProb.toFixed(1)}%)`
+  );
 
   // Determine confidence level
   const maxProb = Math.max(homeWinProb, awayWinProb, drawProb);
