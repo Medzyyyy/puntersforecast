@@ -994,6 +994,62 @@ async function runModelTraining() {
   }
 }
 
+/**
+ * INTRA-DAY LEARNING CYCLE
+ * ────────────────────────────────────────────────────────────────────
+ * Runs the full pattern-recognition + self-improvement pipeline a
+ * SECOND time each day so the model adapts twice as fast.
+ *
+ * The original loop runs overnight (02:00→05:00 UTC). It learns from
+ * yesterday's results and powers today's morning predictions.
+ *
+ * This intra-day cycle runs at 14:00 UTC (≈10am ET / 4pm CET / midnight
+ * AEDT) — AFTER the previous evening's NBA / NHL / MLB / EPL / AFL
+ * results are graded — so the patterns extracted from those results
+ * influence predictions generated for the upcoming evening's slate
+ * (instead of waiting another 12+ hours).
+ *
+ * Pipeline (sequential, fail-safe — each step is independently caught):
+ *   1. Score-bias recompute  → updates per-team directional offsets
+ *   2. Calibration retrain   → refits isotonic curves on fresh samples
+ *   3. Team pattern recompute→ refreshes ATS / hot-player / injury edges
+ *   4. Model weight training → re-fits logistic regression coefficients
+ */
+async function runIntradayLearningCycle() {
+  console.log("[CRON] ═══════════════════════════════════════════════");
+  console.log("[CRON] INTRA-DAY LEARNING CYCLE — pattern recognition");
+  console.log("[CRON] ═══════════════════════════════════════════════");
+  const t0 = Date.now();
+
+  try {
+    await runScoreProjectionBiasAndMetrics();
+  } catch (err) {
+    console.error("[CRON] Intra-day: score-bias step failed:", err);
+  }
+
+  try {
+    await runMLMetricsAndCalibration();
+  } catch (err) {
+    console.error("[CRON] Intra-day: calibration step failed:", err);
+  }
+
+  try {
+    console.log("[CRON] Intra-day: recomputing team betting patterns...");
+    await computeAllTeamPatterns();
+  } catch (err) {
+    console.error("[CRON] Intra-day: team-pattern step failed:", err);
+  }
+
+  try {
+    await trainAllModels();
+  } catch (err) {
+    console.error("[CRON] Intra-day: trainer step failed:", err);
+  }
+
+  const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
+  console.log(`[CRON] Intra-day learning cycle complete in ${elapsed}s`);
+}
+
 async function runDailyEloUpdate() {
   console.log("[CRON] Running daily Elo rating updates");
   
@@ -2097,6 +2153,15 @@ export function initializeCronJobs() {
     timezone: "UTC",
   });
   console.log("[CRON] Scheduled: Model weight training daily at 5:00 AM UTC");
+
+  // Intra-day learning cycle — runs the full pattern-recognition + retraining
+  // pipeline a second time each day so the model adapts twice as fast.
+  // 14:00 UTC = after the previous evening's US/EU/AU games are graded but
+  // before the upcoming evening's prediction generation window.
+  cron.schedule("0 14 * * *", runIntradayLearningCycle, {
+    timezone: "UTC",
+  });
+  console.log("[CRON] Scheduled: Intra-day learning cycle daily at 14:00 UTC");
 
   cron.schedule("5 0 * * *", nightlyMultiplierFreeze, {
     timezone: "America/New_York",
