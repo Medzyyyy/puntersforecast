@@ -2236,7 +2236,11 @@ export function initializeCronJobs() {
     } catch (err) {
       console.error("[CRON] Startup sync failed:", err);
     }
+  }, 90_000);
 
+  // Run remaining startup bootstraps after an even longer delay so they don't
+  // pile on top of the initial sync.
+  setTimeout(async () => {
     // Bootstrap score_predictions from spread_predictions if it's empty.
     // Handles the case where spread predictions existed before the score_predictions
     // writer was added to spread-prediction-service.ts — without this, the Track
