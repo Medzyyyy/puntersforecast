@@ -138,9 +138,9 @@ export async function hourlyPredictionGeneration() {
     }
 
     // Find scheduled games within prediction window
-    // Different windows per sport: NFL/AFL get extended windows (weekly schedule), NRL gets 72h, others get 16h
+    // Different windows per sport: NFL/AFL get extended windows (weekly schedule), NRL gets 72h, others get 36h
     const currentTime = now.getTime();
-    const DEFAULT_WINDOW_HOURS = 16;
+    const DEFAULT_WINDOW_HOURS = 36;  // 36h for MLB/NHL/EPL — covers full next-day slate so tomorrow's games are never empty
     const NBA_WINDOW_HOURS = 36;  // NBA can have rest days; generate 36h ahead so tomorrow's games are always ready
     const NFL_WINDOW_HOURS = 72;  // NFL games are sparse (Thu/Sun/Mon only)
     const AFL_WINDOW_HOURS = 168; // AFL rounds span Thu-Sun, next round always ~7 days away
@@ -2222,16 +2222,25 @@ export function initializeCronJobs() {
 
   // Run a full sync + prediction generation at startup so all sports (including AFL)
   // have fresh matches and predictions without waiting for the first hourly cron tick.
+  //
+  // CRITICAL: Delay this by 90 seconds so the HTTP server has time to fully warm up
+  // and start serving traffic BEFORE the heavy sync/AI calls block the event loop.
+  // Without this delay, post-deploy requests time out at the gateway (504s) because
+  // the event loop is busy generating dozens of predictions sequentially.
   setTimeout(async () => {
     try {
-      console.log("[CRON] Startup: running initial sync and prediction generation...");
+      console.log("[CRON] Startup: running initial sync and prediction generation (deferred 90s)...");
       await hourlyPredictionGeneration();
       await refreshStalePredictions();
       console.log("[CRON] Startup: initial sync complete");
     } catch (err) {
       console.error("[CRON] Startup sync failed:", err);
     }
+  }, 90_000);
 
+  // Run remaining startup bootstraps after an even longer delay so they don't
+  // pile on top of the initial sync.
+  setTimeout(async () => {
     // Bootstrap score_predictions from spread_predictions if it's empty.
     // Handles the case where spread predictions existed before the score_predictions
     // writer was added to spread-prediction-service.ts — without this, the Track
