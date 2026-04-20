@@ -7538,6 +7538,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
         overviewConfidenceV3Pct = Math.round(calResult.prob * 100);
       }
 
+      // ── Market odds for deep-dive display ──
+      // The hero card shows "Odds as of HH:MM" from prediction.oddsLoggedAt — the deep dive
+      // must show the same timestamp PLUS the actual moneyline values so users can see
+      // what odds the model analyzed against.
+      let overviewOddsLoggedAt: string | null = prediction?.oddsLoggedAt
+        ? new Date(prediction.oddsLoggedAt).toISOString()
+        : null;
+      let overviewHomeMoneyline: number | null = null;
+      let overviewAwayMoneyline: number | null = null;
+      try {
+        const dbOddsEntry = await storage.getLatestOddsLog(homeTeamName, awayTeamName, { league: match.league, matchId: match.id });
+        if (dbOddsEntry) {
+          overviewHomeMoneyline = dbOddsEntry.homeMoneyline;
+          overviewAwayMoneyline = dbOddsEntry.awayMoneyline;
+          // If the prediction didn't capture an odds timestamp (older record), fall back
+          // to the live odds_log fetched-at so the UI still has something to show.
+          if (!overviewOddsLoggedAt) {
+            overviewOddsLoggedAt = dbOddsEntry.fetchedAt.toISOString();
+          }
+        }
+      } catch (e) {
+        console.warn('[OVERVIEW] Failed to fetch market odds:', e);
+      }
+
       res.json({
         match: {
           id: match.id,
@@ -7565,6 +7589,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           fullAnalysis: prediction.fullAnalysis ?? null,
           projectedHomeScore: spread?.predictedHomeScore ?? null,
           projectedAwayScore: spread?.predictedAwayScore ?? null,
+          oddsLoggedAt: overviewOddsLoggedAt,
+          homeMoneyline: overviewHomeMoneyline,
+          awayMoneyline: overviewAwayMoneyline,
         } : null,
         comparison: {
           home: {
