@@ -318,10 +318,12 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
   const drawRimBack = useCallback((ctx: CanvasRenderingContext2D, l: HoopLayout) => {
     const { leftRimX, rightRimX, rimY, rimW } = l;
+    const scale = hoopScaleRef.current;
+    const rimThickness = Math.max(2, RIM_THICKNESS * scale); // scales with hoop, min 2px so it stays visible
 
     // Depth oval — sits behind ball
     ctx.beginPath();
-    ctx.ellipse(l.centerX, rimY + 4, rimW / 2, 3, 0, 0, Math.PI * 2);
+    ctx.ellipse(l.centerX, rimY + 4 * scale, rimW / 2, Math.max(1, 3 * scale), 0, 0, Math.PI * 2);
     ctx.fillStyle = RIM_COLOR;
     ctx.globalAlpha = 0.2;
     ctx.fill();
@@ -329,7 +331,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
     // Full rim bar — drawn before ball so ball passes "through" it
     ctx.strokeStyle = RIM_COLOR;
-    ctx.lineWidth = RIM_THICKNESS;
+    ctx.lineWidth = rimThickness;
     ctx.lineCap = "butt";
     ctx.beginPath();
     ctx.moveTo(leftRimX, rimY);
@@ -339,11 +341,13 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
   const drawRimFront = useCallback((ctx: CanvasRenderingContext2D, l: HoopLayout) => {
     const { leftRimX, rightRimX, rimY } = l;
-    const tipR = RIM_THICKNESS / 2;
+    const scale = hoopScaleRef.current;
+    const rimThickness = Math.max(2, RIM_THICKNESS * scale);
+    const tipR = rimThickness / 2;
 
     // Front rim bar — drawn on top of ball so ball appears to go through the hoop
     ctx.strokeStyle = RIM_COLOR;
-    ctx.lineWidth   = RIM_THICKNESS;
+    ctx.lineWidth   = rimThickness;
     ctx.lineCap     = "butt";
     ctx.globalAlpha = 1;
     ctx.beginPath();
@@ -364,7 +368,8 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
   const drawNet = useCallback((ctx: CanvasRenderingContext2D, l: HoopLayout, swish: number) => {
     const { leftRimX, rightRimX, rimY, rimW, centerX } = l;
-    const netH     = NET_BASE_H + swish * 8;
+    const scale    = hoopScaleRef.current;
+    const netH     = NET_BASE_H * scale + swish * 8 * scale; // net length scales with hoop
     const topHalfW = rimW / 2;
     const botHalfW = rimW * 0.22;
     const strands  = 7;
@@ -609,7 +614,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     // Swipe hint — sits in the gap between bottom-of-net and top-of-ball
     if (state.phase === "idle" && ball && !ball.active) {
       const ballR     = getBallRadius(L);
-      const gapTop    = L.rimY + NET_BASE_H + 4;
+      const gapTop    = L.rimY + NET_BASE_H * hoopScaleRef.current + 4;
       const gapBottom = baseFloorY - ballR * 2 - 4;
       const gapH      = gapBottom - gapTop;
       const cx        = w / 2;
@@ -772,18 +777,19 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
           // off the rim — that would teleport the ball out of the net mid-score animation.
           if (!ball.scored && ball.vy > 0) {
             const rimPosts = [{ x: leftRimX, y: rimY }, { x: rightRimX, y: rimY }];
+            const rimHalf  = Math.max(2, RIM_THICKNESS * hoopScaleRef.current) / 2; // matches visual rim thickness
             for (let ri = 0; ri < rimPosts.length; ri++) {
               const rim  = rimPosts[ri];
               const dx   = ball.x - rim.x;
               const dy   = ball.y - rim.y;
               const dist = Math.sqrt(dx * dx + dy * dy);
-              if (dist < ball.radius + RIM_THICKNESS / 2) {
+              if (dist < ball.radius + rimHalf) {
                 const nx  = dx / dist, ny = dy / dist;
                 const dot = ball.vx * nx + ball.vy * ny;
                 ball.vx   = (ball.vx - 2 * dot * nx) * 0.55;
                 ball.vy   = (ball.vy - 2 * dot * ny) * 0.55;
-                ball.x    = rim.x + nx * (ball.radius + RIM_THICKNESS / 2 + 1);
-                ball.y    = rim.y + ny * (ball.radius + RIM_THICKNESS / 2 + 1);
+                ball.x    = rim.x + nx * (ball.radius + rimHalf + 1);
+                ball.y    = rim.y + ny * (ball.radius + rimHalf + 1);
                 // Freeze visual size at first rim contact
                 if (ball.sizeLockedY === null) ball.sizeLockedY = ball.y;
                 // Each rim post has its own cooldown so left→right bounces both sound.
@@ -860,10 +866,11 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
 
         } else if (ball.scored && ball.active) {
           // ── Invisible net side-walls: tapered tube matching visual net ────────
-          // Net narrows from full rim width (top) to rimW*0.44 (bottom) over NET_BASE_H px.
+          // Net narrows from full rim width (top) to rimW*0.44 (bottom) over scaled net length.
           // At each ball Y inside the net, compute the wall positions and deflect if needed.
-          if (ball.y > rimY && ball.y < rimY + NET_BASE_H) {
-            const tNet     = Math.min(1, (ball.y - rimY) / NET_BASE_H);
+          const netLen = NET_BASE_H * hoopScaleRef.current; // matches drawNet so physics tracks visuals
+          if (ball.y > rimY && ball.y < rimY + netLen) {
+            const tNet     = Math.min(1, (ball.y - rimY) / netLen);
             const halfW    = rimW * (0.5 - tNet * (0.5 - 0.22)); // lerp topHalf→botHalf
             const leftWall  = centerX - halfW;
             const rightWall = centerX + halfW;
@@ -877,7 +884,7 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
           }
 
           // ── Net floor: horizontal wall at net bottom, slows the fall ────────
-          const netFloorY  = rimY + NET_BASE_H;
+          const netFloorY  = rimY + netLen;
           const netHalfW   = rimW * 0.22 + ball.radius;
           const inNetCol   = ball.x > centerX - netHalfW && ball.x < centerX + netHalfW;
           if (ball.bounces === 0 && ball.vy > 0 && inNetCol && ball.y + ball.radius >= netFloorY) {
