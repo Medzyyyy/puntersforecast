@@ -138,9 +138,9 @@ export async function hourlyPredictionGeneration() {
     }
 
     // Find scheduled games within prediction window
-    // Different windows per sport: NFL/AFL get extended windows (weekly schedule), NRL gets 72h, others get 16h
+    // Different windows per sport: NFL/AFL get extended windows (weekly schedule), NRL gets 72h, others get 36h
     const currentTime = now.getTime();
-    const DEFAULT_WINDOW_HOURS = 16;
+    const DEFAULT_WINDOW_HOURS = 36;  // 36h for MLB/NHL/EPL — covers full next-day slate so tomorrow's games are never empty
     const NBA_WINDOW_HOURS = 36;  // NBA can have rest days; generate 36h ahead so tomorrow's games are always ready
     const NFL_WINDOW_HOURS = 72;  // NFL games are sparse (Thu/Sun/Mon only)
     const AFL_WINDOW_HOURS = 168; // AFL rounds span Thu-Sun, next round always ~7 days away

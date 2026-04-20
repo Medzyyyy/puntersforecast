@@ -9334,22 +9334,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.warn("[ADMIN] Match sync encountered errors (continuing):", syncErr.message);
       }
 
-      // Apply same window as the hourly cron: 36h for NBA, 16h for EPL/MLB/NHL, 72h for NFL/NRL
+      // Apply same window as the hourly cron: 36h for NBA/MLB/NHL/EPL, 72h for NFL/NRL, 168h for AFL
       const currentTime = now.getTime();
-      const DEFAULT_WINDOW_MS = 16 * 60 * 60 * 1000;
-      const NBA_WINDOW_MS = 36 * 60 * 60 * 1000;
+      const DEFAULT_WINDOW_MS = 36 * 60 * 60 * 1000;  // 36h for NBA/MLB/NHL/EPL — full next-day slate
       const NFL_WINDOW_MS = 72 * 60 * 60 * 1000;
+      const AFL_WINDOW_MS = 168 * 60 * 60 * 1000;
 
       const allMatches = await storage.getMatches();
       const matchesInWindow = allMatches.filter(m => {
         if (m.status !== 'SCHEDULED') return false;
         const matchTime = new Date(m.startTime).getTime();
         const timeUntilMatch = matchTime - currentTime;
-        const windowMs = (m.league === 'NFL' || m.league === 'NRL') ? NFL_WINDOW_MS : m.league === 'NBA' ? NBA_WINDOW_MS : DEFAULT_WINDOW_MS;
+        const windowMs = m.league === 'AFL'
+          ? AFL_WINDOW_MS
+          : (m.league === 'NFL' || m.league === 'NRL')
+            ? NFL_WINDOW_MS
+            : DEFAULT_WINDOW_MS;
         return matchTime >= currentTime && timeUntilMatch <= windowMs;
       });
 
-      console.log(`[ADMIN] Found ${matchesInWindow.length} matches within prediction window (NFL/NRL: 72h, NBA: 36h, others: 16h)`);
+      console.log(`[ADMIN] Found ${matchesInWindow.length} matches within prediction window (AFL: 168h, NFL/NRL: 72h, others: 36h)`);
 
       // Filter matches that don't have predictions yet
       const matchesNeedingPredictions = [];
@@ -9366,7 +9370,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.json({
           success: true,
           message: matchesInWindow.length === 0
-            ? "No games scheduled within the next 16h (NBA: 36h, NFL/NRL: 72h)"
+            ? "No games scheduled within the next 36h (NFL/NRL: 72h, AFL: 168h)"
             : "All upcoming games already have predictions",
           count: 0,
           inWindow: matchesInWindow.length
@@ -9404,7 +9408,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.json({
         success: true,
-        message: `Generating ${matchesNeedingPredictions.length} prediction${matchesNeedingPredictions.length === 1 ? '' : 's'} for games in the next 16h (NBA: 36h, NFL/NRL: 72h). Runs in background.`,
+        message: `Generating ${matchesNeedingPredictions.length} prediction${matchesNeedingPredictions.length === 1 ? '' : 's'} for games in the next 36h (NFL/NRL: 72h, AFL: 168h). Runs in background.`,
         count: matchesNeedingPredictions.length,
         inWindow: matchesInWindow.length
       });

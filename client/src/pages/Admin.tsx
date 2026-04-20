@@ -2420,7 +2420,7 @@ export default function Admin() {
                 <div className="space-y-0.5">
                   <p className="font-mono text-sm font-semibold">Generate Missing Predictions</p>
                   <p className="text-xs text-muted-foreground font-mono">
-                    Pulls the latest schedule from ESPN, then generates predictions for games starting within 16h (NFL: 72h). Same window as the hourly cron.
+                    Pulls the latest schedule from ESPN, then generates predictions for games starting within 36h (NFL/NRL: 72h, AFL: 168h). Same window as the hourly cron.
                   </p>
                 </div>
                 <Button
