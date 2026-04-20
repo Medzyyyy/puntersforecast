@@ -11,6 +11,7 @@ import { useAuthModal } from "@/contexts/AuthModalContext";
 import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { analytics } from "@/lib/analytics";
+import { format } from "date-fns";
 
 interface InjuryReport {
   playerName: string;
@@ -438,7 +439,14 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
       )}
 
       {/* ── DEEP DIVE ────────────────────────────────── */}
-      <div className="border-t-2 border-border px-4 py-3 flex items-center justify-end gap-2 bg-muted/30 flex-wrap">
+      <div className="border-t-2 border-border px-4 py-3 flex items-center justify-between gap-2 bg-muted/30 flex-wrap">
+        {data.prediction.oddsLoggedAt ? (
+          <span className="font-mono text-[9px] text-muted-foreground/60" data-testid={`text-odds-logged-at-${data.match.id}`}>
+            Odds as of {format(new Date(data.prediction.oddsLoggedAt), 'h:mm a')}
+          </span>
+        ) : (
+          <span className="font-mono text-[9px] text-muted-foreground/40">No market odds</span>
+        )}
         <Link href={`/match/${data.match.id}`} onClick={(e: React.MouseEvent) => e.stopPropagation()}>
           <Button variant="outline" size="sm" className="font-mono text-xs" data-testid={`button-deep-dive-${data.match.id}`}>
             DEEP DIVE →
