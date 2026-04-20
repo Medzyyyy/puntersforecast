@@ -50,9 +50,6 @@ interface OverviewData {
     fullAnalysis: string | null;
     projectedHomeScore: number | null;
     projectedAwayScore: number | null;
-    oddsLoggedAt: string | null;
-    homeMoneyline: number | null;
-    awayMoneyline: number | null;
   } | null;
   comparison: {
     home: {
@@ -1786,43 +1783,6 @@ export default function MatchDetail() {
                         </div>
                       );
                     })()}
-                  </div>
-                </div>
-              )}
-
-              {/* ── MARKET ODDS ─────────────────────────── */}
-              {prediction && (prediction.homeMoneyline != null || prediction.awayMoneyline != null || prediction.oddsLoggedAt) && (
-                <div data-testid="market-odds-section" className="border-t border-yellow-400/20">
-                  <div className="px-4 py-2.5 border-b border-yellow-400/20 bg-muted/10 flex items-center gap-2">
-                    <TrendingUp className="w-3 h-3 text-muted-foreground" />
-                    <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">MARKET ODDS</span>
-                  </div>
-                  <div className="px-4 py-4">
-                    {(prediction.homeMoneyline != null || prediction.awayMoneyline != null) ? (
-                      <div className="flex items-center gap-6 flex-wrap">
-                        <div data-testid="odds-home">
-                          <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-1">{match.homeTeam.split(' ').pop()}</div>
-                          <div className="font-mono font-black text-2xl" data-testid="text-home-moneyline">
-                            {prediction.homeMoneyline != null ? (prediction.homeMoneyline > 0 ? `+${prediction.homeMoneyline}` : `${prediction.homeMoneyline}`) : '—'}
-                          </div>
-                        </div>
-                        <div data-testid="odds-away">
-                          <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-1">{match.awayTeam.split(' ').pop()}</div>
-                          <div className="font-mono font-black text-2xl" data-testid="text-away-moneyline">
-                            {prediction.awayMoneyline != null ? (prediction.awayMoneyline > 0 ? `+${prediction.awayMoneyline}` : `${prediction.awayMoneyline}`) : '—'}
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="font-mono text-xs text-muted-foreground/60" data-testid="text-no-market-odds-detail">
-                        Market odds were captured at analysis time but specific moneylines aren't currently available for this matchup.
-                      </div>
-                    )}
-                    {prediction.oddsLoggedAt && (
-                      <div className="font-mono text-[9px] text-muted-foreground/60 mt-3" data-testid="text-odds-logged-at-detail">
-                        Odds as of {format(new Date(prediction.oddsLoggedAt), 'h:mm a')}
-                      </div>
-                    )}
                   </div>
                 </div>
               )}
