@@ -2222,9 +2222,14 @@ export function initializeCronJobs() {
 
   // Run a full sync + prediction generation at startup so all sports (including AFL)
   // have fresh matches and predictions without waiting for the first hourly cron tick.
+  //
+  // CRITICAL: Delay this by 90 seconds so the HTTP server has time to fully warm up
+  // and start serving traffic BEFORE the heavy sync/AI calls block the event loop.
+  // Without this delay, post-deploy requests time out at the gateway (504s) because
+  // the event loop is busy generating dozens of predictions sequentially.
   setTimeout(async () => {
     try {
-      console.log("[CRON] Startup: running initial sync and prediction generation...");
+      console.log("[CRON] Startup: running initial sync and prediction generation (deferred 90s)...");
       await hourlyPredictionGeneration();
       await refreshStalePredictions();
       console.log("[CRON] Startup: initial sync complete");
