@@ -1730,6 +1730,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
       ]);
       const userPick = userId ? await storage.getUserPickForMatch(userId, match.id) : null;
 
+      // Look up the model's raw projected value for this prop tip's player+market.
+      // Needed so the client can compute Over/Under/Pass against ANY book line the
+      // user pastes in — not just the line the model originally picked at.
+      let propTipPredictedValue: number | null = null;
+      if (propTip) {
+        const [pppRow] = await db
+          .select({ predictedValue: playerPropPredictions.predictedValue })
+          .from(playerPropPredictions)
+          .where(and(
+            eq(playerPropPredictions.matchId, match.id),
+            eq(playerPropPredictions.playerName, propTip.playerName),
+            eq(playerPropPredictions.propType, propTip.market),
+          ))
+          .orderBy(desc(playerPropPredictions.createdAt))
+          .limit(1);
+        propTipPredictedValue = pppRow?.predictedValue ?? null;
+      }
+
       // ── AFL afltables enrichment (FINAL matches only) ─────────────────────
       let aflTableStats: {
         quarters: { home: (number | null)[]; away: (number | null)[] };
@@ -1855,6 +1873,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           confidence: propTip.confidence ?? null,
           rationale: propTip.rationale ?? null,
           playerRecentAvg: propTip.playerRecentAvg ?? null,
+          predictedValue: propTipPredictedValue,
           result: propTip.result ?? null,
           actualValue: propTip.actualValue ?? null,
         } : null,
@@ -6793,6 +6812,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       ]);
       const spread = spreadRow[0] ?? null;
 
+      // Look up the model's raw projected value for this prop tip's player+market
+      // so the client can compute Over/Under/Pass against any book line the user enters.
+      let premiumPropTipPredictedValue: number | null = null;
+      if (propTip) {
+        const [pppRow] = await db
+          .select({ predictedValue: playerPropPredictions.predictedValue })
+          .from(playerPropPredictions)
+          .where(and(
+            eq(playerPropPredictions.matchId, matchId),
+            eq(playerPropPredictions.playerName, propTip.playerName),
+            eq(playerPropPredictions.propType, propTip.market),
+          ))
+          .orderBy(desc(playerPropPredictions.createdAt))
+          .limit(1);
+        premiumPropTipPredictedValue = pppRow?.predictedValue ?? null;
+      }
+
       // ── ELO ratings ──
       async function getTeamElo(teamId: string): Promise<number | null> {
         const rows = await db
@@ -7640,6 +7676,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             confidence: propTip.confidence,
             rationale: propTip.rationale,
             playerRecentAvg: propTip.playerRecentAvg ?? null,
+            predictedValue: premiumPropTipPredictedValue,
             result: propTip.result ?? null,
             actualValue: propTip.actualValue ?? null,
           };

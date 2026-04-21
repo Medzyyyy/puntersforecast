@@ -157,6 +157,7 @@ interface OverviewData {
     confidence: number;
     rationale: string;
     playerRecentAvg: number | null;
+    predictedValue: number | null; // model's raw projection — used to evaluate user-entered book lines
     result: string | null;
     actualValue: number | null;
   } | null;
@@ -824,6 +825,118 @@ function RefreshAnalysisButton({ matchId }: { matchId: string }) {
         {mutation.isPending ? 'REFRESHING…' : 'REFRESH'}
       </span>
     </button>
+  );
+}
+
+// ── Prop Tip — Book Line Evaluator ────────────────────────────────────────────
+// Lets the user paste in their sportsbook's line and tells them OVER / UNDER /
+// PASS based on the model's raw projection. The "PASS" zone is the important
+// one: if the gap between projection and book line is inside the model's
+// typical noise band for that prop type, we recommend not betting.
+
+// Per-prop "no edge" thresholds (in stat units). Tuned to keep PASS frequent
+// enough that the recommendation feels honest — anything inside this zone is
+// noise relative to the model's historical accuracy on that market.
+const PROP_EDGE_THRESHOLDS: Record<string, number> = {
+  points: 1.5,
+  rebounds: 1.0,
+  assists: 1.0,
+  threes: 0.5,
+};
+const DEFAULT_EDGE_THRESHOLD = 1.0;
+
+function PropBookLineEvaluator({
+  matchId,
+  playerName,
+  market,
+  predictedValue,
+}: {
+  matchId: string;
+  playerName: string;
+  market: string;
+  predictedValue: number | null;
+}) {
+  const storageKey = `propBookLine:${matchId}:${playerName}:${market}`;
+  const [bookLineRaw, setBookLineRaw] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    try { return window.localStorage.getItem(storageKey) ?? ''; } catch { return ''; }
+  });
+
+  const handleChange = (val: string) => {
+    // Allow only digits + one optional decimal point
+    if (val !== '' && !/^\d*\.?\d*$/.test(val)) return;
+    setBookLineRaw(val);
+    try { window.localStorage.setItem(storageKey, val); } catch { /* ignore */ }
+  };
+
+  const bookLine = bookLineRaw === '' ? null : Number(bookLineRaw);
+  const threshold = PROP_EDGE_THRESHOLDS[market] ?? DEFAULT_EDGE_THRESHOLD;
+
+  let verdict: 'OVER' | 'UNDER' | 'PASS' | null = null;
+  let edge: number | null = null;
+  if (predictedValue !== null && bookLine !== null && !Number.isNaN(bookLine)) {
+    edge = predictedValue - bookLine;
+    if (Math.abs(edge) < threshold) verdict = 'PASS';
+    else if (edge > 0) verdict = 'OVER';
+    else verdict = 'UNDER';
+  }
+
+  if (predictedValue === null) {
+    // Model projection unavailable — don't show input (would mislead the user)
+    return null;
+  }
+
+  const marketShort = market === 'points' ? 'PTS'
+    : market === 'rebounds' ? 'REB'
+    : market === 'assists' ? 'AST'
+    : market === 'threes' ? '3PM'
+    : market.toUpperCase();
+
+  return (
+    <div className="px-4 py-3 border-b border-yellow-400/20" data-testid="prop-book-line-evaluator">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground">YOUR BOOK'S LINE</span>
+        <span className="font-mono text-[9px] text-muted-foreground/60">
+          MODEL PROJECTS {predictedValue.toFixed(1)} {marketShort}
+        </span>
+      </div>
+      <div className="flex items-center gap-2 flex-wrap">
+        <input
+          type="text"
+          inputMode="decimal"
+          value={bookLineRaw}
+          onChange={(e) => handleChange(e.target.value)}
+          placeholder="e.g. 5.5"
+          className="font-mono text-sm font-black bg-background border border-border px-2 py-1.5 w-24 focus:outline-none focus:border-foreground"
+          data-testid="input-book-line"
+        />
+        {verdict === 'OVER' && (
+          <span className="font-mono text-xs font-black text-green-500 border border-green-500/40 px-2 py-1.5" data-testid="badge-verdict-over">
+            ↑ TAKE OVER
+          </span>
+        )}
+        {verdict === 'UNDER' && (
+          <span className="font-mono text-xs font-black text-green-500 border border-green-500/40 px-2 py-1.5" data-testid="badge-verdict-under">
+            ↓ TAKE UNDER
+          </span>
+        )}
+        {verdict === 'PASS' && (
+          <span className="font-mono text-xs font-black text-muted-foreground border border-border px-2 py-1.5" data-testid="badge-verdict-pass">
+            PASS — NO EDGE
+          </span>
+        )}
+        {verdict !== null && edge !== null && (
+          <span className="font-mono text-[10px] text-muted-foreground" data-testid="text-edge">
+            {edge >= 0 ? '+' : ''}{edge.toFixed(1)} {marketShort} vs line
+          </span>
+        )}
+      </div>
+      {verdict === 'PASS' && (
+        <p className="font-mono text-[9px] text-muted-foreground/70 mt-2 leading-relaxed">
+          Gap is within the model's typical error band for {marketShort}. Skip this one.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -1868,6 +1981,14 @@ export default function MatchDetail() {
                       </div>
                     </div>
                   )}
+
+                  {/* Book line evaluator — paste your sportsbook's line, get OVER/UNDER/PASS */}
+                  <PropBookLineEvaluator
+                    matchId={match.id}
+                    playerName={propTip.playerName}
+                    market={propTip.market}
+                    predictedValue={propTip.predictedValue}
+                  />
 
                   {/* Rationale */}
                   {propTip.rationale && (
