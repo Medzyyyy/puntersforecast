@@ -99,6 +99,8 @@ export async function generatePropTipForMatch(
       homeTeamName,
       awayTeamName,
       startTime,
+      undefined,      // outPlayerNames — leave to default (no out-player filtering here)
+      match.league,   // critical: defaults to 'NBA' otherwise, which would mis-select stats for other leagues
     );
 
     if (signals.activeSignals.length === 0) {

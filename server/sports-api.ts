@@ -1748,8 +1748,9 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
       }
     }
 
-    // Grade prop tip if one exists for this NBA game (must happen after player stats are saved)
-    if (match.sport?.toLowerCase() === 'basketball' && match.league === 'NBA') {
+    // Grade prop tip if one exists for this match (must happen after player stats are saved).
+    // Stat extraction is per-market so it works for every league the pattern engine supports.
+    {
       try {
         const propTip = await storage.getPropTipByMatchId(matchId);
         if (propTip && propTip.result === null) {
@@ -1760,11 +1761,30 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
             (lastName.length > 2 && s.playerName.toLowerCase().includes(lastName))
           );
           if (statRow) {
+            // Mirrors the per-sport stat mapping in player-prop-patterns.ts.
+            // For NHL, hockeyPts = goals + assists. For AFL, "passes" column
+            // doubles as disposals. For MLB, "goals"=runs, "shots"=hits per
+            // the LEAGUE_STATS mapping documented in player-prop-patterns.ts.
+            // hockeyPts is meaningful when EITHER goals or assists is recorded
+            // (a player can have 0 goals + 2 assists, etc).
+            const hasHockeyData = statRow.goals !== null && statRow.goals !== undefined
+              || statRow.assists !== null && statRow.assists !== undefined;
+            const hockeyPts = (statRow.goals ?? 0) + (statRow.assists ?? 0);
             const marketMap: Record<string, number | null> = {
+              // NBA
               points: statRow.points,
               rebounds: statRow.rebounds,
               assists: statRow.assists,
               threes: statRow.threePointersMade,
+              // Soccer / NHL / NRL / AFL / MLB shared scoring
+              goals: statRow.goals,
+              shots: statRow.shotsOnTarget ?? statRow.shots,
+              // AFL touch volume + defensive
+              disposals: statRow.disposals ?? statRow.passes,
+              tackles: statRow.tackles,
+              passes: statRow.passes,
+              // NHL primary
+              hockeyPts: hasHockeyData ? hockeyPts : null,
             };
             const actualValue = marketMap[propTip.market] ?? null;
             if (actualValue !== null) {

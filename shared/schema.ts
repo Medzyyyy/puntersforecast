@@ -492,7 +492,7 @@ export const predictions = pgTable("predictions", {
 export type Prediction = typeof predictions.$inferSelect;
 export type InsertPrediction = typeof predictions.$inferInsert;
 
-// Prop Tips table - one prop tip per NBA match
+// Prop Tips table - one prop tip per match (any supported league)
 export const propTips = pgTable("prop_tips", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   matchId: varchar("match_id").notNull().unique().references(() => matches.id),

@@ -834,16 +834,45 @@ function RefreshAnalysisButton({ matchId }: { matchId: string }) {
 // one: if the gap between projection and book line is inside the model's
 // typical noise band for that prop type, we recommend not betting.
 
-// Per-prop "no edge" thresholds (in stat units). Tuned to keep PASS frequent
-// enough that the recommendation feels honest — anything inside this zone is
-// noise relative to the model's historical accuracy on that market.
+// Per-prop "no edge" thresholds (in stat units). Tuned per-sport to keep PASS
+// frequent enough that the recommendation feels honest — anything inside this
+// zone is noise relative to the model's historical accuracy on that market.
+// Stat keys mirror StatType in server/services/ml/player-prop-patterns.ts.
 const PROP_EDGE_THRESHOLDS: Record<string, number> = {
+  // NBA
   points: 1.5,
   rebounds: 1.0,
   assists: 1.0,
   threes: 0.5,
+  // Soccer / NHL / NRL / AFL / MLB shared
+  goals: 0.5,
+  shots: 1.0,
+  // AFL touch volume + defensive
+  disposals: 3.0,
+  tackles: 1.5,
+  // NFL passing-yards proxy column (high-magnitude)
+  passes: 10.0,
+  // NHL goals + assists
+  hockeyPts: 0.5,
 };
 const DEFAULT_EDGE_THRESHOLD = 1.0;
+
+// Per-market badge label (sport-aware). Falls back to UPPERCASE(market).
+const PROP_MARKET_LABELS: Record<string, string> = {
+  points: 'PTS',
+  rebounds: 'REB',
+  assists: 'AST',
+  threes: '3PM',
+  goals: 'GOALS',
+  shots: 'SHOTS',
+  disposals: 'DISP',
+  tackles: 'TKL',
+  passes: 'PASS YDS',
+  hockeyPts: 'HKY PTS',
+};
+function marketLabel(market: string): string {
+  return PROP_MARKET_LABELS[market] ?? market.toUpperCase();
+}
 
 function PropBookLineEvaluator({
   matchId,
@@ -886,11 +915,7 @@ function PropBookLineEvaluator({
     return null;
   }
 
-  const marketShort = market === 'points' ? 'PTS'
-    : market === 'rebounds' ? 'REB'
-    : market === 'assists' ? 'AST'
-    : market === 'threes' ? '3PM'
-    : market.toUpperCase();
+  const marketShort = marketLabel(market);
 
   return (
     <div className="px-4 py-3 border-b border-yellow-400/20" data-testid="prop-book-line-evaluator">
@@ -1561,7 +1586,7 @@ export default function MatchDetail() {
           })()}
 
           {/* ── PREMIUM ACCESS ZONE ───────────────────────── */}
-          {canSeePremium && (signalData || prediction || (propTip && match.league === 'NBA')) && (
+          {canSeePremium && (signalData || prediction || propTip) && (
             <div className="border-2 border-yellow-400/70 bg-yellow-400/[0.03]" data-testid="premium-zone">
 
               {/* Zone header */}
@@ -1901,7 +1926,7 @@ export default function MatchDetail() {
               )}
 
               {/* ── PROP TIP ────────────────────────────── */}
-              {propTip && match.league === 'NBA' && (
+              {propTip && (
                 <div className="border-t border-yellow-400/20" data-testid="prop-tip-section">
                   <div className="px-4 py-2.5 border-b border-yellow-400/20 bg-muted/10 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -1910,7 +1935,7 @@ export default function MatchDetail() {
                         {propTip.result ? 'PROP TIP RESULT' : 'PROP TIP'}
                       </span>
                     </div>
-                    <span className="font-mono text-[9px] text-muted-foreground/40">NBA</span>
+                    <span className="font-mono text-[9px] text-muted-foreground/40" data-testid="text-prop-tip-league">{match.league}</span>
                   </div>
 
                   {/* Player name + direction + result badge */}
@@ -1926,8 +1951,8 @@ export default function MatchDetail() {
                             {propTip.pick.toUpperCase() === 'OVER' ? '↑ OVER' : '↓ UNDER'}
                           </span>
                           <span className="font-mono text-xs font-black border border-border px-2 py-1">{propTip.line}</span>
-                          <span className="font-mono text-[9px] text-muted-foreground border border-border px-1.5 py-0.5">
-                            {propTip.market === 'points' ? 'PTS' : propTip.market === 'rebounds' ? 'REB' : propTip.market === 'assists' ? 'AST' : '3PM'}
+                          <span className="font-mono text-[9px] text-muted-foreground border border-border px-1.5 py-0.5" data-testid="badge-prop-market">
+                            {marketLabel(propTip.market)}
                           </span>
                         </div>
                       </div>

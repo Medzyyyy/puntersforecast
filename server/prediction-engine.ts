@@ -3704,8 +3704,11 @@ export async function batchGeneratePredictions(matchIds: string[]): Promise<void
         console.log(`[PREDICTION ENGINE] Created thread ${thread.id} for match ${matchId}`);
       }
 
-      // Generate prop tips for NBA matches (spread prediction is already created in generatePrediction)
-      if (match && match.league === 'NBA') {
+      // Generate prop tips for all supported leagues. The pattern engine
+      // (player-prop-patterns.ts) handles per-sport stat selection internally
+      // and returns zero signals for leagues that lack box-score data, so
+      // generatePropTipForMatch is a no-op when there's nothing to surface.
+      if (match) {
         const homeTeam = await storage.getTeam(match.homeTeamId);
         const awayTeam = await storage.getTeam(match.awayTeamId);
         if (homeTeam && awayTeam) {
