@@ -392,13 +392,18 @@ ${isMachineCorrect
   ? `YOUR PREDICTION WAS CORRECT. Explain which signals held up and what actually decided the game.`
   : `YOUR PREDICTION WAS WRONG. Explain what you missed and what actually decided the game.`}
 
-WRITE ONE SINGLE PARAGRAPH (no headers, no sections, no bullet points, no line breaks) that covers, in this order:
-1. Whether the game was one-sided or close, and why — tie it to the final margin and the scoring averages above.
-2. The key players on both sides who made the difference, named explicitly.
-3. The reason the winning side won and the losing side lost — connect it to the match pattern (pace, defense, turnovers, bullpen, etc.) and to specific player impact.
+FORMAT — exactly two blocks, separated by a blank line:
 
-${hasScoringBlocks ? `Reference the scoring averages from the platform data — call out any team that dramatically over or underperformed.` : ""}
-${hasWeatherBlock ? `If the weather above plausibly affected the final total, mention it briefly.` : ""}
+BLOCK 1 — VERDICT LINE (12-20 words, wrapped in **double asterisks** so it renders bold):
+A single sentence that names the final margin, whether the game was one-sided or close, and the single biggest reason it went that way. No team-name padding, no fluff.
+
+BLOCK 2 — ANALYSIS PARAGRAPH (90-130 words, one paragraph, no headers, no bullets, no line breaks inside):
+Weave together, in any order that reads naturally:
+- The key players on both sides who actually made the difference, named explicitly.
+- The match pattern that decided it — pace, defense, turnovers, bullpen, rebounding, special teams, whichever applies to this sport.
+- What The Machine over- or underestimated (only if the prediction was wrong).
+${hasScoringBlocks ? `- Any team that dramatically over- or underperformed their scoring averages from the platform data above.` : ""}
+${hasWeatherBlock ? `- The weather above, but only if it plausibly affected the final total.` : ""}
 
 Use words like "struggled", "dominated", "exploited", "overestimated", "missed". Describe what actually happened, not what typically happens.
 
@@ -406,9 +411,12 @@ BANNED:
 - "As I analyze the match..." or any meta opener
 - Any sentence that could apply to any game in any sport
 - Made-up statistics not in the platform data or recaps above
-- Headers, bold labels, bullet points, or multiple paragraphs
+- Per-team section headers, bullet points, more than one paragraph in Block 2
 
-LENGTH: 90-130 words. One paragraph only.`;
+EXAMPLE SHAPE (do not copy the words, only the shape):
+**Lakers cruised by 18 because the Suns had no answer for Davis inside.**
+
+Anthony Davis dominated the paint with 34 and 14, exploiting a Phoenix frontcourt missing Nurkic, while LeBron quietly controlled tempo and kept Booker's looks contested. The Suns leaned on Durant for 38 but got nothing from a bench that shot 4-of-19, and their 17 turnovers against an active Laker defense turned a one-possession third quarter into a runaway. Phoenix scored 11 below their season average and conceded 9 above theirs — exactly the kind of two-way collapse The Machine underrated when it leaned on Phoenix's recent home form rather than the injury report.`;
 
   try {
     const completion = await groq.chat.completions.create({
