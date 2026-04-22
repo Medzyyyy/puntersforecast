@@ -57,6 +57,8 @@ const STATUS_RESPONSE = `{
         "/v1/nba/historical",
         "/v1/nba/value-bets",
         "/v1/nba/player-props",
+        "/v1/nba/projections",
+        "/v1/nba/player-signals",
         "/v1/nba/signals"
       ]
     }
@@ -77,7 +79,7 @@ const STATUS_RESPONSE = `{
     },
     "pro": {
       "requests_per_hour": 750,
-      "endpoints": ["teams","players","schedule","player-stats","injuries","probabilities","patterns","historical","accuracy","track-record","value-bets","player-props","signals"]
+      "endpoints": ["teams","players","schedule","player-stats","injuries","probabilities","patterns","historical","accuracy","track-record","value-bets","player-props","projections","player-signals","signals"]
     }
   },
   "docs_url": "https://www.puntersforecast.com/developer",
@@ -154,7 +156,13 @@ const PLAYERPROPS_RESPONSE = `[
         "pick": "OVER",
         "confidence": 73,
         "recent_avg": 27.8,
-        "rationale": "Averaging +18% at home vs elite defenses in last 8 games"
+        "rationale": "Averaging +18% at home vs elite defenses in last 8 games",
+        "bookmaker": "draftkings",
+        "book_odds": -110,
+        "edge": 3.3,
+        "raw_confidence": 65,
+        "calibrated_confidence": 73,
+        "calibration_scope": "league"
       },
       {
         "player_name": "Stephen Curry",
@@ -163,11 +171,78 @@ const PLAYERPROPS_RESPONSE = `[
         "pick": "UNDER",
         "confidence": 67,
         "recent_avg": 3.9,
-        "rationale": "Back-to-back decline — averaging 3.4 threes on 1-day rest"
+        "rationale": "Back-to-back decline — averaging 3.4 threes on 1-day rest",
+        "bookmaker": "fanduel",
+        "book_odds": -115,
+        "edge": -0.6,
+        "raw_confidence": 65,
+        "calibrated_confidence": 67,
+        "calibration_scope": "global"
       }
     ]
   }
 ]`;
+
+const PROJECTIONS_REQUEST = `GET /v1/nba/projections
+x-api-key: YOUR_API_KEY`;
+
+const PROJECTIONS_RESPONSE = `{
+  "sport": "nba",
+  "count": 2,
+  "projections": [
+    {
+      "match_id": "401774321",
+      "game": "Los Angeles Lakers vs Golden State Warriors",
+      "home_team": "Los Angeles Lakers",
+      "away_team": "Golden State Warriors",
+      "commence_time": "2026-04-10T23:00:00Z",
+      "player_name": "LeBron James",
+      "player_name_normalized": "lebronjames",
+      "team": "home",
+      "team_name": "Los Angeles Lakers",
+      "market": "points",
+      "projected_value": 27.8,
+      "recent_avg": 27.8,
+      "season_avg": 24.5,
+      "sample_size": 10,
+      "signal_summary": "running hot — 27.8 pts last 10 vs 24.5 season avg (+13%) · TONIGHT: rested"
+    }
+  ],
+  "generated_at": "2026-04-10T18:00:00Z"
+}`;
+
+const PLAYERSIGNALS_REQUEST = `GET /v1/nba/player-signals
+x-api-key: YOUR_API_KEY`;
+
+const PLAYERSIGNALS_RESPONSE = `{
+  "sport": "nba",
+  "count": 1,
+  "players": [
+    {
+      "match_id": "401774321",
+      "game": "Los Angeles Lakers vs Golden State Warriors",
+      "commence_time": "2026-04-10T23:00:00Z",
+      "player_name": "LeBron James",
+      "player_name_normalized": "lebronjames",
+      "team": "home",
+      "team_name": "Los Angeles Lakers",
+      "signals": [
+        {
+          "type": "hot",
+          "market": "points",
+          "strength": 0.135,
+          "direction": "helps_home",
+          "sample_size": 10,
+          "season_avg": 24.5,
+          "context_avg": 27.8,
+          "pct_change": 0.135,
+          "evidence_summary": "running hot — 27.8 pts last 10 vs 24.5 season avg (+13%)"
+        }
+      ]
+    }
+  ],
+  "generated_at": "2026-04-10T18:00:00Z"
+}`;
 
 const VALUEBETS_POST_REQUEST = `POST /v1/nba/value-bets
 x-api-key: YOUR_API_KEY
@@ -571,6 +646,23 @@ const ACCURACY_RESPONSE = `{
       "brier_score": 0.2287
     }
   ],
+  "by_market": [
+    {
+      "league": "NBA",
+      "market": "points",
+      "graded": 142,
+      "wins": 87,
+      "win_rate_pct": 61.3
+    },
+    {
+      "league": "NBA",
+      "market": "rebounds",
+      "graded": 18,
+      "wins": 11,
+      "win_rate_pct": 61.1,
+      "sample_size_warning": true
+    }
+  ],
   "generated_at": "2026-04-10T18:00:00Z"
 }`;
 
@@ -598,7 +690,21 @@ const TRACKRECORD_RESPONSE = `{
       "analytics_win_prob": 0.614,
       "model_version": "v1.7",
       "final_score": "118-104",
-      "finalized_at": "2026-04-10T02:30:00.000Z"
+      "finalized_at": "2026-04-10T02:30:00.000Z",
+      "prop_tip": {
+        "player_name": "LeBron James",
+        "market": "points",
+        "line": 24.5,
+        "pick": "OVER",
+        "bookmaker": "draftkings",
+        "book_odds": -110,
+        "edge": 3.3,
+        "calibrated_confidence_at_time_of_pick": 73,
+        "raw_confidence_at_time_of_pick": 65,
+        "calibration_scope": "league",
+        "confidence_at_time_of_pick": 73,
+        "result": "WIN"
+      }
     },
     {
       "match_id": "401774398",
@@ -1396,6 +1502,24 @@ export default function Developer() {
               requestCode={PLAYERPROPS_REQUEST}
               responseCode={PLAYERPROPS_RESPONSE}
               endpointKey="player-props"
+            />
+            <EndpointCard
+              method="GET"
+              path="/v1/{sport}/projections"
+              description="Raw per-player projected stat values (points / rebounds / etc.) for upcoming and live matches — no directional pick. Compare our number against your own line. Includes the recent-form sample, season average, and a one-line signal summary."
+              tier="PRO ONLY"
+              requestCode={PROJECTIONS_REQUEST}
+              responseCode={PROJECTIONS_RESPONSE}
+              endpointKey="projections"
+            />
+            <EndpointCard
+              method="GET"
+              path="/v1/{sport}/player-signals"
+              description="Flattened per-player pattern signals (hot / cold / back-to-back / home-away splits) with strength, direction, sample size, and a human-readable evidence summary. Same source we use to build our own picks — bring your own composite scoring."
+              tier="PRO ONLY"
+              requestCode={PLAYERSIGNALS_REQUEST}
+              responseCode={PLAYERSIGNALS_RESPONSE}
+              endpointKey="player-signals"
             />
             <EndpointCard
               method="GET"

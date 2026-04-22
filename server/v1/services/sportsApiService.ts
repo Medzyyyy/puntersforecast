@@ -1262,8 +1262,8 @@ export interface PlayerPropEntry {
   book_odds: number | null;                                // American odds for the pick at the chosen book
   edge: number | null;                                     // signed edge in stat units (projection − chosen book line)
   raw_confidence: number | null;                           // pre-calibration heuristic (57/65/72/78); null for legacy rows
-  calibrated_confidence: number | null;                    // calibrated value when a curve was applied; null when scope='raw'
-  calibration_scope: 'league' | 'raw' | null;              // which calibration curve (if any) was applied
+  calibrated_confidence: number | null;                    // calibrated value when a curve was applied (scope='league' or 'global'); null when scope='raw'
+  calibration_scope: 'league' | 'global' | 'raw' | null;   // which calibration curve (if any) was applied
 }
 
 export interface PlayerPropResult {
@@ -1335,13 +1335,14 @@ export async function getPlayerProps(
 
   for (const tip of tipRows) {
     const existing = propsByMatch.get(tip.matchId) ?? [];
-    const scope = (tip.calibrationScope === 'league' || tip.calibrationScope === 'raw')
-      ? tip.calibrationScope
+    const scope = (tip.calibrationScope === 'league' || tip.calibrationScope === 'global' || tip.calibrationScope === 'raw')
+      ? (tip.calibrationScope as 'league' | 'global' | 'raw')
       : null;
-    // calibrated_confidence is the post-calibration value when a curve fired;
-    // when scope='raw' (insufficient league samples) we expose null so callers
-    // know the headline `confidence` is the unmapped heuristic.
-    const calibrated = scope === 'league' ? tip.confidence : null;
+    // calibrated_confidence is the post-calibration value when a curve fired
+    // (league-specific or global pooled fallback). When scope='raw' (insufficient
+    // samples even for global), we expose null so callers know the headline
+    // `confidence` is the unmapped heuristic.
+    const calibrated = (scope === 'league' || scope === 'global') ? tip.confidence : null;
     existing.push({
       player_name: tip.playerName,
       market: tip.market,

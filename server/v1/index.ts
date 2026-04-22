@@ -274,35 +274,33 @@ router.get('/accuracy', apiKeyMiddleware, async (_req: Request, res: Response) =
       sample_size_warning?: boolean;
     }> = [];
     try {
-      const propRows = await db
+      // Aggregate in SQL (GROUP BY league, market) so this scales as the
+      // prop_tips table grows — this is a Free-tier headline endpoint.
+      const aggRows = await db
         .select({
           league: matches.league,
           market: propTips.market,
-          result: propTips.result,
+          graded: sql<number>`COUNT(*)::int`,
+          wins: sql<number>`SUM(CASE WHEN ${propTips.result} = 'WIN' THEN 1 ELSE 0 END)::int`,
         })
         .from(propTips)
         .innerJoin(matches, eq(propTips.matchId, matches.id))
-        .where(and(isNotNull(propTips.result), ne(propTips.result, 'PUSH')));
+        .where(and(isNotNull(propTips.result), ne(propTips.result, 'PUSH')))
+        .groupBy(matches.league, propTips.market);
 
-      const marketAgg = new Map<string, { league: string; market: string; graded: number; wins: number }>();
-      for (const r of propRows) {
-        const key = `${r.league}::${r.market}`;
-        const e = marketAgg.get(key) ?? { league: r.league, market: r.market, graded: 0, wins: 0 };
-        e.graded += 1;
-        if (r.result === 'WIN') e.wins += 1;
-        marketAgg.set(key, e);
-      }
-      byMarket = Array.from(marketAgg.values())
+      byMarket = aggRows
         .map(e => {
-          const winRate = Math.round((e.wins / e.graded) * 1000) / 10;
+          const graded = Number(e.graded ?? 0);
+          const wins = Number(e.wins ?? 0);
+          const winRate = graded > 0 ? Math.round((wins / graded) * 1000) / 10 : 0;
           const out: typeof byMarket[number] = {
             league: e.league,
             market: e.market,
-            graded: e.graded,
-            wins: e.wins,
+            graded,
+            wins,
             win_rate_pct: winRate,
           };
-          if (e.graded < 30) out.sample_size_warning = true;
+          if (graded < 30) out.sample_size_warning = true;
           return out;
         })
         .sort((a, b) => b.graded - a.graded);
@@ -392,8 +390,8 @@ router.get('/track-record', apiKeyMiddleware, requirePro, async (req: Request, r
     const formatted = rows.map(r => {
       const isGraded = r.is_correct !== null && r.is_correct !== undefined;
       const isFinal = r.status === 'FINAL' || r.status === 'completed' || r.status === 'STATUS_FINAL';
-      const propScope = (r.prop_calibration_scope === 'league' || r.prop_calibration_scope === 'raw')
-        ? r.prop_calibration_scope
+      const propScope = (r.prop_calibration_scope === 'league' || r.prop_calibration_scope === 'global' || r.prop_calibration_scope === 'raw')
+        ? (r.prop_calibration_scope as 'league' | 'global' | 'raw')
         : null;
       const propTip = r.prop_player_name
         ? {
@@ -405,9 +403,10 @@ router.get('/track-record', apiKeyMiddleware, requirePro, async (req: Request, r
             book_odds: r.prop_book_odds ?? null,
             edge: r.prop_edge ?? null,
             // Calibrated value at the time of pick (the value users saw / we
-            // graded against). Null when scope='raw' so callers can tell the
-            // headline confidence wasn't actually calibrated.
-            calibrated_confidence_at_time_of_pick: propScope === 'league' ? r.prop_confidence : null,
+            // graded against). Populated when a curve fired (league-specific
+            // or global pooled fallback); null when scope='raw' so callers can
+            // tell the headline confidence wasn't actually calibrated.
+            calibrated_confidence_at_time_of_pick: (propScope === 'league' || propScope === 'global') ? r.prop_confidence : null,
             raw_confidence_at_time_of_pick: r.prop_raw_confidence ?? null,
             calibration_scope: propScope,
             confidence_at_time_of_pick: r.prop_confidence,
