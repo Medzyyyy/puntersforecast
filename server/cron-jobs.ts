@@ -215,6 +215,71 @@ export async function hourlyPredictionGeneration() {
 }
 
 /**
+ * Safety net: guarantees every SCHEDULED match in an active league has a
+ * prediction at least 12 hours before tip-off.
+ *
+ * Why: the hourly generator should have already populated this within its
+ * 36h+ window, but if a cron cycle ever misfires, deploys restart, or the
+ * AI provider stalls, games can otherwise slip into tip-off with no pick.
+ * This runs every 5 min and immediately backfills anything missing inside
+ * the 12h window. Logs LOUDLY when it has to act so we can audit lag.
+ *
+ * Idempotent: only generates when no prediction row exists for the match.
+ */
+let ensure12hLockUntil = 0;
+async function ensurePredictionsWithin12h() {
+  // Cheap in-process lock to prevent overlap if a previous run is still
+  // working through a large backlog (Groq batch can take a couple minutes).
+  if (Date.now() < ensure12hLockUntil) return;
+  ensure12hLockUntil = Date.now() + 4 * 60 * 1000; // 4 min lease
+  try {
+    const ACTIVE_LEAGUES = new Set(['NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NHL', 'NRL']);
+    const TARGET_LEAD_MS = 12 * 60 * 60 * 1000;
+    const URGENT_LEAD_MS = 6 * 60 * 60 * 1000;
+    const now = Date.now();
+
+    const allMatches = await storage.getMatches();
+    const due = allMatches.filter(m => {
+      if (m.status !== 'SCHEDULED') return false;
+      if (!ACTIVE_LEAGUES.has(m.league)) return false;
+      const t = new Date(m.startTime).getTime() - now;
+      return t > 0 && t <= TARGET_LEAD_MS;
+    });
+
+    if (due.length === 0) return;
+
+    const missing: { id: string; league: string; hoursUntil: number }[] = [];
+    for (const m of due) {
+      const existing = await storage.getPredictionByMatchId(m.id);
+      if (!existing) {
+        missing.push({
+          id: m.id,
+          league: m.league,
+          hoursUntil: (new Date(m.startTime).getTime() - now) / 3600000,
+        });
+      }
+    }
+
+    if (missing.length === 0) return;
+
+    const urgent = missing.filter(x => x.hoursUntil * 3600000 <= URGENT_LEAD_MS);
+    const tag = urgent.length > 0 ? '🚨 URGENT' : '⚠️ BACKFILL';
+    console.warn(
+      `[CRON] ${tag} predictions-within-12h: ${missing.length} match(es) missing predictions ` +
+      `(${urgent.length} within 6h). Generating now: ` +
+      missing.map(x => `${x.league}@${x.hoursUntil.toFixed(1)}h`).join(', ')
+    );
+
+    await batchGeneratePredictions(missing.map(x => x.id));
+    console.log(`[CRON] ✅ predictions-within-12h: backfilled ${missing.length} match(es)`);
+  } catch (error) {
+    console.error('[CRON] Error in ensurePredictionsWithin12h:', error);
+  } finally {
+    ensure12hLockUntil = 0;
+  }
+}
+
+/**
  * Refreshes stale predictions for games that are approaching tip-off.
  *
  * Why: Predictions are generated up to 36h ahead.  If a key player gets
@@ -2097,6 +2162,12 @@ export function initializeCronJobs() {
     timezone: "UTC",
   });
   console.log("[CRON] Scheduled: Hourly prediction generation (every hour)");
+
+  // Safety net: every 5 min, backfill any SCHEDULED match in an active league
+  // that is starting within 12h and still has no prediction. Guarantees the
+  // 12h-before-tipoff SLA even if the hourly cycle misfires.
+  cron.schedule("*/5 * * * *", ensurePredictionsWithin12h, { timezone: "UTC" });
+  console.log("[CRON] Scheduled: 12h-prediction safety-net backfill every 5 minutes");
 
   // Run 30 minutes after the hour so it catches injury news published after the
   // top-of-hour prediction generation pass.
