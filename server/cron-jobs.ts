@@ -2093,6 +2093,19 @@ export function initializeCronJobs() {
   });
   console.log("[CRON] Scheduled: NBA prop + score prediction grading every 10 minutes");
 
+  // Wipe sportsbook prop lines older than 30 days. They reference past matches
+  // and are useful for backtesting/audit but bloat the table indefinitely if
+  // we never prune.
+  cron.schedule("30 4 * * *", async () => {
+    try {
+      const deleted = await storage.cleanupOldPlayerPropLines(30);
+      console.log(`[CRON] Cleaned up ${deleted} expired player_prop_lines rows`);
+    } catch (err: any) {
+      console.error(`[CRON] cleanupOldPlayerPropLines failed: ${err?.message ?? err}`);
+    }
+  }, { timezone: "UTC" });
+  console.log("[CRON] Scheduled: Player prop lines cleanup at 04:30 UTC daily");
+
   cron.schedule("*/15 * * * *", matchChatCleanup, {
     timezone: "UTC",
   });

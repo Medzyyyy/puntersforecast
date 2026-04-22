@@ -521,6 +521,31 @@ export const insertPropTipSchema = createInsertSchema(propTips).omit({
 });
 export type InsertPropTipType = z.infer<typeof insertPropTipSchema>;
 
+// Player Prop Lines — real bookmaker lines fetched from sportsbook public APIs
+// (DraftKings, FanDuel, Sportsbet AU). One row per (match, normalized player
+// name, market, bookmaker). The selection engine reads these when picking
+// which prop tip to emit, applies an abstain rule, and persists the chosen
+// bookmaker + odds back into prop_tips.
+export const playerPropLines = pgTable("player_prop_lines", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  matchId: varchar("match_id").notNull().references(() => matches.id),
+  playerNameNormalized: varchar("player_name_normalized").notNull(), // lowercase a-z only, see normalizePlayerName()
+  playerNameDisplay: varchar("player_name_display").notNull(), // raw name from book, kept for debugging
+  market: varchar("market").notNull(), // matches StatType: points, rebounds, assists, threes, goals, shots, disposals, tackles, passes, hockeyPts
+  bookmaker: varchar("bookmaker").notNull(), // "DraftKings" | "FanDuel" | "Sportsbet AU"
+  line: real("line").notNull(),
+  overOdds: integer("over_odds").notNull(), // American odds for OVER side
+  underOdds: integer("under_odds").notNull(), // American odds for UNDER side
+  fetchedAt: timestamp("fetched_at").defaultNow().notNull(),
+}, (t) => ({
+  matchPlayerMarketBookIdx: index("ppl_match_player_market_book_idx")
+    .on(t.matchId, t.playerNameNormalized, t.market, t.bookmaker),
+  fetchedAtIdx: index("ppl_fetched_at_idx").on(t.fetchedAt),
+}));
+
+export type PlayerPropLine = typeof playerPropLines.$inferSelect;
+export type InsertPlayerPropLine = typeof playerPropLines.$inferInsert;
+
 // Spread Predictions table - AI-generated spread and totals predictions
 export const spreadPredictions = pgTable("spread_predictions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

@@ -4,6 +4,7 @@ import {
   matches,
   predictions,
   propTips,
+  playerPropLines,
   picks,
   grading,
   analyticsLearnings,
@@ -39,6 +40,8 @@ import {
   type InsertPrediction,
   type PropTip,
   type InsertPropTip,
+  type PlayerPropLine,
+  type InsertPlayerPropLine,
   type Pick,
   type InsertPick,
   type Grading,
@@ -233,6 +236,11 @@ export interface IStorage {
   createPropTip(propTip: InsertPropTip): Promise<PropTip>;
   getPropTipByMatchId(matchId: string): Promise<PropTip | undefined>;
   gradePropTip(matchId: string, result: string, actualValue: number): Promise<PropTip | undefined>;
+
+  // Player prop bookmaker lines (real lines fetched from sportsbook public APIs)
+  upsertPlayerPropLines(lines: InsertPlayerPropLine[]): Promise<void>;
+  getPlayerPropLines(matchId: string, maxAgeMinutes?: number): Promise<PlayerPropLine[]>;
+  cleanupOldPlayerPropLines(olderThanDays: number): Promise<number>;
   
   createPick(pick: InsertPick): Promise<Pick>;
   getUserPickForMatch(userId: string, matchId: string): Promise<Pick | undefined>;
@@ -876,6 +884,49 @@ export class DatabaseStorage implements IStorage {
       .where(eq(propTips.matchId, matchId))
       .returning();
     return updated;
+  }
+
+  async upsertPlayerPropLines(lines: InsertPlayerPropLine[]): Promise<void> {
+    if (lines.length === 0) return;
+    // Wipe + reinsert per (match, bookmaker) so stale offers get cleared.
+    // Group by matchId+bookmaker so we only delete the slices we're about to refresh.
+    const slices = new Map<string, InsertPlayerPropLine[]>();
+    for (const l of lines) {
+      const k = `${l.matchId}::${l.bookmaker}`;
+      const arr = slices.get(k) ?? [];
+      arr.push(l);
+      slices.set(k, arr);
+    }
+    for (const [, batch] of slices) {
+      const { matchId, bookmaker } = batch[0];
+      await db.delete(playerPropLines).where(and(
+        eq(playerPropLines.matchId, matchId),
+        eq(playerPropLines.bookmaker, bookmaker),
+      ));
+      // Chunk inserts to avoid hitting parameter limits.
+      const CHUNK = 500;
+      for (let i = 0; i < batch.length; i += CHUNK) {
+        await db.insert(playerPropLines).values(batch.slice(i, i + CHUNK));
+      }
+    }
+  }
+
+  async getPlayerPropLines(matchId: string, maxAgeMinutes?: number): Promise<PlayerPropLine[]> {
+    const conditions = [eq(playerPropLines.matchId, matchId)];
+    if (maxAgeMinutes !== undefined) {
+      const cutoff = new Date(Date.now() - maxAgeMinutes * 60 * 1000);
+      conditions.push(gte(playerPropLines.fetchedAt, cutoff));
+    }
+    return await db.select().from(playerPropLines).where(and(...conditions));
+  }
+
+  async cleanupOldPlayerPropLines(olderThanDays: number): Promise<number> {
+    const cutoff = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000);
+    const deleted = await db
+      .delete(playerPropLines)
+      .where(lt(playerPropLines.fetchedAt, cutoff))
+      .returning({ id: playerPropLines.id });
+    return deleted.length;
   }
 
   async createPick(pick: InsertPick): Promise<Pick> {

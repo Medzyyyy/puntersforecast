@@ -4,22 +4,22 @@ import {
   getPlayerPropSignals,
   type PlayerPropPattern,
 } from './ml/player-prop-patterns';
+import { fetchLinesForMatch, type BestLine, keyOf } from './sportsbook-adapters';
+import { getEdgeThreshold, normalizePlayerName } from '@shared/prop-thresholds';
 
 /**
- * Pattern-based prop tip engine.
+ * Pattern-based prop tip engine — now anchored to real bookmaker lines.
  *
- * Uses box score history + player-prop-patterns.ts signal detection to pick
- * the most meaningful player trend for a match — no Odds API required.
- *
- * Selection priority (descending):
- *   |pctChange| × recencyScore × statBonus
- *
- * Stat priority bonus reflects predictive importance of each stat type
- * for betting signal quality. Primary scoring stats score highest; secondary
- * volume/defensive stats score lower as they are noisier signals.
- *
- * Pick direction: OVER when contextAvg > seasonAvg (pctChange > 0), else UNDER.
- * Line: player's season average rounded to nearest 0.5 (avoids pushes).
+ * Pipeline:
+ *   1. Run player prop pattern detection → get N candidate (player, market) pairs.
+ *   2. Fetch real lines for the top candidates from sportsbook public APIs
+ *      (DraftKings + FanDuel for US sports, Sportsbet AU for AU sports).
+ *   3. For each candidate where we have a real book line: compute edge =
+ *      projection - bookLine. Score by |edge|.
+ *   4. Apply per-market abstain threshold (shared with the client evaluator).
+ *      If no candidate beats the threshold, emit no tip — better to skip than
+ *      to lie about an edge that doesn't exist.
+ *   5. Persist with the actual bookmaker name + side-specific American odds.
  */
 
 const STAT_BONUS: Record<PlayerPropPattern['statType'], number> = {
@@ -30,40 +30,53 @@ const STAT_BONUS: Record<PlayerPropPattern['statType'], number> = {
   threes:    0.8,
   // Soccer + multi-sport scoring
   goals:     1.2,
-  shots:     0.75,   // shots on target (soccer/NHL/AFL); contact proxy (MLB)
+  shots:     0.75,
   // NFL/AFL/NRL volume & defensive
   passes:    0.6,
   tackles:   0.6,
   // AFL primary touch stat
   disposals: 1.1,
-  // NHL primary scoring stat (goals + assists)
+  // NHL primary scoring stat
   hockeyPts: 1.2,
 };
 
-function scoreSignal(s: PlayerPropPattern): number {
+// How many top candidates to fetch real lines for. Cap so we don't spam books.
+const TOP_N_CANDIDATES = 8;
+
+function patternScore(s: PlayerPropPattern): number {
   return Math.abs(s.pctChange) * s.recencyScore * (STAT_BONUS[s.statType] ?? 1.0);
 }
 
-function pickFromSignal(s: PlayerPropPattern): 'OVER' | 'UNDER' {
-  return s.pctChange > 0 ? 'OVER' : 'UNDER';
+function pickFromEdge(edge: number): 'OVER' | 'UNDER' {
+  return edge > 0 ? 'OVER' : 'UNDER';
 }
 
-/** Round to nearest 0.5 — standard half-point line */
-function roundToHalf(n: number): number {
-  return Math.round(n * 2) / 2;
-}
-
-function confidenceFromTrend(absPct: number): number {
-  if (absPct >= 0.35) return 78;
-  if (absPct >= 0.25) return 72;
-  if (absPct >= 0.18) return 65;
+// Confidence as a function of edge magnitude relative to the abstain threshold.
+// edgeRatio of 1 = exactly at threshold (we wouldn't bet); 2x = clear edge,
+// 3x+ = strong edge. Caps at 78 to stay honest about our raw model accuracy.
+function confidenceFromEdge(edge: number, threshold: number): number {
+  const ratio = Math.abs(edge) / Math.max(threshold, 0.01);
+  if (ratio >= 3) return 78;
+  if (ratio >= 2.2) return 72;
+  if (ratio >= 1.6) return 65;
   return 57;
 }
 
-function buildRationale(signal: PlayerPropPattern): string {
+function buildRationale(signal: PlayerPropPattern, line: number, projection: number, edge: number, bookmaker: string): string {
   const parts = [signal.patternLabel];
   if (signal.defContextNote) parts.push(signal.defContextNote);
+  parts.push(`${bookmaker} line ${line}; projection ${projection.toFixed(1)}; edge ${edge >= 0 ? '+' : ''}${edge.toFixed(1)}`);
   return parts.join(' · ');
+}
+
+interface ScoredCandidate {
+  signal: PlayerPropPattern;
+  best: BestLine;
+  edge: number;          // signed, in stat units
+  pick: 'OVER' | 'UNDER';
+  oddsForPick: number;   // American odds for the side we're taking
+  threshold: number;
+  ratio: number;         // |edge| / threshold — used for tiebreak
 }
 
 export async function generatePropTipForMatch(
@@ -91,7 +104,7 @@ export async function generatePropTipForMatch(
 
     const startTime = match.startTime ? new Date(match.startTime) : new Date();
 
-    console.log(`[PROP-ENGINE] Running pattern analysis for ${homeTeamName} vs ${awayTeamName}`);
+    console.log(`[PROP-ENGINE] Running pattern analysis for ${homeTeamName} vs ${awayTeamName} (${match.league})`);
 
     const signals = await getPlayerPropSignals(
       homeTeamData.id,
@@ -99,8 +112,8 @@ export async function generatePropTipForMatch(
       homeTeamName,
       awayTeamName,
       startTime,
-      undefined,      // outPlayerNames — leave to default (no out-player filtering here)
-      match.league,   // critical: defaults to 'NBA' otherwise, which would mis-select stats for other leagues
+      undefined,
+      match.league,
     );
 
     if (signals.activeSignals.length === 0) {
@@ -108,32 +121,95 @@ export async function generatePropTipForMatch(
       return false;
     }
 
-    // Pick the single strongest signal
-    const ranked = [...signals.activeSignals].sort((a, b) => scoreSignal(b) - scoreSignal(a));
-    const best = ranked[0];
+    // Take top N candidates by raw pattern score before consulting the books.
+    const ranked = [...signals.activeSignals].sort((a, b) => patternScore(b) - patternScore(a));
+    const candidates = ranked.slice(0, TOP_N_CANDIDATES);
 
-    const pick = pickFromSignal(best);
-    const line = roundToHalf(best.seasonAvg);
-    const confidence = confidenceFromTrend(Math.abs(best.pctChange));
-    const rationale = buildRationale(best);
+    // Fetch real lines from sportsbook public APIs for just these candidates.
+    const candidateKeys = candidates.map((s) => ({
+      playerNameNormalized: normalizePlayerName(s.playerName),
+      market: s.statType as any,
+    }));
+
+    const lineFetch = await fetchLinesForMatch(match, candidateKeys);
+
+    if (lineFetch.bestByKey.size === 0) {
+      console.log(
+        `[PROP-ENGINE] No real bookmaker lines available for ${matchId} (${match.league}) — abstaining. ` +
+        `Books tried: ${lineFetch.bookmakers.length === 0 ? 'none returned data' : lineFetch.bookmakers.join(', ')}`
+      );
+      return false;
+    }
+
+    // Score every candidate that has a real line.
+    const scored: ScoredCandidate[] = [];
+    for (const s of candidates) {
+      const k = keyOf(normalizePlayerName(s.playerName), s.statType);
+      const best = lineFetch.bestByKey.get(k);
+      if (!best) continue;
+      const projection = s.contextAvg;
+      const edge = projection - best.line;
+      const threshold = getEdgeThreshold(s.statType);
+      const pick = pickFromEdge(edge);
+      const oddsForPick = pick === 'OVER' ? best.overOdds : best.underOdds;
+      scored.push({
+        signal: s,
+        best,
+        edge,
+        pick,
+        oddsForPick,
+        threshold,
+        ratio: Math.abs(edge) / Math.max(threshold, 0.01),
+      });
+    }
+
+    if (scored.length === 0) {
+      console.log(`[PROP-ENGINE] None of the ${candidates.length} candidates had a matching book line for ${matchId} — abstaining`);
+      return false;
+    }
+
+    // Filter to candidates that clear their per-market abstain threshold.
+    const cleared = scored.filter((c) => Math.abs(c.edge) >= c.threshold);
+    if (cleared.length === 0) {
+      const closest = scored.sort((a, b) => b.ratio - a.ratio)[0];
+      console.log(
+        `[PROP-ENGINE] Best candidate (${closest.signal.playerName} ${closest.signal.statType}: ` +
+        `proj ${closest.signal.contextAvg.toFixed(1)} vs ${closest.best.bookmaker} line ${closest.best.line}, ` +
+        `edge ${closest.edge.toFixed(2)}) is inside abstain threshold ${closest.threshold} for ${matchId} — no tip`
+      );
+      return false;
+    }
+
+    // Pick the highest |edge|/threshold ratio (most edge relative to noise).
+    cleared.sort((a, b) => b.ratio - a.ratio);
+    const winner = cleared[0];
+
+    const confidence = confidenceFromEdge(winner.edge, winner.threshold);
+    const rationale = buildRationale(
+      winner.signal,
+      winner.best.line,
+      winner.signal.contextAvg,
+      winner.edge,
+      winner.best.bookmaker,
+    );
 
     const propTip: InsertPropTip = {
       matchId,
-      playerName: best.playerName,
-      market: best.statType,
-      line,
-      pick,
-      odds: -110,
+      playerName: winner.signal.playerName,
+      market: winner.signal.statType,
+      line: winner.best.line,
+      pick: winner.pick,
+      odds: winner.oddsForPick,
       confidence,
       rationale,
-      playerRecentAvg: Math.round(best.contextAvg * 10) / 10,
-      bookmaker: null,
+      playerRecentAvg: Math.round(winner.signal.contextAvg * 10) / 10,
+      bookmaker: winner.best.bookmaker,
     };
 
     await storage.createPropTip(propTip);
     console.log(
-      `[PROP-ENGINE] Created pattern prop tip: ${best.playerName} ${pick} ${line} ${best.statType}` +
-      ` (trend ${(Math.abs(best.pctChange) * 100).toFixed(0)}%, conf ${confidence}%)`
+      `[PROP-ENGINE] Created prop tip: ${winner.signal.playerName} ${winner.pick} ${winner.best.line} ${winner.signal.statType}` +
+      ` @ ${winner.best.bookmaker} (${winner.oddsForPick > 0 ? '+' : ''}${winner.oddsForPick}, edge ${winner.edge.toFixed(2)}, conf ${confidence}%)`
     );
     return true;
   } catch (error) {

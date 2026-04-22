@@ -13,6 +13,7 @@ import {
   ChevronRight, BarChart2, Shield, Crown, RefreshCw, Info
 } from "lucide-react";
 import { format } from "date-fns";
+import { getEdgeThreshold } from "@shared/prop-thresholds";
 
 interface KeyPlayer {
   playerName: string;
@@ -834,28 +835,8 @@ function RefreshAnalysisButton({ matchId }: { matchId: string }) {
 // one: if the gap between projection and book line is inside the model's
 // typical noise band for that prop type, we recommend not betting.
 
-// Per-prop "no edge" thresholds (in stat units). Tuned per-sport to keep PASS
-// frequent enough that the recommendation feels honest — anything inside this
-// zone is noise relative to the model's historical accuracy on that market.
-// Stat keys mirror StatType in server/services/ml/player-prop-patterns.ts.
-const PROP_EDGE_THRESHOLDS: Record<string, number> = {
-  // NBA
-  points: 1.5,
-  rebounds: 1.0,
-  assists: 1.0,
-  threes: 0.5,
-  // Soccer / NHL / NRL / AFL / MLB shared
-  goals: 0.5,
-  shots: 1.0,
-  // AFL touch volume + defensive
-  disposals: 3.0,
-  tackles: 1.5,
-  // NFL passing-yards proxy column (high-magnitude)
-  passes: 10.0,
-  // NHL goals + assists
-  hockeyPts: 0.5,
-};
-const DEFAULT_EDGE_THRESHOLD = 1.0;
+// Per-prop "no edge" thresholds live in @shared/prop-thresholds so the server-
+// side selection engine and this client evaluator stay in lockstep.
 
 // Per-market badge label (sport-aware). Falls back to UPPERCASE(market).
 const PROP_MARKET_LABELS: Record<string, string> = {
@@ -899,7 +880,7 @@ function PropBookLineEvaluator({
   };
 
   const bookLine = bookLineRaw === '' ? null : Number(bookLineRaw);
-  const threshold = PROP_EDGE_THRESHOLDS[market] ?? DEFAULT_EDGE_THRESHOLD;
+  const threshold = getEdgeThreshold(market);
 
   let verdict: 'OVER' | 'UNDER' | 'PASS' | null = null;
   let edge: number | null = null;
