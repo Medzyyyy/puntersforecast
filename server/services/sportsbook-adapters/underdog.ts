@@ -21,10 +21,20 @@ const UA =
   "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 const CACHE_TTL_MS = 10 * 60_000;
 
+interface UnderdogLine extends FetchedPropLine {
+  // Lowercased team identifiers (name + abbreviation) so the orchestrator
+  // can confirm this player actually belongs to one of the two teams in
+  // the match before consuming the line. Empty array = unknown team →
+  // we skip rather than risk mis-attributing a duplicate-name player.
+  teamTokens: string[];
+}
+
 interface CachedFeed {
   fetchedAt: number;
-  // `${league}::${normalizedPlayer}::${market}` → line
-  byKey: Map<string, FetchedPropLine>;
+  // `${league}::${normalizedPlayer}::${market}` → array of lines (multiple
+  // entries possible when two leagues share a player name; team-token
+  // matching downstream disambiguates).
+  byKey: Map<string, UnderdogLine[]>;
 }
 
 let cache: CachedFeed | null = null;
@@ -97,7 +107,18 @@ async function fetchFeed(): Promise<CachedFeed> {
   const appearancesById = new Map<string, any>();
   for (const a of j.appearances ?? []) appearancesById.set(a.id, a);
 
-  const byKey = new Map<string, FetchedPropLine>();
+  // Build a team lookup so we can stamp every line with the player's team
+  // tokens. The orchestrator uses these to confirm the player actually
+  // belongs to one of the two teams in the match before consuming the line.
+  const teamsById = new Map<string, { name: string; abbr: string }>();
+  for (const t of j.teams ?? []) {
+    teamsById.set(t.id, {
+      name: String(t.name ?? "").toLowerCase(),
+      abbr: String(t.abbr ?? t.abbreviation ?? "").toLowerCase(),
+    });
+  }
+
+  const byKey = new Map<string, UnderdogLine[]>();
   const leagues = new Set<string>();
 
   for (const ouLine of j.over_under_lines ?? []) {
@@ -148,19 +169,33 @@ async function fetchFeed(): Promise<CachedFeed> {
         underOdds = american;
       }
     }
-    // Fallback to balanced -110/-110 if odds parsing failed
-    if (overOdds == null) overOdds = -110;
-    if (underOdds == null) underOdds = -110;
+    // No fabricated fallback. If we don't have real two-sided American
+    // prices, drop the line — abstaining is preferable to inventing odds.
+    if (overOdds == null || underOdds == null) continue;
 
-    const fetched: FetchedPropLine = {
+    const teamTokens: string[] = [];
+    const team = pl.team_id ? teamsById.get(pl.team_id) : null;
+    if (team) {
+      if (team.name) teamTokens.push(team.name);
+      if (team.abbr) teamTokens.push(team.abbr);
+    }
+    // No team binding available → skip rather than risk mis-attributing
+    // a duplicate-name player to the wrong match.
+    if (teamTokens.length === 0) continue;
+
+    const fetched: UnderdogLine = {
       playerNameDisplay: fullName,
       playerNameNormalized: normalized,
       market,
       line: lineVal,
       overOdds,
       underOdds,
+      teamTokens,
     };
-    byKey.set(feedKey(league, normalized, market), fetched);
+    const k = feedKey(league, normalized, market);
+    const existing = byKey.get(k);
+    if (existing) existing.push(fetched);
+    else byKey.set(k, [fetched]);
   }
 
   console.log(
@@ -198,14 +233,26 @@ export const underdogAdapter: SportsbookAdapter = {
       console.log(`[Underdog] feed fetch failed: ${err?.message ?? err}`);
       return [];
     }
+    // Build the lowercased token set for this match's two teams. We accept
+    // a line only if its player's team tokens overlap with one of these.
+    const matchTeamTokens = new Set<string>();
+    for (const name of [ctx.homeTeamName, ctx.awayTeamName]) {
+      if (!name) continue;
+      const lower = name.toLowerCase();
+      matchTeamTokens.add(lower);
+      // Also index the last word (e.g., "Lakers" out of "Los Angeles Lakers")
+      // so we tolerate Underdog's `name` field being just the mascot.
+      const parts = lower.split(/\s+/);
+      if (parts.length > 1) matchTeamTokens.add(parts[parts.length - 1]);
+    }
     const out: FetchedPropLine[] = [];
-    feed.byKey.forEach((line, k) => {
-      if (k.startsWith(`${ctx.league}::`)) out.push(line);
+    feed.byKey.forEach((lines, k) => {
+      if (!k.startsWith(`${ctx.league}::`)) return;
+      for (const line of lines) {
+        const matches = line.teamTokens.some((tok) => matchTeamTokens.has(tok));
+        if (matches) out.push(line);
+      }
     });
-    // Underdog feed doesn't expose match_id-level mapping for every prop, so
-    // we trust the orchestrator's candidate (player, market) filtering — it
-    // only consumes lines for players the engine has surfaced for this match.
-    void ctx;
     return out;
   },
 };

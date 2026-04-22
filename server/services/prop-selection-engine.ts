@@ -177,6 +177,20 @@ export async function generatePropTipForMatch(
       // Side-aware book pick: shortest odds on the side we're actually taking.
       const bestBook = pickBookForSide(offers, pick);
       const edge = projection - bestBook.line;
+      // The chosen book's line can differ from the consensus line. If the
+      // sign of the edge no longer agrees with the side we picked from
+      // consensus, the chosen book has effectively neutralized the edge —
+      // abstain on this candidate rather than ship a tip whose rationale
+      // would contradict its own line (e.g., pick=UNDER with edge +0.6).
+      const sideAgrees = (pick === 'OVER' && edge > 0) || (pick === 'UNDER' && edge < 0);
+      if (!sideAgrees) {
+        console.log(
+          `[PROP-ENGINE] Side/edge sign conflict for ${s.playerName} ${s.statType}: ` +
+          `consensus line ${consensus.toFixed(1)} → pick ${pick}, but chosen book ` +
+          `${bestBook.bookmaker} line ${bestBook.line} flips edge to ${edge.toFixed(2)} — skipping`,
+        );
+        continue;
+      }
       const oddsForPick = pick === 'OVER' ? bestBook.overOdds : bestBook.underOdds;
       const threshold = getEdgeThreshold(s.statType);
       scored.push({
