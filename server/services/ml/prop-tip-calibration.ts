@@ -5,15 +5,31 @@
  *   - Read graded prop_tips per league for a recent rolling window
  *   - Train an isotonic PAV mapping from raw confidence (0..1) → empirical hit rate (0..1)
  *   - Persist breakpoints into the shared calibration_isotonic table under a
- *     dedicated modelVersion key ("prop_tip_v1") so it lives alongside but
- *     separate from the score-prediction curves
+ *     dedicated modelVersion key (PROP_TIP_MODEL_VERSION below) so it lives
+ *     alongside but separate from the score-prediction curves
  *   - Apply the per-league curve at prop tip generation time, falling back
- *     to a global curve, and finally to the raw value when no curve has
- *     enough samples yet
+ *     directly to the raw heuristic value when the league has not yet hit
+ *     PROP_TIP_MIN_SAMPLES_PER_LEAGUE graded tips
  *
  * Push (PUSH) results are excluded from training: a push is neither a win
  * nor a loss, so including it would bias the curve toward whichever side
  * we arbitrarily mapped it to. WIN=1, LOSS=0.
+ *
+ * SELECTION-LOGIC EPOCH:
+ *   PROP_TIP_MODEL_VERSION is the calibration's tie to the prop-selection
+ *   logic that produced the labels. Whenever the prop selection engine
+ *   changes in a way that would materially alter the meaning of the raw
+ *   confidence buckets (different edge thresholds, a new bucketing function,
+ *   a new market, etc.), bump this string (e.g. "prop_tip_v1" → "prop_tip_v2").
+ *   That bump:
+ *     1) prevents `applyPropTipCalibration` from loading any pre-bump rows
+ *        out of `calibration_isotonic` (lookup is keyed on modelVersion),
+ *     2) lets the next nightly trainer pool only post-bump graded tips
+ *        once we add a created_at >= bump_date filter (deferred — see
+ *        follow-up task #186 / proposeFollowUpTasks output).
+ *   This is a deliberate, code-enforced epoch — not a runtime config — so
+ *   that a stale calibration cannot silently outlive the logic it was
+ *   trained against.
  */
 
 import { db } from "../../db";
