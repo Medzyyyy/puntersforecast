@@ -389,28 +389,26 @@ ${newsInfo}${injuryInfo}
 ${leagueLens}
 
 ${isMachineCorrect
-  ? `YOUR PREDICTION WAS CORRECT. Write an honest account of which signals held up. Reference the actual scores vs averages from the platform data. If a team over or underperformed their average, explain why. Name specific players. If something went right for the wrong reason, say so.`
-  : `YOUR PREDICTION WAS WRONG. Write an honest autopsy. Reference the actual scores vs averages from the platform data — specifically call out if a team dramatically over or underperformed their season average. Name specific players who made the difference. Identify what you underestimated, overestimated, or missed.`}
+  ? `YOUR PREDICTION WAS CORRECT. Explain which signals held up and what actually decided the game.`
+  : `YOUR PREDICTION WAS WRONG. Explain what you missed and what actually decided the game.`}
 
-${hasScoringBlocks ? `MANDATORY: Reference the scoring averages from the platform data block above. If a team scored significantly above or below their average, explain it.` : ""}
-${hasWeatherBlock ? `MANDATORY: The weather conditions above are real data. Assess whether they affected the final total.` : ""}
+WRITE ONE SINGLE PARAGRAPH (no headers, no sections, no bullet points, no line breaks) that covers, in this order:
+1. Whether the game was one-sided or close, and why — tie it to the final margin and the scoring averages above.
+2. The key players on both sides who made the difference, named explicitly.
+3. The reason the winning side won and the losing side lost — connect it to the match pattern (pace, defense, turnovers, bullpen, etc.) and to specific player impact.
 
-FORMAT:
-Write exactly two sections. Begin each with **[Team Name] Analysis:** on its own line, followed by 2-3 paragraphs of flowing prose — no bullet points.
-Name specific players. Describe what actually happened, not what typically happens.
-Use words like "struggled", "dominated", "exploited", "overestimated", "missed".
+${hasScoringBlocks ? `Reference the scoring averages from the platform data — call out any team that dramatically over or underperformed.` : ""}
+${hasWeatherBlock ? `If the weather above plausibly affected the final total, mention it briefly.` : ""}
+
+Use words like "struggled", "dominated", "exploited", "overestimated", "missed". Describe what actually happened, not what typically happens.
 
 BANNED:
-- "As I analyze the match..."
-- "will be a reliable pattern to consider in future predictions"  
+- "As I analyze the match..." or any meta opener
 - Any sentence that could apply to any game in any sport
 - Made-up statistics not in the platform data or recaps above
+- Headers, bold labels, bullet points, or multiple paragraphs
 
-LENGTH: 220-280 words total.
-
-**${team1} Analysis:**
-
-**${team2} Analysis:**`;
+LENGTH: 90-130 words. One paragraph only.`;
 
   try {
     const completion = await groq.chat.completions.create({
