@@ -15,14 +15,16 @@ import {
   type SportsbookAdapter,
   type StatMarket,
 } from "./types";
-import { draftKingsAdapter } from "./draftkings";
-import { fanDuelAdapter } from "./fanduel";
-import { sportsbetAuAdapter } from "./sportsbet-au";
+import { prizePicksAdapter } from "./prizepicks";
 
+// PrizePicks is our primary line source — one unauthenticated call covers
+// every sport (NBA/NFL/NHL/MLB/AFL/Soccer + WNBA), and PP lines track
+// sportsbook consensus tightly. We initially tried DraftKings, FanDuel, and
+// Sportsbet AU public endpoints but all three are Cloudflare-blocked from
+// datacenter IPs (DK 403, FanDuel needs state-specific _ak, Sportsbet AU
+// needs Cloudflare cookies). PrizePicks is open and stable.
 const ADAPTERS: SportsbookAdapter[] = [
-  draftKingsAdapter,
-  fanDuelAdapter,
-  sportsbetAuAdapter,
+  prizePicksAdapter,
 ];
 
 export interface BestLine {
