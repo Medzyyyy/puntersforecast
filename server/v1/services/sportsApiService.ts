@@ -1254,9 +1254,16 @@ export interface PlayerPropEntry {
   market: string;
   line: number;
   pick: 'OVER' | 'UNDER';
-  confidence: number;
+  confidence: number;            // calibrated value shown to users (alias of calibrated_confidence when calibrated, else raw)
   recent_avg: number | null;
   rationale: string | null;
+  // ── Enrichment fields (Task #181) — null when underlying data not yet populated.
+  bookmaker: string | null;                                // chosen sportsbook (e.g., "draftkings")
+  book_odds: number | null;                                // American odds for the pick at the chosen book
+  edge: number | null;                                     // signed edge in stat units (projection − chosen book line)
+  raw_confidence: number | null;                           // pre-calibration heuristic (57/65/72/78); null for legacy rows
+  calibrated_confidence: number | null;                    // calibrated value when a curve was applied; null when scope='raw'
+  calibration_scope: 'league' | 'raw' | null;              // which calibration curve (if any) was applied
 }
 
 export interface PlayerPropResult {
@@ -1328,6 +1335,13 @@ export async function getPlayerProps(
 
   for (const tip of tipRows) {
     const existing = propsByMatch.get(tip.matchId) ?? [];
+    const scope = (tip.calibrationScope === 'league' || tip.calibrationScope === 'raw')
+      ? tip.calibrationScope
+      : null;
+    // calibrated_confidence is the post-calibration value when a curve fired;
+    // when scope='raw' (insufficient league samples) we expose null so callers
+    // know the headline `confidence` is the unmapped heuristic.
+    const calibrated = scope === 'league' ? tip.confidence : null;
     existing.push({
       player_name: tip.playerName,
       market: tip.market,
@@ -1336,6 +1350,12 @@ export async function getPlayerProps(
       confidence: tip.confidence,
       recent_avg: tip.playerRecentAvg ?? null,
       rationale: tip.rationale ?? null,
+      bookmaker: tip.bookmaker ?? null,
+      book_odds: tip.odds ?? null,
+      edge: tip.edge ?? null,
+      raw_confidence: tip.rawConfidence ?? null,
+      calibrated_confidence: calibrated,
+      calibration_scope: scope,
     });
     propsByMatch.set(tip.matchId, existing);
   }

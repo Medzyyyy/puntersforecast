@@ -507,6 +507,7 @@ export const propTips = pgTable("prop_tips", {
   rationale: text("rationale").notNull(), // Brief explanation
   playerRecentAvg: real("player_recent_avg"), // Player's recent average for this stat
   bookmaker: varchar("bookmaker"), // Source bookmaker
+  edge: real("edge"), // Signed edge in stat units at time of pick: projection − chosen book's line. Null for legacy rows.
   result: varchar("result"), // "WIN", "LOSS", "PUSH", or null if not graded
   actualValue: real("actual_value"), // Actual stat value after game
   createdAt: timestamp("created_at").defaultNow(),

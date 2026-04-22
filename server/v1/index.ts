@@ -5,8 +5,8 @@ import { getTradingSignals, TradingSignal } from './services/sportsApiService';
 import { getDataCoverage } from './services/dataCoverage';
 import sportRouter from './routes/sport';
 import { db } from '../db';
-import { grading, predictions, matches, teams } from '@shared/schema';
-import { eq, desc } from 'drizzle-orm';
+import { grading, predictions, matches, teams, propTips } from '@shared/schema';
+import { eq, desc, and, isNotNull, ne, gte, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 const router = Router();
@@ -67,6 +67,8 @@ router.get('/status', (_req: Request, res: Response) => {
       const proEndpoints = [
         `/v1/${s.slug}/value-bets`,
         `/v1/${s.slug}/player-props`,
+        `/v1/${s.slug}/projections`,
+        `/v1/${s.slug}/player-signals`,
         `/v1/${s.slug}/signals`,
       ];
       return {
@@ -99,7 +101,7 @@ router.get('/status', (_req: Request, res: Response) => {
       },
       pro: {
         requests_per_hour: 750,
-        endpoints: ['status', 'teams', 'players', 'schedule', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy', 'track-record', 'value-bets', 'player-props', 'signals'],
+        endpoints: ['status', 'teams', 'players', 'schedule', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy', 'track-record', 'value-bets', 'player-props', 'projections', 'player-signals', 'signals'],
       },
     },
     docs_url: 'https://www.puntersforecast.com/developer',
@@ -188,6 +190,7 @@ router.get('/accuracy', apiKeyMiddleware, async (_req: Request, res: Response) =
         last_7_days_win_rate_pct: null,
         best_winning_streak: 0,
         by_league: [],
+        by_market: [],
         generated_at: new Date().toISOString(),
       });
     }
@@ -258,6 +261,56 @@ router.get('/accuracy', apiKeyMiddleware, async (_req: Request, res: Response) =
       }))
       .sort((a, b) => b.graded - a.graded);
 
+    // ── Per-market prop-tip breakdown (Task #181) ──────────────────────────
+    // Uses the prop_tips table — independent of the moneyline `predictions`
+    // table the rest of this endpoint aggregates. Both per-league and per-market
+    // breakdowns coexist so customers can target the slice they care about.
+    let byMarket: Array<{
+      league: string;
+      market: string;
+      graded: number;
+      wins: number;
+      win_rate_pct: number;
+      sample_size_warning?: boolean;
+    }> = [];
+    try {
+      const propRows = await db
+        .select({
+          league: matches.league,
+          market: propTips.market,
+          result: propTips.result,
+        })
+        .from(propTips)
+        .innerJoin(matches, eq(propTips.matchId, matches.id))
+        .where(and(isNotNull(propTips.result), ne(propTips.result, 'PUSH')));
+
+      const marketAgg = new Map<string, { league: string; market: string; graded: number; wins: number }>();
+      for (const r of propRows) {
+        const key = `${r.league}::${r.market}`;
+        const e = marketAgg.get(key) ?? { league: r.league, market: r.market, graded: 0, wins: 0 };
+        e.graded += 1;
+        if (r.result === 'WIN') e.wins += 1;
+        marketAgg.set(key, e);
+      }
+      byMarket = Array.from(marketAgg.values())
+        .map(e => {
+          const winRate = Math.round((e.wins / e.graded) * 1000) / 10;
+          const out: typeof byMarket[number] = {
+            league: e.league,
+            market: e.market,
+            graded: e.graded,
+            wins: e.wins,
+            win_rate_pct: winRate,
+          };
+          if (e.graded < 30) out.sample_size_warning = true;
+          return out;
+        })
+        .sort((a, b) => b.graded - a.graded);
+    } catch {
+      // Prop-tip slice is best-effort; never fail the headline endpoint over it.
+      byMarket = [];
+    }
+
     res.json({
       total_graded: rows.length,
       total_correct: totalCorrect,
@@ -268,6 +321,7 @@ router.get('/accuracy', apiKeyMiddleware, async (_req: Request, res: Response) =
       last_7_days_graded: last7Total,
       best_winning_streak: bestStreak,
       by_league: byLeague,
+      by_market: byMarket,
       generated_at: new Date().toISOString(),
     });
   } catch (err) {
@@ -292,7 +346,10 @@ router.get('/track-record', apiKeyMiddleware, requirePro, async (req: Request, r
     const homeTeam = alias(teams, 'ht');
     const awayTeam = alias(teams, 'at');
 
-    // LEFT JOIN grading so ungraded predictions appear with result=PENDING
+    // LEFT JOIN grading so ungraded predictions appear with result=PENDING.
+    // LEFT JOIN propTips so each row carries the prop tip enrichment when one
+    // exists for the match (Task #181). Predictions without a prop tip simply
+    // surface null prop_tip — backwards compatible.
     const rows = await db
       .select({
         match_id: matches.id,
@@ -309,9 +366,21 @@ router.get('/track-record', apiKeyMiddleware, requirePro, async (req: Request, r
         finalized_at: grading.finalizedAt,
         score_home: matches.scoreHome,
         score_away: matches.scoreAway,
+        prop_player_name: propTips.playerName,
+        prop_market: propTips.market,
+        prop_line: propTips.line,
+        prop_pick: propTips.pick,
+        prop_confidence: propTips.confidence,
+        prop_raw_confidence: propTips.rawConfidence,
+        prop_calibration_scope: propTips.calibrationScope,
+        prop_bookmaker: propTips.bookmaker,
+        prop_book_odds: propTips.odds,
+        prop_edge: propTips.edge,
+        prop_result: propTips.result,
       })
       .from(predictions)
       .leftJoin(grading, eq(predictions.matchId, grading.matchId))
+      .leftJoin(propTips, eq(predictions.matchId, propTips.matchId))
       .innerJoin(matches, eq(predictions.matchId, matches.id))
       .innerJoin(homeTeam, eq(matches.homeTeamId, homeTeam.id))
       .innerJoin(awayTeam, eq(matches.awayTeamId, awayTeam.id))
@@ -323,6 +392,28 @@ router.get('/track-record', apiKeyMiddleware, requirePro, async (req: Request, r
     const formatted = rows.map(r => {
       const isGraded = r.is_correct !== null && r.is_correct !== undefined;
       const isFinal = r.status === 'FINAL' || r.status === 'completed' || r.status === 'STATUS_FINAL';
+      const propScope = (r.prop_calibration_scope === 'league' || r.prop_calibration_scope === 'raw')
+        ? r.prop_calibration_scope
+        : null;
+      const propTip = r.prop_player_name
+        ? {
+            player_name: r.prop_player_name,
+            market: r.prop_market,
+            line: r.prop_line,
+            pick: r.prop_pick,
+            bookmaker: r.prop_bookmaker ?? null,
+            book_odds: r.prop_book_odds ?? null,
+            edge: r.prop_edge ?? null,
+            // Calibrated value at the time of pick (the value users saw / we
+            // graded against). Null when scope='raw' so callers can tell the
+            // headline confidence wasn't actually calibrated.
+            calibrated_confidence_at_time_of_pick: propScope === 'league' ? r.prop_confidence : null,
+            raw_confidence_at_time_of_pick: r.prop_raw_confidence ?? null,
+            calibration_scope: propScope,
+            confidence_at_time_of_pick: r.prop_confidence,
+            result: r.prop_result ?? 'PENDING',
+          }
+        : null;
       return {
         match_id: r.match_id,
         league: r.league,
@@ -342,6 +433,7 @@ router.get('/track-record', apiKeyMiddleware, requirePro, async (req: Request, r
           ? `${r.score_home}-${r.score_away}`
           : null,
         finalized_at: r.finalized_at ? r.finalized_at.toISOString() : null,
+        prop_tip: propTip,
       };
     });
 

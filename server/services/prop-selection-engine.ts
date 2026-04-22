@@ -249,6 +249,7 @@ export async function generatePropTipForMatch(
       rationale,
       playerRecentAvg: Math.round(winner.signal.contextAvg * 10) / 10,
       bookmaker: winner.bestBook.bookmaker,
+      edge: Math.round(winner.edge * 100) / 100,
     };
 
     await storage.createPropTip(propTip);

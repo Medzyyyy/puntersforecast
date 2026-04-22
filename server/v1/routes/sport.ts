@@ -12,6 +12,7 @@ import {
   DataUnavailableError,
   ExternalOdds,
 } from '../services/sportsApiService';
+import { getProjections, getPlayerSignals } from '../services/playerProjections';
 import { logApiError } from '../utils/errorLog';
 import { db } from '../../db';
 import { teams, matches, playerGameStats, playerImpact } from '@shared/schema';
@@ -128,7 +129,7 @@ router.get('/:sport/status', async (req: SportRequest, res: Response) => {
         },
         pro: {
           requests_per_hour: 750,
-          endpoints: ['status', 'teams', 'players', 'schedule', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy', 'track-record', 'value-bets', 'player-props', 'signals'],
+          endpoints: ['status', 'teams', 'players', 'schedule', 'player-stats', 'injuries', 'probabilities', 'patterns', 'historical', 'accuracy', 'track-record', 'value-bets', 'player-props', 'projections', 'player-signals', 'signals'],
         },
       },
       data_freshness: {
@@ -287,6 +288,53 @@ router.get('/:sport/player-props', apiKeyMiddleware, requirePro, async (req: Spo
     if (!(err instanceof DataUnavailableError)) {
       logApiError('player-props', sport.slug, errorMessage(err));
     }
+    res.status(503).json({
+      error: 'Data temporarily unavailable',
+      code: 'DATA_UNAVAILABLE',
+      retry_after_seconds: 60,
+    });
+  }
+});
+
+// GET /:sport/projections — raw per-player projected stat values, no directional pick (Pro tier).
+// Customers (DFS shops, private books) want our number to compare against their own line.
+router.get('/:sport/projections', apiKeyMiddleware, requirePro, async (req: SportRequest, res: Response) => {
+  const sport = req.sport!;
+  try {
+    res.setHeader('Cache-Control', 'public, max-age=180');
+    const projections = await getProjections(sport);
+    res.json({
+      sport: sport.slug,
+      count: projections.length,
+      projections,
+      generated_at: new Date().toISOString(),
+    });
+  } catch (err: unknown) {
+    logApiError('projections', sport.slug, errorMessage(err));
+    res.status(503).json({
+      error: 'Data temporarily unavailable',
+      code: 'DATA_UNAVAILABLE',
+      retry_after_seconds: 60,
+    });
+  }
+});
+
+// GET /:sport/player-signals — flattened per-player pattern signals (Pro tier).
+// Lets customers build their own composite scoring from the same raw signals
+// our selection engine uses internally (hot/cold/btb/home/away splits, etc).
+router.get('/:sport/player-signals', apiKeyMiddleware, requirePro, async (req: SportRequest, res: Response) => {
+  const sport = req.sport!;
+  try {
+    res.setHeader('Cache-Control', 'public, max-age=180');
+    const players = await getPlayerSignals(sport);
+    res.json({
+      sport: sport.slug,
+      count: players.length,
+      players,
+      generated_at: new Date().toISOString(),
+    });
+  } catch (err: unknown) {
+    logApiError('player-signals', sport.slug, errorMessage(err));
     res.status(503).json({
       error: 'Data temporarily unavailable',
       code: 'DATA_UNAVAILABLE',
