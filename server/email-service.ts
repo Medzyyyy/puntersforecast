@@ -18,6 +18,31 @@ function createTransport() {
 const FROM = `PuntersForecast <${process.env.GMAIL_USER ?? 'admin@puntersforecast.com'}>`;
 
 /**
+ * Gate cron-triggered notification emails (signal-live, lineup-change, etc.)
+ * so they only fire from the deployed production app.
+ *
+ * Why: dev/preview environments sync the same fixtures from external feeds
+ * but generate their own internal match UUIDs. When a dev cron sent a
+ * "Signal Live" email, the link would 404 on production because that UUID
+ * only exists in the dev DB. Suppressing notification emails in dev fixes
+ * that at the source — and prevents spamming real users from preview runs.
+ *
+ * Transactional emails (verification, password reset, OTP, welcome, API
+ * trial) are intentionally NOT gated — those need to work in dev for
+ * developer testing.
+ *
+ * Override with NOTIFICATION_EMAILS_ENABLED=1 if you ever need to test the
+ * full flow from a non-production environment.
+ */
+function notificationEmailsEnabled(): boolean {
+  if (process.env.NOTIFICATION_EMAILS_ENABLED === '1') return true;
+  return (
+    process.env.REPLIT_DEPLOYMENT === '1' ||
+    process.env.NODE_ENV === 'production'
+  );
+}
+
+/**
  * Public-facing base URL used in every email link. Resolution order:
  *   1. PUBLIC_APP_URL env var (lets ops override without code changes)
  *   2. Custom production domain when running in production
@@ -279,6 +304,10 @@ export async function sendLineupChangeEmail(
   changedPlayers: { name: string; team: string; newStatus: string }[],
   revoteUntil: Date
 ) {
+  if (!notificationEmailsEnabled()) {
+    console.log(`[EMAIL] (dev) suppressed lineup-change email for ${homeTeam} vs ${awayTeam} → ${to}`);
+    return;
+  }
   const appUrl = getAppBaseUrl();
   const matchUrl = `${appUrl}/match/${matchId}`;
   const deadline = revoteUntil.toUTCString();
@@ -341,6 +370,10 @@ export async function sendOddsReadyEmail(
   awayTeam: string,
   matchId: string
 ) {
+  if (!notificationEmailsEnabled()) {
+    console.log(`[EMAIL] (dev) suppressed odds-ready email for ${homeTeam} vs ${awayTeam} → ${to}`);
+    return;
+  }
   const appUrl = getAppBaseUrl();
   const matchUrl = `${appUrl}/match/${matchId}`;
 
@@ -387,6 +420,10 @@ export async function sendOddsReadySportDigestEmail(
   matches: { homeTeam: string; awayTeam: string; matchId: string }[]
 ) {
   if (matches.length === 0) return;
+  if (!notificationEmailsEnabled()) {
+    console.log(`[EMAIL] (dev) suppressed ${sport} signal digest (${matches.length} match) → ${to}`);
+    return;
+  }
 
   const appUrl = getAppBaseUrl();
 
