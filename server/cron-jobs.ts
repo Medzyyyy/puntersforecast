@@ -228,10 +228,18 @@ export async function hourlyPredictionGeneration() {
  */
 let ensure12hLockUntil = 0;
 async function ensurePredictionsWithin12h() {
-  // Cheap in-process lock to prevent overlap if a previous run is still
-  // working through a large backlog (Groq batch can take a couple minutes).
-  if (Date.now() < ensure12hLockUntil) return;
-  ensure12hLockUntil = Date.now() + 4 * 60 * 1000; // 4 min lease
+  // In-process lock to prevent overlapping batches. Each match has a
+  // ~3-min budget in batchGeneratePredictions; with the worst-case
+  // backlog of ~10 matches we need a generous lease so a slow batch
+  // doesn't get clobbered by the next 5-minute cron tick (which would
+  // start a parallel batch from the front of the same queue and starve
+  // matches at the back — exactly how the OKC Thunder game was being
+  // skipped while MLB games hung up front).
+  if (Date.now() < ensure12hLockUntil) {
+    console.log(`[CRON] ensurePredictionsWithin12h: previous batch still running (lease ${Math.round((ensure12hLockUntil - Date.now()) / 1000)}s remaining) — skipping this tick`);
+    return;
+  }
+  ensure12hLockUntil = Date.now() + 35 * 60 * 1000; // 35 min lease
   try {
     const ACTIVE_LEAGUES = new Set(['NBA', 'EPL', 'NFL', 'MLB', 'AFL', 'NHL', 'NRL']);
     const TARGET_LEAD_MS = 12 * 60 * 60 * 1000;
@@ -262,16 +270,20 @@ async function ensurePredictionsWithin12h() {
 
     if (missing.length === 0) return;
 
+    // Process in tip-off order — most-imminent matches first so a slow
+    // game later in the queue can never starve an earlier kickoff.
+    missing.sort((a, b) => a.hoursUntil - b.hoursUntil);
+
     const urgent = missing.filter(x => x.hoursUntil * 3600000 <= URGENT_LEAD_MS);
     const tag = urgent.length > 0 ? '🚨 URGENT' : '⚠️ BACKFILL';
     console.warn(
       `[CRON] ${tag} predictions-within-12h: ${missing.length} match(es) missing predictions ` +
-      `(${urgent.length} within 6h). Generating now: ` +
+      `(${urgent.length} within 6h). Processing in tip-off order: ` +
       missing.map(x => `${x.league}@${x.hoursUntil.toFixed(1)}h`).join(', ')
     );
 
     await batchGeneratePredictions(missing.map(x => x.id));
-    console.log(`[CRON] ✅ predictions-within-12h: backfilled ${missing.length} match(es)`);
+    console.log(`[CRON] ✅ predictions-within-12h: batch complete (${missing.length} match(es) attempted)`);
   } catch (error) {
     console.error('[CRON] Error in ensurePredictionsWithin12h:', error);
   } finally {

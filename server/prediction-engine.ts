@@ -3667,10 +3667,27 @@ export async function generatePrediction(matchId: string): Promise<InsertPredict
   };
 }
 
+// Per-match wall-clock budget. If data-gathering or LLM call hangs (e.g. an
+// upstream API never resolves inside the Promise.all), we bail and move on
+// rather than blocking the entire batch — which previously starved later
+// matches (e.g. an NBA game stuck behind a hung MLB game).
+const PER_MATCH_BUDGET_MS = 3 * 60 * 1000; // 3 minutes
+
+function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`TIMEOUT: ${label} exceeded ${ms}ms`)), ms);
+    p.then(
+      (v) => { clearTimeout(t); resolve(v); },
+      (e) => { clearTimeout(t); reject(e); },
+    );
+  });
+}
+
 export async function batchGeneratePredictions(matchIds: string[]): Promise<void> {
   console.log(`[PREDICTION ENGINE] Generating ${matchIds.length} predictions...`);
 
   for (const matchId of matchIds) {
+    const matchStart = Date.now();
     try {
       const existingPrediction = await storage.getPredictionByMatchId(matchId);
       
@@ -3679,7 +3696,11 @@ export async function batchGeneratePredictions(matchIds: string[]): Promise<void
         continue;
       }
 
-      const prediction = await generatePrediction(matchId);
+      const prediction = await withTimeout(
+        generatePrediction(matchId),
+        PER_MATCH_BUDGET_MS,
+        `generatePrediction(${matchId})`,
+      );
       await storage.createPrediction(prediction);
 
       // Log v3.0-analytics pRaw at generation time (yActual=null — will be set when match is graded)
@@ -3723,12 +3744,16 @@ export async function batchGeneratePredictions(matchIds: string[]): Promise<void
         }
       }
 
-      console.log(`[PREDICTION ENGINE] Generated prediction for ${matchId}: ${prediction.machinePick} (${prediction.confidencePct}%)`);
+      console.log(`[PREDICTION ENGINE] Generated prediction for ${matchId}: ${prediction.machinePick} (${prediction.confidencePct}%) in ${((Date.now() - matchStart) / 1000).toFixed(1)}s`);
     } catch (error: any) {
+      const elapsedSec = ((Date.now() - matchStart) / 1000).toFixed(1);
       if (error.message?.includes('INSUFFICIENT_DATA')) {
-        console.log(`[PREDICTION ENGINE] ⏭️  Skipping ${matchId}: Insufficient data (will retry next hour)`);
+        console.log(`[PREDICTION ENGINE] ⏭️  Skipping ${matchId}: Insufficient data (will retry next hour) [${elapsedSec}s]`);
+      } else if (error.message?.startsWith('TIMEOUT:')) {
+        // Hung upstream API or LLM call — log loudly and move on to the next match so the rest of the batch can proceed.
+        console.error(`[PREDICTION ENGINE] ⏱️  TIMED OUT on ${matchId} after ${elapsedSec}s — skipping so the rest of the batch can run. ${error.message}`);
       } else {
-        console.error(`[PREDICTION ENGINE] Error generating prediction for ${matchId}:`, error);
+        console.error(`[PREDICTION ENGINE] Error generating prediction for ${matchId} after ${elapsedSec}s:`, error);
       }
     }
   }
