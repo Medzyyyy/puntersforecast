@@ -487,6 +487,9 @@ export const predictions = pgTable("predictions", {
   featureVector: jsonb("feature_vector"),
   // Which calibration curve was applied: "league" = league-specific PAV curve; "global" = global fallback
   calibrationScope: varchar("calibration_scope"),
+  // Count of past matchups (predictions + grading) injected into the LLM prompt as context.
+  // Used to surface a "Limited history" / "No prior matchups" warning in the UI when low.
+  historicalSampleSize: integer("historical_sample_size"),
 });
 
 export type Prediction = typeof predictions.$inferSelect;

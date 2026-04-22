@@ -51,6 +51,7 @@ interface OverviewData {
     fullAnalysis: string | null;
     projectedHomeScore: number | null;
     projectedAwayScore: number | null;
+    historicalSampleSize: number | null;
   } | null;
   comparison: {
     home: {
@@ -1835,6 +1836,40 @@ export default function MatchDetail() {
                           style={{ width: `${prediction.confidencePct}%` }}
                         />
                       </div>
+                      {/* Low-data transparency: surface when prompt had little/no historical context */}
+                      {prediction.historicalSampleSize !== null && prediction.historicalSampleSize < 3 && (
+                        prediction.historicalSampleSize === 0 ? (
+                          <div
+                            className="mt-2 flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2"
+                            data-testid="badge-no-prior-matchups"
+                          >
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400 mt-px" />
+                            <div className="min-w-0">
+                              <div className="font-mono text-[10px] font-bold tracking-widest text-amber-700 dark:text-amber-300">
+                                NO PRIOR MATCHUPS
+                              </div>
+                              <div className="text-[11px] text-amber-700/90 dark:text-amber-200/90 leading-snug">
+                                No past games between these teams have been graded yet. The model has no historical baseline for this matchup — treat this prediction with extra caution.
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            className="mt-2 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-2"
+                            data-testid="badge-limited-history"
+                          >
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400 mt-px" />
+                            <div className="min-w-0">
+                              <div className="font-mono text-[10px] font-bold tracking-widest text-amber-700 dark:text-amber-300">
+                                LIMITED HISTORY
+                              </div>
+                              <div className="text-[11px] text-amber-700/90 dark:text-amber-200/90 leading-snug">
+                                Only {prediction.historicalSampleSize} past matchup{prediction.historicalSampleSize === 1 ? '' : 's'} found — confidence is reduced. Prediction improves as more games are graded.
+                              </div>
+                            </div>
+                          </div>
+                        )
+                      )}
                     </div>
 
                     {/* Elo comparison */}

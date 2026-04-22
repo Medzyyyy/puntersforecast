@@ -619,6 +619,7 @@ interface PredictionResult {
   leagueInjuries?: InjuryReport[];
   featureVector?: Record<string, number>; // 23-dim named vector (TRANSFER_FEATURE_NAMES keys)
   calibrationScope?: 'global' | 'league'; // Which PAV curve was applied
+  historicalSampleSize?: number; // Count of past matchups injected into the prompt (for low-data UI warnings)
 }
 
 interface TeamRanking {
@@ -3557,6 +3558,7 @@ Respond in this exact JSON format:
       leagueInjuries: criticalInjuries,
       featureVector: namedFeatureVector, // 23-dim named vector for audit/backtest
       calibrationScope, // "global" or "league" — which PAV curve was used
+      historicalSampleSize: historicalMatchups.length, // # of past matchups injected into the prompt
     };
   } catch (error) {
     console.error("[PREDICTION ENGINE] Groq API error:", error);
@@ -3661,6 +3663,7 @@ export async function generatePrediction(matchId: string): Promise<InsertPredict
     oddsLoggedAt,
     featureVector: result.featureVector ?? null, // 23-dim named vector; null if extraction failed
     calibrationScope: result.calibrationScope ?? null, // "global" or "league" — which PAV curve was used
+    historicalSampleSize: result.historicalSampleSize ?? 0, // # of prior matchups in the prompt (UI uses this for low-data badges)
   };
 }
 

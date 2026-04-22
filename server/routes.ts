@@ -7603,6 +7603,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           fullAnalysis: prediction.fullAnalysis ?? null,
           projectedHomeScore: spread?.predictedHomeScore ?? null,
           projectedAwayScore: spread?.predictedAwayScore ?? null,
+          historicalSampleSize: prediction.historicalSampleSize ?? null,
         } : null,
         comparison: {
           home: {
