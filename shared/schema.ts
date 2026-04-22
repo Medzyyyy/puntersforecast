@@ -546,6 +546,26 @@ export const playerPropLines = pgTable("player_prop_lines", {
 export type PlayerPropLine = typeof playerPropLines.$inferSelect;
 export type InsertPlayerPropLine = typeof playerPropLines.$inferInsert;
 
+// Audit log of every sportsbook fetch *attempt*. Distinct from
+// `player_prop_lines` because that table is delete-then-insert per
+// (match,bookmaker) on each refresh, which would otherwise erase fetch
+// history. We need durable history to enforce the "at most 2 fetches per
+// match per book per day" throttle from the spec.
+export const propLineFetchRuns = pgTable("prop_line_fetch_runs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  matchId: varchar("match_id").notNull().references(() => matches.id),
+  bookmaker: varchar("bookmaker").notNull(),
+  windowLabel: varchar("window_label"), // "T-90" | "T-15" | "manual"
+  linesReturned: integer("lines_returned").notNull().default(0),
+  fetchedAt: timestamp("fetched_at").defaultNow().notNull(),
+}, (t) => ({
+  matchBookFetchedIdx: index("plfr_match_book_fetched_idx")
+    .on(t.matchId, t.bookmaker, t.fetchedAt),
+}));
+
+export type PropLineFetchRun = typeof propLineFetchRuns.$inferSelect;
+export type InsertPropLineFetchRun = typeof propLineFetchRuns.$inferInsert;
+
 // Spread Predictions table - AI-generated spread and totals predictions
 export const spreadPredictions = pgTable("spread_predictions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

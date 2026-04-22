@@ -21,6 +21,7 @@ import { getESPNOddsMap, lookupMoneyline } from "./services/espn-odds";
 import { getAFLNRLOddsMap } from "./services/odds-api";
 import { syncRostersAndInjuriesForSports } from "./services/roster-injury-sync";
 import { generatePropProjectionsForSports } from "./services/prop-projector";
+import { generatePropTipForMatch } from "./services/prop-selection-engine";
 import {
   backfillPlayerStats,
   backfillNRLPlayerStats,
@@ -2028,6 +2029,61 @@ export async function processApiTrialReminders(): Promise<void> {
   }
 }
 
+// Dedicated cron: scan all SCHEDULED matches across the 7 supported leagues
+// and trigger prop-tip generation for any match in the T-90 (80-100min out)
+// or T-15 (10-20min out) window. The orchestrator gates fetches itself, so
+// matches outside the window are no-ops; matches inside the window get one
+// adapter pass per book per cycle (capped at 2/day in the orchestrator).
+const PROP_LEAGUES_FOR_LINE_FETCH = ["NBA", "NFL", "NHL", "MLB", "AFL", "NRL", "Soccer"] as const;
+async function runWindowedPropTipGeneration() {
+  try {
+    const now = new Date();
+    const lower = new Date(now.getTime() + 10 * 60 * 1000);
+    const upper = new Date(now.getTime() + 100 * 60 * 1000);
+    const upcoming = await db
+      .select({
+        id: matches.id,
+        league: matches.league,
+        status: matches.status,
+        startTime: matches.startTime,
+        homeTeamId: matches.homeTeamId,
+        awayTeamId: matches.awayTeamId,
+      })
+      .from(matches)
+      .where(and(
+        eq(matches.status, "SCHEDULED"),
+        gte(matches.startTime, lower),
+        lte(matches.startTime, upper),
+      ));
+    if (upcoming.length === 0) return;
+    const targets = upcoming.filter((m) => {
+      const minutesUntil = (new Date(m.startTime).getTime() - now.getTime()) / 60_000;
+      const inT90 = minutesUntil >= 80 && minutesUntil <= 100;
+      const inT15 = minutesUntil >= 10 && minutesUntil <= 20;
+      return PROP_LEAGUES_FOR_LINE_FETCH.includes(m.league as typeof PROP_LEAGUES_FOR_LINE_FETCH[number]) && (inT90 || inT15);
+    });
+    if (targets.length === 0) return;
+    console.log(`[CRON:PropLineFetch] ${targets.length} matches in fetch window`);
+    for (const t of targets) {
+      try {
+        const [home, away] = await Promise.all([
+          storage.getTeam(t.homeTeamId),
+          storage.getTeam(t.awayTeamId),
+        ]);
+        if (!home || !away) {
+          console.log(`[CRON:PropLineFetch] match ${t.id} missing team data — skipping`);
+          continue;
+        }
+        await generatePropTipForMatch(t.id, home.name, away.name);
+      } catch (err: any) {
+        console.error(`[CRON:PropLineFetch] match ${t.id} failed: ${err?.message ?? err}`);
+      }
+    }
+  } catch (err: any) {
+    console.error(`[CRON:PropLineFetch] sweep failed: ${err?.message ?? err}`);
+  }
+}
+
 export function initializeCronJobs() {
   console.log("[CRON] Initializing cron jobs...");
 
@@ -2100,11 +2156,22 @@ export function initializeCronJobs() {
     try {
       const deleted = await storage.cleanupOldPlayerPropLines(30);
       console.log(`[CRON] Cleaned up ${deleted} expired player_prop_lines rows`);
+      const deletedRuns = await storage.cleanupOldPropLineFetchRuns(7);
+      console.log(`[CRON] Cleaned up ${deletedRuns} expired prop_line_fetch_runs rows`);
     } catch (err: any) {
       console.error(`[CRON] cleanupOldPlayerPropLines failed: ${err?.message ?? err}`);
     }
   }, { timezone: "UTC" });
   console.log("[CRON] Scheduled: Player prop lines cleanup at 04:30 UTC daily");
+
+  // Dedicated T-90 / T-15 line-fetch + prop-tip generation pass.
+  // Runs every 5 minutes so any match within a fetch window is picked up
+  // promptly. The orchestrator's per-match daily cap (2 fetches/book/day)
+  // ensures this cron stays well under the throttle even at 5-min cadence.
+  // Tip creation is idempotent — generatePropTipForMatch short-circuits if
+  // a tip already exists, so we can safely re-invoke each cycle.
+  cron.schedule("*/5 * * * *", runWindowedPropTipGeneration, { timezone: "UTC" });
+  console.log("[CRON] Scheduled: Windowed prop-tip line fetch every 5 minutes (T-90 + T-15)");
 
   cron.schedule("*/15 * * * *", matchChatCleanup, {
     timezone: "UTC",

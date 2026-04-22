@@ -189,6 +189,17 @@ function bovadaMarketToInternal(
   } else if (league === "Soccer") {
     if (stat === "goals") market = "goals";
     else if (/shots on (target|goal)|shots/.test(stat)) market = "shots";
+  } else if (league === "MLB") {
+    // StatType comments map MLB runs → 'goals' and contact stats → 'shots'.
+    // Bovada lists MLB markets like:
+    //   "Total Bases - Aaron Judge (NYY)"
+    //   "Total Hits - Mookie Betts (LAD)"
+    //   "Total Runs Scored - Juan Soto (NYY)"
+    //   "Total Strikeouts - Gerrit Cole (NYY)"  (pitcher; we treat as 'tackles' = defensive proxy)
+    // Note: "Total " prefix is already stripped above, so match the bare stat names.
+    if (/^runs scored|runs batted in|^rbi/i.test(stat)) market = "goals";
+    else if (/^bases$|^hits$|^total bases/i.test(stat)) market = "shots";
+    else if (/^strikeouts|^pitching outs/i.test(stat)) market = "tackles";
   }
 
   if (!market) return null;

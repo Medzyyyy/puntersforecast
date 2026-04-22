@@ -5,6 +5,7 @@ import {
   predictions,
   propTips,
   playerPropLines,
+  propLineFetchRuns,
   picks,
   grading,
   analyticsLearnings,
@@ -241,6 +242,9 @@ export interface IStorage {
   upsertPlayerPropLines(lines: InsertPlayerPropLine[]): Promise<void>;
   getPlayerPropLines(matchId: string, maxAgeMinutes?: number): Promise<PlayerPropLine[]>;
   cleanupOldPlayerPropLines(olderThanDays: number): Promise<number>;
+  recordPropLineFetchRun(matchId: string, bookmaker: string, linesReturned: number, windowLabel?: string): Promise<void>;
+  countPropLineFetchRunsToday(matchId: string, bookmaker: string): Promise<number>;
+  cleanupOldPropLineFetchRuns(olderThanDays: number): Promise<number>;
   
   createPick(pick: InsertPick): Promise<Pick>;
   getUserPickForMatch(userId: string, matchId: string): Promise<Pick | undefined>;
@@ -929,6 +933,38 @@ export class DatabaseStorage implements IStorage {
       .delete(playerPropLines)
       .where(lt(playerPropLines.fetchedAt, cutoff))
       .returning({ id: playerPropLines.id });
+    return deleted.length;
+  }
+
+  async recordPropLineFetchRun(matchId: string, bookmaker: string, linesReturned: number, windowLabel?: string): Promise<void> {
+    await db.insert(propLineFetchRuns).values({
+      matchId,
+      bookmaker,
+      linesReturned,
+      windowLabel: windowLabel ?? null,
+    });
+  }
+
+  async countPropLineFetchRunsToday(matchId: string, bookmaker: string): Promise<number> {
+    const startOfUtcDay = new Date();
+    startOfUtcDay.setUTCHours(0, 0, 0, 0);
+    const rows = await db
+      .select({ id: propLineFetchRuns.id })
+      .from(propLineFetchRuns)
+      .where(and(
+        eq(propLineFetchRuns.matchId, matchId),
+        eq(propLineFetchRuns.bookmaker, bookmaker),
+        gte(propLineFetchRuns.fetchedAt, startOfUtcDay),
+      ));
+    return rows.length;
+  }
+
+  async cleanupOldPropLineFetchRuns(olderThanDays: number): Promise<number> {
+    const cutoff = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000);
+    const deleted = await db
+      .delete(propLineFetchRuns)
+      .where(lt(propLineFetchRuns.fetchedAt, cutoff))
+      .returning({ id: propLineFetchRuns.id });
     return deleted.length;
   }
 

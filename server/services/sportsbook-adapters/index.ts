@@ -102,25 +102,15 @@ function classifyWindow(startTime: Date, now: Date = new Date()): WindowStatus {
   return { inWindow: false, windowLabel: null, minutesUntilStart };
 }
 
-// Count distinct fetch passes for a given match+bookmaker today (UTC) by
-// reading the persisted lines table. Each fetch pass writes rows with the same
-// fetched_at timestamp, so distinct timestamps = distinct passes.
+// Count fetch passes for a given match+bookmaker today (UTC) using the
+// durable `prop_line_fetch_runs` audit log. We can't rely on
+// `player_prop_lines.fetched_at` because that table is delete-then-insert
+// per (match,bookmaker) on each refresh, which would erase fetch history.
 async function countFetchesToday(
   matchId: string,
   bookmaker: string,
 ): Promise<number> {
-  const rows = await storage.getPlayerPropLines(matchId);
-  const startOfUtcDay = new Date();
-  startOfUtcDay.setUTCHours(0, 0, 0, 0);
-  const seen = new Set<number>();
-  for (const r of rows) {
-    if (r.bookmaker !== bookmaker) continue;
-    const t = new Date(r.fetchedAt).getTime();
-    if (t < startOfUtcDay.getTime()) continue;
-    // Group timestamps that fall in the same minute as a single "pass".
-    seen.add(Math.floor(t / 60_000));
-  }
-  return seen.size;
+  return storage.countPropLineFetchRunsToday(matchId, bookmaker);
 }
 
 export async function fetchLinesForMatch(
@@ -156,27 +146,44 @@ export async function fetchLinesForMatch(
         skipped.push(a.name);
         return { name: a.name, lines: [] as FetchedPropLine[], usedNetwork: false };
       }
+      const fetchesToday = await countFetchesToday(match.id, a.name).catch(() => 0);
+      if (fetchesToday >= MAX_FETCHES_PER_MATCH_PER_BOOK_PER_DAY && !options.force) {
+        console.log(
+          `[SportsbookAdapter:${a.name}] daily fetch cap reached for match ${match.id} ` +
+          `(${fetchesToday}/${MAX_FETCHES_PER_MATCH_PER_BOOK_PER_DAY}) — skipping`,
+        );
+        skipped.push(a.name);
+        return { name: a.name, lines: [] as FetchedPropLine[], usedNetwork: false };
+      }
+      // Record the fetch attempt durably *before* honoring the result so that
+      // both success, zero-line, and thrown-error outcomes count toward the
+      // per-day cap. This prevents an adapter that perpetually errors from
+      // bypassing throttling.
+      let filtered: FetchedPropLine[] = [];
+      let attemptErr: unknown = null;
       try {
-        const fetchesToday = await countFetchesToday(match.id, a.name);
-        if (fetchesToday >= MAX_FETCHES_PER_MATCH_PER_BOOK_PER_DAY && !options.force) {
-          console.log(
-            `[SportsbookAdapter:${a.name}] daily fetch cap reached for match ${match.id} ` +
-            `(${fetchesToday}/${MAX_FETCHES_PER_MATCH_PER_BOOK_PER_DAY}) — skipping`,
-          );
-          skipped.push(a.name);
-          return { name: a.name, lines: [] as FetchedPropLine[], usedNetwork: false };
-        }
         const lines = await a.fetchLinesForMatch(ctx);
-        return {
-          name: a.name,
-          lines: filterCandidates(lines, candidates),
-          usedNetwork: true,
-        };
+        filtered = filterCandidates(lines, candidates);
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
+        attemptErr = err;
+      }
+      try {
+        await storage.recordPropLineFetchRun(
+          match.id,
+          a.name,
+          filtered.length,
+          window.windowLabel ?? (options.force ? "manual" : null) ?? undefined,
+        );
+      } catch (recErr) {
+        const msg = recErr instanceof Error ? recErr.message : String(recErr);
+        console.log(`[SportsbookAdapter:${a.name}] failed to record fetch run: ${msg}`);
+      }
+      if (attemptErr) {
+        const msg = attemptErr instanceof Error ? attemptErr.message : String(attemptErr);
         console.log(`[SportsbookAdapter:${a.name}] error: ${msg}`);
         return { name: a.name, lines: [] as FetchedPropLine[], usedNetwork: false };
       }
+      return { name: a.name, lines: filtered, usedNetwork: true };
     }),
   );
 
