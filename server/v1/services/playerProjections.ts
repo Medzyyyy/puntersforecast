@@ -22,13 +22,35 @@ import { normalizePlayerName } from '@shared/prop-thresholds';
 import { SportConfig } from '../config/sports';
 
 const CACHE_TTL_MS = 3 * 60 * 1000;
+const CACHE_MAX_ENTRIES = 500;
 
 interface CachedResult {
   data: PropSignalsResult;
   cachedAt: number;
 }
 
+// Insertion-ordered Map: bounded LRU-ish cache. We prune expired entries on
+// each set, and if the map ever exceeds CACHE_MAX_ENTRIES we drop the oldest
+// inserted keys. This prevents unbounded growth across long server runtimes
+// (matches roll over daily; without eviction completed match ids would
+// accumulate forever).
 const cache = new Map<string, CachedResult>();
+
+function evictIfNeeded(): void {
+  if (cache.size <= CACHE_MAX_ENTRIES) return;
+  const now = Date.now();
+  for (const [k, v] of cache) {
+    if (now - v.cachedAt >= CACHE_TTL_MS) cache.delete(k);
+    if (cache.size <= CACHE_MAX_ENTRIES) return;
+  }
+  // If still over after expiring stale entries, drop oldest insertion order.
+  const overflow = cache.size - CACHE_MAX_ENTRIES;
+  let i = 0;
+  for (const k of cache.keys()) {
+    if (i++ >= overflow) break;
+    cache.delete(k);
+  }
+}
 
 export interface ProjectionRow {
   match_id: string;
@@ -129,6 +151,7 @@ async function getCachedSignals(
       league,
     );
     cache.set(matchId, { data: result, cachedAt: Date.now() });
+    evictIfNeeded();
     return result;
   } catch (err) {
     // Don't poison the cache on transient errors — let the next request retry.
