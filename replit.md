@@ -73,6 +73,9 @@ The platform features a retro monochrome, terminal-inspired design using monospa
 *   **OpenFootball football.json:** Historical EPL match data for enhanced head-to-head analysis.
 *   **FBref (fbref.com):** EPL-only advanced soccer stats (npxG, PPDA, progressive carries/passes, shooting quality, pressing success rate). Scraped with 3.2s rate-limit delay; persisted to `fbref_team_stats` table; refreshed daily.
 *   **Transfermarkt Datasets CDN (dcaribou/transfermarkt-datasets):** Pre-scraped EPL squad valuations, player market values, and recent transfer data (CSV.gz). Parsed in-memory; persisted to `soccer_transfer_context` table; refreshed weekly on Mondays.
+*   **Bovada (bovada.lv) — primary prop line source:** Public sportsbook JSON used by the prop selection engine. Real two-sided American odds for player props (NBA/NFL/NHL/MLB/Soccer). Queried per match (`server/services/sportsbook-adapters/bovada.ts`); 5-min in-memory cache for league listings and event details.
+*   **Underdog Fantasy (api.underdogfantasy.com) — secondary prop line source:** Fixed-line fantasy O/U feed covering NBA/NFL/NHL/MLB/AFL/NRL when in season. Single global feed cached for 10 min (`server/services/sportsbook-adapters/underdog.ts`). Used as fallback for AFL/NRL and any prop Bovada doesn't list.
+*   **PrizePicks (api.prizepicks.com) — tertiary fallback:** Currently Cloudflare-blocked from Replit IPs; adapter retained behind a 1-hour circuit breaker so it auto-resumes if the gate lifts.
 
 #### Mobile App
 *   **Capacitor (Android):** Wraps the web app into a native Android application.

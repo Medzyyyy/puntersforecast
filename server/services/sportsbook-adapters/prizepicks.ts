@@ -198,14 +198,31 @@ async function fetchFeed(): Promise<CachedFeed> {
   return { fetchedAt: Date.now(), byKey, eventTimes, leaguesPresent };
 }
 
+// Circuit breaker — when PrizePicks is Cloudflare-blocking us (currently the
+// case from Replit datacenter IPs), suppress retries for 1 hour so we don't
+// burn time on every tip-generation pass.
+const CIRCUIT_OPEN_MS = 60 * 60_000;
+let circuitOpenUntil = 0;
+
 async function getCachedFeed(): Promise<CachedFeed> {
   const fresh = cache && Date.now() - cache.fetchedAt < CACHE_TTL_MS;
   if (fresh) return cache!;
+  if (Date.now() < circuitOpenUntil) {
+    throw new Error("circuit open (recent block)");
+  }
   if (inflight) return inflight;
   inflight = (async () => {
     try {
       cache = await fetchFeed();
       return cache;
+    } catch (err: any) {
+      // Open the circuit on auth/throttle errors so we stop hammering.
+      const msg = String(err?.message ?? err);
+      if (/HTTP (401|403|429|503)/.test(msg)) {
+        circuitOpenUntil = Date.now() + CIRCUIT_OPEN_MS;
+        console.log(`[PrizePicks] circuit opened for 1h after ${msg}`);
+      }
+      throw err;
     } finally {
       inflight = null;
     }

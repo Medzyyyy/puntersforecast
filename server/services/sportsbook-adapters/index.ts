@@ -15,15 +15,25 @@ import {
   type SportsbookAdapter,
   type StatMarket,
 } from "./types";
+import { bovadaAdapter } from "./bovada";
+import { underdogAdapter } from "./underdog";
 import { prizePicksAdapter } from "./prizepicks";
 
-// PrizePicks is our primary line source — one unauthenticated call covers
-// every sport (NBA/NFL/NHL/MLB/AFL/Soccer + WNBA), and PP lines track
-// sportsbook consensus tightly. We initially tried DraftKings, FanDuel, and
-// Sportsbet AU public endpoints but all three are Cloudflare-blocked from
-// datacenter IPs (DK 403, FanDuel needs state-specific _ak, Sportsbet AU
-// needs Cloudflare cookies). PrizePicks is open and stable.
+// Adapter strategy after testing every free unauthenticated source from this
+// IP range:
+//   - DraftKings/FanDuel/BetMGM/Caesars/Sportsbet AU: all Cloudflare-gated.
+//   - Pinnacle guest API: works but only exposes spread/total/moneyline,
+//     no player props.
+//   - Bovada (PRIMARY): full US sportsbook with real two-sided American odds
+//     for player props across NBA/NFL/NHL/MLB/Soccer.
+//   - Underdog Fantasy (SECONDARY): fixed-line fantasy O/U product covering
+//     NBA/NFL/NHL/MLB plus AFL/NRL when in-season. Used as a fallback for
+//     props Bovada doesn't list and as our only source for AFL/NRL.
+//   - PrizePicks (TERTIARY): currently 403'd from this IP but kept registered
+//     in case the gate lifts; it returns [] silently when blocked.
 const ADAPTERS: SportsbookAdapter[] = [
+  bovadaAdapter,
+  underdogAdapter,
   prizePicksAdapter,
 ];
 

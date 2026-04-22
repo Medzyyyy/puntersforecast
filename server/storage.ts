@@ -888,8 +888,8 @@ export class DatabaseStorage implements IStorage {
 
   async upsertPlayerPropLines(lines: InsertPlayerPropLine[]): Promise<void> {
     if (lines.length === 0) return;
-    // Wipe + reinsert per (match, bookmaker) so stale offers get cleared.
-    // Group by matchId+bookmaker so we only delete the slices we're about to refresh.
+    // Group by (matchId, bookmaker). We refresh per slice so stale offers
+    // (e.g. a player who was scratched between fetches) don't linger.
     const slices = new Map<string, InsertPlayerPropLine[]>();
     for (const l of lines) {
       const k = `${l.matchId}::${l.bookmaker}`;
@@ -897,17 +897,20 @@ export class DatabaseStorage implements IStorage {
       arr.push(l);
       slices.set(k, arr);
     }
-    for (const [, batch] of slices) {
+    // Wrap the delete+insert per slice in a single transaction so concurrent
+    // readers never observe the "empty" window between the two statements.
+    for (const batch of Array.from(slices.values())) {
       const { matchId, bookmaker } = batch[0];
-      await db.delete(playerPropLines).where(and(
-        eq(playerPropLines.matchId, matchId),
-        eq(playerPropLines.bookmaker, bookmaker),
-      ));
-      // Chunk inserts to avoid hitting parameter limits.
-      const CHUNK = 500;
-      for (let i = 0; i < batch.length; i += CHUNK) {
-        await db.insert(playerPropLines).values(batch.slice(i, i + CHUNK));
-      }
+      await db.transaction(async (tx) => {
+        await tx.delete(playerPropLines).where(and(
+          eq(playerPropLines.matchId, matchId),
+          eq(playerPropLines.bookmaker, bookmaker),
+        ));
+        const CHUNK = 500;
+        for (let i = 0; i < batch.length; i += CHUNK) {
+          await tx.insert(playerPropLines).values(batch.slice(i, i + CHUNK));
+        }
+      });
     }
   }
 

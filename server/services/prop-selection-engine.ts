@@ -131,7 +131,14 @@ export async function generatePropTipForMatch(
       market: s.statType as any,
     }));
 
-    const lineFetch = await fetchLinesForMatch(match, candidateKeys);
+    // Enrich match with resolved team names so adapters can do team-name
+    // lookups against external APIs (Bovada lists events by team name).
+    const enrichedMatch = {
+      ...match,
+      homeTeamName,
+      awayTeamName,
+    } as typeof match & { homeTeamName: string; awayTeamName: string };
+    const lineFetch = await fetchLinesForMatch(enrichedMatch, candidateKeys);
 
     if (lineFetch.bestByKey.size === 0) {
       console.log(
