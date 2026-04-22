@@ -113,7 +113,14 @@ async function trainOne(league: string | null, minSamples: number): Promise<{
 }> {
   const scope = league ?? "__global";
   const rows = await loadGradedTips(league ?? undefined);
+
   if (rows.length < minSamples) {
+    // CRITICAL: when sample count drops below threshold (e.g. window rolls
+    // forward and old graded tips age out, or PUSHes recently dominated),
+    // we MUST delete any pre-existing curve. Otherwise the apply path would
+    // happily keep using a curve trained months ago on a different sample
+    // mix, and the UI would still claim "CAL · LEAGUE" with no support.
+    await deleteCurve(league);
     return { league: scope, trained: false, samples: rows.length, breakpoints: 0, mappingPreview: [] };
   }
 
@@ -150,16 +157,16 @@ async function trainOne(league: string | null, minSamples: number): Promise<{
 export async function trainPropTipCalibration(leagues: string[]): Promise<void> {
   const started = new Date().toISOString();
 
-  // Global curve always trains on the pooled set so we have a sane fallback.
-  const global = await trainOne(null, PROP_TIP_MIN_SAMPLES_PER_LEAGUE);
-  console.log(`[PROP-CALIB] ${JSON.stringify({
-    scope: "global",
-    trainedAt: started,
-    samples: global.samples,
-    breakpoints: global.breakpoints,
-    trained: global.trained,
-    mapping: global.mappingPreview,
-  })}`);
+  // NOTE: per task spec we deliberately do NOT train a pooled cross-league
+  // "global" fallback curve. Calibration is segmented by league; if a league
+  // has fewer than PROP_TIP_MIN_SAMPLES_PER_LEAGUE graded tips we want the
+  // apply path to return raw confidence + the EARLY DAYS indicator, not a
+  // global curve trained mostly on whatever sport currently dominates the
+  // graded pool (e.g. NBA in season). Mixing leagues would silently
+  // mis-calibrate the long tail.
+  // We still proactively delete any leftover global rows from earlier
+  // implementations so the apply path can never accidentally pick one up.
+  await deleteCurve(null);
 
   for (const league of leagues) {
     const r = await trainOne(league, PROP_TIP_MIN_SAMPLES_PER_LEAGUE);
@@ -213,29 +220,25 @@ async function loadCurve(league: string | null): Promise<MappingPoint[]> {
  * Apply calibration to a raw prop-tip confidence (0..100 integer).
  * Returns the calibrated confidence (0..100 integer) plus the scope used.
  *
- * Scope semantics:
+ * Scope semantics (per task #180 spec):
  *   - "league": a league-specific PAV curve was applied
- *   - "global": fell back to the pooled cross-league curve
- *   - "raw":    no curve has enough samples yet — raw value returned unchanged
- *               so the UI can mark this tip as "early days, not yet calibrated"
+ *   - "raw":    this league has fewer than PROP_TIP_MIN_SAMPLES_PER_LEAGUE
+ *               graded tips on record, so we deliberately do NOT calibrate
+ *               and return the raw heuristic value unchanged. The UI shows
+ *               an "EARLY DAYS · UNCALIBRATED" badge in this case.
+ *
+ * We intentionally do not pool a cross-league fallback curve — see comment
+ * in trainPropTipCalibration for the reasoning.
  */
 export async function applyPropTipCalibration(
   league: string,
   rawConfidence: number,
-): Promise<{ calibrated: number; scope: "league" | "global" | "raw" }> {
-  const pIn = clamp01(rawConfidence / 100);
-
+): Promise<{ calibrated: number; scope: "league" | "raw" }> {
   const leagueCurve = await loadCurve(league);
   if (leagueCurve.length > 0) {
+    const pIn = clamp01(rawConfidence / 100);
     const pOut = applyMapping(leagueCurve, pIn);
     return { calibrated: Math.round(pOut * 100), scope: "league" };
   }
-
-  const globalCurve = await loadCurve(null);
-  if (globalCurve.length > 0) {
-    const pOut = applyMapping(globalCurve, pIn);
-    return { calibrated: Math.round(pOut * 100), scope: "global" };
-  }
-
   return { calibrated: rawConfidence, scope: "raw" };
 }

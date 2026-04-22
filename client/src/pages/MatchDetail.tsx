@@ -157,7 +157,7 @@ interface OverviewData {
     odds: number;
     confidence: number;
     rawConfidence: number | null;
-    calibrationScope: 'league' | 'global' | 'raw' | null;
+    calibrationScope: 'league' | 'raw' | null;
     rationale: string;
     playerRecentAvg: number | null;
     predictedValue: number | null; // model's raw projection — used to evaluate user-entered book lines
@@ -1981,15 +1981,6 @@ export default function MatchDetail() {
                         data-testid="badge-calibration-raw"
                       >
                         EARLY DAYS · UNCALIBRATED
-                      </span>
-                    )}
-                    {propTip.calibrationScope === 'global' && (
-                      <span
-                        className="font-mono text-[9px] text-muted-foreground border border-border px-1.5 py-0.5"
-                        title="Calibrated against the cross-league pool — this league does not yet have its own curve."
-                        data-testid="badge-calibration-global"
-                      >
-                        CAL · GLOBAL
                       </span>
                     )}
                     {propTip.calibrationScope === 'league' && (
