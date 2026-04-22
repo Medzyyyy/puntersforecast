@@ -13,6 +13,7 @@ import {
   keyOf,
 } from './sportsbook-adapters';
 import { getEdgeThreshold, normalizePlayerName } from '@shared/prop-thresholds';
+import { applyPropTipCalibration } from './ml/prop-tip-calibration';
 
 /**
  * Pattern-based prop tip engine — now anchored to real bookmaker lines.
@@ -225,7 +226,8 @@ export async function generatePropTipForMatch(
     cleared.sort((a, b) => b.ratio - a.ratio);
     const winner = cleared[0];
 
-    const confidence = confidenceFromEdge(winner.edge, winner.threshold);
+    const rawConfidence = confidenceFromEdge(winner.edge, winner.threshold);
+    const { calibrated, scope } = await applyPropTipCalibration(match.league, rawConfidence);
     const rationale = buildRationale(
       winner.signal,
       winner.bestBook.line,
@@ -241,7 +243,9 @@ export async function generatePropTipForMatch(
       line: winner.bestBook.line,
       pick: winner.pick,
       odds: winner.oddsForPick,
-      confidence,
+      confidence: calibrated,
+      rawConfidence,
+      calibrationScope: scope,
       rationale,
       playerRecentAvg: Math.round(winner.signal.contextAvg * 10) / 10,
       bookmaker: winner.bestBook.bookmaker,
@@ -250,7 +254,7 @@ export async function generatePropTipForMatch(
     await storage.createPropTip(propTip);
     console.log(
       `[PROP-ENGINE] Created prop tip: ${winner.signal.playerName} ${winner.pick} ${winner.bestBook.line} ${winner.signal.statType}` +
-      ` @ ${winner.bestBook.bookmaker} (${winner.oddsForPick > 0 ? '+' : ''}${winner.oddsForPick}, edge ${winner.edge.toFixed(2)}, conf ${confidence}%)`
+      ` @ ${winner.bestBook.bookmaker} (${winner.oddsForPick > 0 ? '+' : ''}${winner.oddsForPick}, edge ${winner.edge.toFixed(2)}, raw ${rawConfidence}% → cal ${calibrated}% [${scope}])`
     );
     return true;
   } catch (error) {

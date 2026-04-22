@@ -13,6 +13,7 @@ import { batchGeneratePredictions } from "./prediction-engine";
 import type { InsertMatch, InsertPrediction, InsertDailyGold } from "@shared/schema";
 import { computeDailyMetrics } from "./services/ml/metrics";
 import { trainAndSaveIsotonic, countGradedSamples, clearCalibrationCache } from "./services/ml/calibration";
+import { trainPropTipCalibration } from "./services/ml/prop-tip-calibration";
 import { trainAllModels } from "./services/ml/trainer";
 import { LEAGUE_ML_CONFIG } from "./services/ml/weight-manager";
 import { computeAllTeamPatterns, computeTeamPatterns } from "./services/team-pattern-calculator";
@@ -2197,6 +2198,16 @@ export function initializeCronJobs() {
     timezone: "UTC",
   });
   console.log("[CRON] Scheduled: ML metrics and calibration daily at 3:00 AM UTC");
+
+  cron.schedule("15 3 * * *", async () => {
+    try {
+      console.log("[CRON] Running nightly prop tip confidence calibration");
+      await trainPropTipCalibration([...STATS_LEAGUES]);
+    } catch (err) {
+      console.error("[CRON] Prop tip calibration failed:", err);
+    }
+  }, { timezone: "UTC" });
+  console.log("[CRON] Scheduled: Prop tip confidence calibration daily at 3:15 AM UTC");
 
   cron.schedule("0 4 * * *", runDailyEloUpdate, {
     timezone: "UTC",

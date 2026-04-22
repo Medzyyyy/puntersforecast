@@ -156,6 +156,8 @@ interface OverviewData {
     pick: string;
     odds: number;
     confidence: number;
+    rawConfidence: number | null;
+    calibrationScope: 'league' | 'global' | 'raw' | null;
     rationale: string;
     playerRecentAvg: number | null;
     predictedValue: number | null; // model's raw projection — used to evaluate user-entered book lines
@@ -1961,7 +1963,7 @@ export default function MatchDetail() {
                   </div>
 
                   {/* Confidence bar */}
-                  <div className="px-4 py-3 border-b border-yellow-400/20 flex items-center gap-4">
+                  <div className="px-4 py-3 border-b border-yellow-400/20 flex items-center gap-4 flex-wrap">
                     <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground shrink-0">CONFIDENCE</span>
                     <div className="flex items-center gap-0.5">
                       {Array.from({ length: 10 }).map((_, i) => (
@@ -1971,7 +1973,34 @@ export default function MatchDetail() {
                         />
                       ))}
                     </div>
-                    <span className="font-mono text-[9px] text-muted-foreground/60">{propTip.confidence}%</span>
+                    <span className="font-mono text-[9px] text-muted-foreground/60" data-testid="text-prop-confidence">{propTip.confidence}%</span>
+                    {propTip.calibrationScope === 'raw' && (
+                      <span
+                        className="font-mono text-[9px] text-muted-foreground border border-border px-1.5 py-0.5"
+                        title="Not yet calibrated — fewer than 50 graded prop tips on record. Shown value is the raw heuristic confidence."
+                        data-testid="badge-calibration-raw"
+                      >
+                        EARLY DAYS · UNCALIBRATED
+                      </span>
+                    )}
+                    {propTip.calibrationScope === 'global' && (
+                      <span
+                        className="font-mono text-[9px] text-muted-foreground border border-border px-1.5 py-0.5"
+                        title="Calibrated against the cross-league pool — this league does not yet have its own curve."
+                        data-testid="badge-calibration-global"
+                      >
+                        CAL · GLOBAL
+                      </span>
+                    )}
+                    {propTip.calibrationScope === 'league' && (
+                      <span
+                        className="font-mono text-[9px] text-muted-foreground border border-border px-1.5 py-0.5"
+                        title={`Calibrated against historical ${match.league} prop tip win rate.`}
+                        data-testid="badge-calibration-league"
+                      >
+                        CAL · {match.league}
+                      </span>
+                    )}
                   </div>
 
                   {/* Recent avg vs line */}

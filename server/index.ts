@@ -227,6 +227,17 @@ app.use((req, res, next) => {
     console.error("[STARTUP] per-league calibration migration error:", error);
   }
 
+  // Schema migration: prop_tips raw_confidence + calibration_scope (Task #180)
+  try {
+    await pool.query(`
+      ALTER TABLE prop_tips ADD COLUMN IF NOT EXISTS raw_confidence integer;
+      ALTER TABLE prop_tips ADD COLUMN IF NOT EXISTS calibration_scope varchar;
+    `);
+    console.log("[STARTUP] prop_tips calibration columns migration complete");
+  } catch (error) {
+    console.error("[STARTUP] prop_tips calibration columns migration error:", error);
+  }
+
   // Schema migration: player_prop_predictions + score_predictions tables
   try {
     await pool.query(`

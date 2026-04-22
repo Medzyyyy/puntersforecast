@@ -501,7 +501,9 @@ export const propTips = pgTable("prop_tips", {
   line: real("line").notNull(), // e.g., 25.5
   pick: varchar("pick").notNull(), // "OVER" or "UNDER"
   odds: integer("odds").notNull(), // American odds for the pick
-  confidence: integer("confidence").notNull(), // AI confidence 50-100
+  confidence: integer("confidence").notNull(), // Calibrated AI confidence 50-100 (the value users see)
+  rawConfidence: integer("raw_confidence"), // Pre-calibration heuristic confidence (57/65/72/78); null for tips emitted before calibration shipped
+  calibrationScope: varchar("calibration_scope"), // "league" = trained on this league's tips; "global" = pooled fallback; "raw" = no calibration applied (insufficient samples)
   rationale: text("rationale").notNull(), // Brief explanation
   playerRecentAvg: real("player_recent_avg"), // Player's recent average for this stat
   bookmaker: varchar("bookmaker"), // Source bookmaker
