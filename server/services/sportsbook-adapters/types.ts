@@ -3,17 +3,11 @@
 // (player, market, line, over_odds, under_odds). Side-by-side line shopping is
 // done by the orchestrator.
 
-export type StatMarket =
-  | "points"
-  | "rebounds"
-  | "assists"
-  | "threes"
-  | "goals"
-  | "shots"
-  | "disposals"
-  | "tackles"
-  | "passes"
-  | "hockeyPts";
+import type { StatType } from "../ml/player-prop-patterns";
+
+// StatMarket is the canonical market identifier and is intentionally aliased to
+// the pattern engine's StatType so the two stay in lock-step at the type level.
+export type StatMarket = StatType;
 
 export interface FetchedPropLine {
   playerNameDisplay: string;

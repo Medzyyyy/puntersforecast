@@ -3,8 +3,9 @@
 // Given a match + the candidate (player, market) pairs the prop selection
 // engine wants lines for, this fans out to every adapter that supports the
 // league, merges results, and returns:
-//   - bestByPlayerMarket: Map<playerNorm:market, BestLine> — picked by shortest
-//     odds on the side we'd take (line-shopping). Used by the selection engine.
+//   - byKey: Map<playerNorm:market, BookOffer[]> — every book's line for that
+//     prop. The selection engine decides the side (OVER/UNDER) first and then
+//     picks the bookmaker offering the shortest odds on that chosen side.
 //   - all: every fetched line (for persistence into player_prop_lines).
 
 import { storage } from "../../storage";
@@ -37,7 +38,7 @@ const ADAPTERS: SportsbookAdapter[] = [
   prizePicksAdapter,
 ];
 
-export interface BestLine {
+export interface BookOffer {
   bookmaker: string;
   line: number;
   overOdds: number;
@@ -50,44 +51,18 @@ export interface CandidateKey {
 }
 
 export interface FetchResult {
-  bestByKey: Map<string, BestLine>;
+  byKey: Map<string, BookOffer[]>;
   all: FetchedPropLine[];
   bookmakers: string[]; // adapters that returned at least one line
+  skippedBookmakers: string[]; // adapters skipped by throttle/window gate
 }
+
+// Match enriched with team display names so adapters can look up events by
+// team name against external APIs.
+export type MatchWithTeams = Match & { homeTeamName: string; awayTeamName: string };
 
 function keyOf(playerNormalized: string, market: string): string {
   return `${playerNormalized}::${market}`;
-}
-
-// Pick the bookmaker that offers the most attractive line for the punter
-// among the adapters that returned a line for this (player, market). We
-// don't yet know which side (over/under) the engine will recommend, so we
-// score by "max of (americanShortest over, americanShortest under)" — the
-// best available price on either side. The selection engine re-applies
-// edge logic on top.
-function pickBest(per: FetchedPropLine[], byBook: Record<string, FetchedPropLine>): BestLine {
-  let best: FetchedPropLine = per[0];
-  let bestScore = Math.max(americanScore(per[0].overOdds), americanScore(per[0].underOdds));
-  for (const l of per) {
-    const score = Math.max(americanScore(l.overOdds), americanScore(l.underOdds));
-    if (score > bestScore) {
-      best = l;
-      bestScore = score;
-    }
-  }
-  // Resolve which book this came from
-  let book = "Unknown";
-  for (const [bm, line] of Object.entries(byBook)) {
-    if (line === best) book = bm;
-  }
-  return { bookmaker: book, line: best.line, overOdds: best.overOdds, underOdds: best.underOdds };
-}
-
-// Higher = more attractive for the bettor (closer to 0 from the negative side,
-// or more positive on the plus side).
-function americanScore(odds: number): number {
-  if (odds > 0) return odds; // +150 better than +120
-  return 100 / Math.abs(odds); // -110 → 0.91, -105 → 0.95
 }
 
 // Filter an adapter's output to just the candidate (player, market) pairs we
@@ -101,34 +76,121 @@ function filterCandidates(
   return lines.filter((l) => wanted.has(keyOf(l.playerNameNormalized, l.market)));
 }
 
+// Spec (task #179) caps fetches at: at most two per match per book per day,
+// scheduled at T-90 ± 10min and T-15 ± 5min before tip-off. This avoids
+// hammering bookmaker endpoints. The two windows give us one early read
+// (after most books post their player props) and one late read just before
+// lineups lock so we use the freshest line.
+const FETCH_WINDOW_T90 = { center: 90, halfMins: 10 };
+const FETCH_WINDOW_T15 = { center: 15, halfMins: 5 };
+const MAX_FETCHES_PER_MATCH_PER_BOOK_PER_DAY = 2;
+
+interface WindowStatus {
+  inWindow: boolean;
+  windowLabel: "T-90" | "T-15" | null;
+  minutesUntilStart: number;
+}
+
+function classifyWindow(startTime: Date, now: Date = new Date()): WindowStatus {
+  const minutesUntilStart = (startTime.getTime() - now.getTime()) / 60_000;
+  if (Math.abs(minutesUntilStart - FETCH_WINDOW_T90.center) <= FETCH_WINDOW_T90.halfMins) {
+    return { inWindow: true, windowLabel: "T-90", minutesUntilStart };
+  }
+  if (Math.abs(minutesUntilStart - FETCH_WINDOW_T15.center) <= FETCH_WINDOW_T15.halfMins) {
+    return { inWindow: true, windowLabel: "T-15", minutesUntilStart };
+  }
+  return { inWindow: false, windowLabel: null, minutesUntilStart };
+}
+
+// Count distinct fetch passes for a given match+bookmaker today (UTC) by
+// reading the persisted lines table. Each fetch pass writes rows with the same
+// fetched_at timestamp, so distinct timestamps = distinct passes.
+async function countFetchesToday(
+  matchId: string,
+  bookmaker: string,
+): Promise<number> {
+  const rows = await storage.getPlayerPropLines(matchId);
+  const startOfUtcDay = new Date();
+  startOfUtcDay.setUTCHours(0, 0, 0, 0);
+  const seen = new Set<number>();
+  for (const r of rows) {
+    if (r.bookmaker !== bookmaker) continue;
+    const t = new Date(r.fetchedAt).getTime();
+    if (t < startOfUtcDay.getTime()) continue;
+    // Group timestamps that fall in the same minute as a single "pass".
+    seen.add(Math.floor(t / 60_000));
+  }
+  return seen.size;
+}
+
 export async function fetchLinesForMatch(
-  match: Match,
+  match: MatchWithTeams,
   candidates: CandidateKey[],
+  options: { force?: boolean } = {},
 ): Promise<FetchResult> {
+  const startTime = match.startTime instanceof Date ? match.startTime : new Date(match.startTime);
   const ctx: AdapterContext = {
     matchId: match.id,
     league: match.league ?? "",
-    homeTeamName: (match as any).homeTeamName ?? (match as any).homeTeam ?? "",
-    awayTeamName: (match as any).awayTeamName ?? (match as any).awayTeam ?? "",
-    startTime: match.startTime instanceof Date ? match.startTime : new Date(match.startTime as any),
+    homeTeamName: match.homeTeamName,
+    awayTeamName: match.awayTeamName,
+    startTime,
   };
 
   const supporting = ADAPTERS.filter((a) => a.supportsLeague(ctx.league));
   if (supporting.length === 0) {
-    return { bestByKey: new Map(), all: [], bookmakers: [] };
+    return { byKey: new Map(), all: [], bookmakers: [], skippedBookmakers: [] };
   }
+
+  // Window gate: outside T-90/T-15 we still serve cached data already in the
+  // DB (callers may rely on previously-fetched lines), but we don't make any
+  // new HTTP calls. options.force bypasses this for ad-hoc / dev runs.
+  const window = classifyWindow(startTime);
+  const allowFetch = options.force || window.inWindow;
+
+  const skipped: string[] = [];
 
   const perAdapterRaw = await Promise.all(
     supporting.map(async (a) => {
+      if (!allowFetch) {
+        skipped.push(a.name);
+        return { name: a.name, lines: [] as FetchedPropLine[], usedNetwork: false };
+      }
       try {
+        const fetchesToday = await countFetchesToday(match.id, a.name);
+        if (fetchesToday >= MAX_FETCHES_PER_MATCH_PER_BOOK_PER_DAY && !options.force) {
+          console.log(
+            `[SportsbookAdapter:${a.name}] daily fetch cap reached for match ${match.id} ` +
+            `(${fetchesToday}/${MAX_FETCHES_PER_MATCH_PER_BOOK_PER_DAY}) — skipping`,
+          );
+          skipped.push(a.name);
+          return { name: a.name, lines: [] as FetchedPropLine[], usedNetwork: false };
+        }
         const lines = await a.fetchLinesForMatch(ctx);
-        return { name: a.name, lines: filterCandidates(lines, candidates) };
-      } catch (err: any) {
-        console.log(`[SportsbookAdapter:${a.name}] error: ${err?.message ?? err}`);
-        return { name: a.name, lines: [] as FetchedPropLine[] };
+        return {
+          name: a.name,
+          lines: filterCandidates(lines, candidates),
+          usedNetwork: true,
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.log(`[SportsbookAdapter:${a.name}] error: ${msg}`);
+        return { name: a.name, lines: [] as FetchedPropLine[], usedNetwork: false };
       }
     }),
   );
+
+  if (window.inWindow) {
+    console.log(
+      `[SportsbookAdapter] match ${match.id} in ${window.windowLabel} fetch window ` +
+      `(${window.minutesUntilStart.toFixed(0)}min to start)`,
+    );
+  } else if (!options.force) {
+    console.log(
+      `[SportsbookAdapter] match ${match.id} outside fetch windows ` +
+      `(${window.minutesUntilStart.toFixed(0)}min to start) — using cached lines only`,
+    );
+  }
 
   // Persist all fetched lines for audit / API enrichment downstream.
   const allInserts = perAdapterRaw.flatMap(({ name, lines }) =>
@@ -146,33 +208,96 @@ export async function fetchLinesForMatch(
   if (allInserts.length > 0) {
     try {
       await storage.upsertPlayerPropLines(allInserts);
-    } catch (err: any) {
-      console.log(`[SportsbookAdapter] upsert failed: ${err?.message ?? err}`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.log(`[SportsbookAdapter] upsert failed: ${msg}`);
     }
   }
 
-  // Build per-(player,market) → adapter → line map
-  const grouped = new Map<string, Record<string, FetchedPropLine>>();
-  for (const { name, lines } of perAdapterRaw) {
+  // If no fresh fetches happened (outside-window or all books capped), fall
+  // back to the most recent cached lines persisted for this match.
+  let livePerBook: Array<{ name: string; lines: FetchedPropLine[] }> = perAdapterRaw;
+  const anyLive = perAdapterRaw.some((r) => r.lines.length > 0);
+  if (!anyLive) {
+    const cached = await storage.getPlayerPropLines(match.id, 24 * 60); // last 24h
+    if (cached.length > 0) {
+      const byBook = new Map<string, FetchedPropLine[]>();
+      for (const r of cached) {
+        const list = byBook.get(r.bookmaker) ?? [];
+        list.push({
+          playerNameDisplay: r.playerNameDisplay,
+          playerNameNormalized: r.playerNameNormalized,
+          market: r.market as StatMarket,
+          line: r.line,
+          overOdds: r.overOdds,
+          underOdds: r.underOdds,
+        });
+        byBook.set(r.bookmaker, list);
+      }
+      livePerBook = Array.from(byBook.entries()).map(([name, lines]) => ({
+        name,
+        lines: filterCandidates(lines, candidates),
+      }));
+    }
+  }
+
+  // Build per-(player,market) → BookOffer[] map. The engine will decide the
+  // side first and then pick the book with the best price on that side.
+  const byKey = new Map<string, BookOffer[]>();
+  for (const { name, lines } of livePerBook) {
     for (const l of lines) {
       const k = keyOf(l.playerNameNormalized, l.market);
-      const slot = grouped.get(k) ?? {};
-      slot[name] = l;
-      grouped.set(k, slot);
+      const offers = byKey.get(k) ?? [];
+      offers.push({ bookmaker: name, line: l.line, overOdds: l.overOdds, underOdds: l.underOdds });
+      byKey.set(k, offers);
     }
   }
 
-  const bestByKey = new Map<string, BestLine>();
-  grouped.forEach((byBook, k) => {
-    const arr: FetchedPropLine[] = Object.values(byBook);
-    bestByKey.set(k, pickBest(arr, byBook));
-  });
-
   return {
-    bestByKey,
-    all: perAdapterRaw.flatMap((r) => r.lines),
-    bookmakers: perAdapterRaw.filter((r) => r.lines.length > 0).map((r) => r.name),
+    byKey,
+    all: livePerBook.flatMap((r) => r.lines),
+    bookmakers: livePerBook.filter((r) => r.lines.length > 0).map((r) => r.name),
+    skippedBookmakers: skipped,
   };
+}
+
+// Higher = more attractive for the bettor on the given side.
+// e.g. -110 → 0.91, -105 → 0.95, +120 → 120.
+export function americanScore(odds: number): number {
+  if (odds > 0) return odds;
+  return 100 / Math.abs(odds);
+}
+
+// Side-aware book picker: among offers for a single (player, market), pick
+// the bookmaker whose price on the chosen side is most attractive. Ties
+// (same odds) are broken by line: for OVER prefer the *lower* line, for
+// UNDER prefer the *higher* line. Final tiebreak is bookmaker name (stable).
+export function pickBookForSide(
+  offers: BookOffer[],
+  side: "OVER" | "UNDER",
+): BookOffer {
+  if (offers.length === 0) {
+    throw new Error("pickBookForSide called with empty offers");
+  }
+  const sorted = [...offers].sort((a, b) => {
+    const oddsA = side === "OVER" ? a.overOdds : a.underOdds;
+    const oddsB = side === "OVER" ? b.overOdds : b.underOdds;
+    const scoreDiff = americanScore(oddsB) - americanScore(oddsA);
+    if (scoreDiff !== 0) return scoreDiff;
+    // Line tiebreak — punter-friendly direction
+    const lineDiff = side === "OVER" ? a.line - b.line : b.line - a.line;
+    if (lineDiff !== 0) return lineDiff;
+    return a.bookmaker.localeCompare(b.bookmaker);
+  });
+  return sorted[0];
+}
+
+// Median line across books — used by the engine to compute the side-agnostic
+// "consensus" edge before it knows which book it'll pick.
+export function consensusLine(offers: BookOffer[]): number {
+  const sorted = [...offers].map((o) => o.line).sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
 }
 
 export { keyOf };

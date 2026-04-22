@@ -4,7 +4,14 @@ import {
   getPlayerPropSignals,
   type PlayerPropPattern,
 } from './ml/player-prop-patterns';
-import { fetchLinesForMatch, type BestLine, keyOf } from './sportsbook-adapters';
+import {
+  fetchLinesForMatch,
+  pickBookForSide,
+  consensusLine,
+  type BookOffer,
+  type MatchWithTeams,
+  keyOf,
+} from './sportsbook-adapters';
 import { getEdgeThreshold, normalizePlayerName } from '@shared/prop-thresholds';
 
 /**
@@ -71,10 +78,10 @@ function buildRationale(signal: PlayerPropPattern, line: number, projection: num
 
 interface ScoredCandidate {
   signal: PlayerPropPattern;
-  best: BestLine;
-  edge: number;          // signed, in stat units
+  bestBook: BookOffer;   // book chosen by side-aware arbitration
+  edge: number;          // signed, in stat units (projection - chosen book's line)
   pick: 'OVER' | 'UNDER';
-  oddsForPick: number;   // American odds for the side we're taking
+  oddsForPick: number;   // American odds for the side we're taking, at chosen book
   threshold: number;
   ratio: number;         // |edge| / threshold — used for tiebreak
 }
@@ -128,40 +135,53 @@ export async function generatePropTipForMatch(
     // Fetch real lines from sportsbook public APIs for just these candidates.
     const candidateKeys = candidates.map((s) => ({
       playerNameNormalized: normalizePlayerName(s.playerName),
-      market: s.statType as any,
+      market: s.statType,
     }));
 
     // Enrich match with resolved team names so adapters can do team-name
     // lookups against external APIs (Bovada lists events by team name).
-    const enrichedMatch = {
+    const enrichedMatch: MatchWithTeams = {
       ...match,
       homeTeamName,
       awayTeamName,
-    } as typeof match & { homeTeamName: string; awayTeamName: string };
+    };
     const lineFetch = await fetchLinesForMatch(enrichedMatch, candidateKeys);
 
-    if (lineFetch.bestByKey.size === 0) {
+    if (lineFetch.byKey.size === 0) {
       console.log(
         `[PROP-ENGINE] No real bookmaker lines available for ${matchId} (${match.league}) — abstaining. ` +
-        `Books tried: ${lineFetch.bookmakers.length === 0 ? 'none returned data' : lineFetch.bookmakers.join(', ')}`
+        `Books returning data: ${lineFetch.bookmakers.length === 0 ? 'none' : lineFetch.bookmakers.join(', ')}` +
+        (lineFetch.skippedBookmakers.length > 0 ? ` (skipped: ${lineFetch.skippedBookmakers.join(', ')})` : '')
       );
       return false;
     }
 
     // Score every candidate that has a real line.
+    // For each candidate we:
+    //   1. Compute the side (OVER/UNDER) using the *consensus* line across all
+    //      books that posted this prop, so the side decision isn't biased by
+    //      whichever book happened to sort first.
+    //   2. Pick the bookmaker offering the best price on that chosen side.
+    //   3. Recompute the edge against that chosen book's actual line.
     const scored: ScoredCandidate[] = [];
     for (const s of candidates) {
       const k = keyOf(normalizePlayerName(s.playerName), s.statType);
-      const best = lineFetch.bestByKey.get(k);
-      if (!best) continue;
+      const offers = lineFetch.byKey.get(k);
+      if (!offers || offers.length === 0) continue;
+
       const projection = s.contextAvg;
-      const edge = projection - best.line;
+      const consensus = consensusLine(offers);
+      const consensusEdge = projection - consensus;
+      const pick = pickFromEdge(consensusEdge);
+
+      // Side-aware book pick: shortest odds on the side we're actually taking.
+      const bestBook = pickBookForSide(offers, pick);
+      const edge = projection - bestBook.line;
+      const oddsForPick = pick === 'OVER' ? bestBook.overOdds : bestBook.underOdds;
       const threshold = getEdgeThreshold(s.statType);
-      const pick = pickFromEdge(edge);
-      const oddsForPick = pick === 'OVER' ? best.overOdds : best.underOdds;
       scored.push({
         signal: s,
-        best,
+        bestBook,
         edge,
         pick,
         oddsForPick,
@@ -181,7 +201,7 @@ export async function generatePropTipForMatch(
       const closest = scored.sort((a, b) => b.ratio - a.ratio)[0];
       console.log(
         `[PROP-ENGINE] Best candidate (${closest.signal.playerName} ${closest.signal.statType}: ` +
-        `proj ${closest.signal.contextAvg.toFixed(1)} vs ${closest.best.bookmaker} line ${closest.best.line}, ` +
+        `proj ${closest.signal.contextAvg.toFixed(1)} vs ${closest.bestBook.bookmaker} line ${closest.bestBook.line}, ` +
         `edge ${closest.edge.toFixed(2)}) is inside abstain threshold ${closest.threshold} for ${matchId} — no tip`
       );
       return false;
@@ -194,29 +214,29 @@ export async function generatePropTipForMatch(
     const confidence = confidenceFromEdge(winner.edge, winner.threshold);
     const rationale = buildRationale(
       winner.signal,
-      winner.best.line,
+      winner.bestBook.line,
       winner.signal.contextAvg,
       winner.edge,
-      winner.best.bookmaker,
+      winner.bestBook.bookmaker,
     );
 
     const propTip: InsertPropTip = {
       matchId,
       playerName: winner.signal.playerName,
       market: winner.signal.statType,
-      line: winner.best.line,
+      line: winner.bestBook.line,
       pick: winner.pick,
       odds: winner.oddsForPick,
       confidence,
       rationale,
       playerRecentAvg: Math.round(winner.signal.contextAvg * 10) / 10,
-      bookmaker: winner.best.bookmaker,
+      bookmaker: winner.bestBook.bookmaker,
     };
 
     await storage.createPropTip(propTip);
     console.log(
-      `[PROP-ENGINE] Created prop tip: ${winner.signal.playerName} ${winner.pick} ${winner.best.line} ${winner.signal.statType}` +
-      ` @ ${winner.best.bookmaker} (${winner.oddsForPick > 0 ? '+' : ''}${winner.oddsForPick}, edge ${winner.edge.toFixed(2)}, conf ${confidence}%)`
+      `[PROP-ENGINE] Created prop tip: ${winner.signal.playerName} ${winner.pick} ${winner.bestBook.line} ${winner.signal.statType}` +
+      ` @ ${winner.bestBook.bookmaker} (${winner.oddsForPick > 0 ? '+' : ''}${winner.oddsForPick}, edge ${winner.edge.toFixed(2)}, conf ${confidence}%)`
     );
     return true;
   } catch (error) {
