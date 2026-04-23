@@ -328,6 +328,40 @@ export async function getSBRSignalsForMatch(
   return null;
 }
 
+// American odds → implied probability (with vig still in).
+function americanToImpliedProb(odds: number | null | undefined): number | null {
+  if (odds == null || !Number.isFinite(odds) || odds === 0) return null;
+  return odds > 0 ? 100 / (odds + 100) : -odds / (-odds + 100);
+}
+
+// Two-way no-vig: strip the bookmaker margin so home% + away% = 100.
+function noVigPair(homeOdds: number | null, awayOdds: number | null): { home: number; away: number } | null {
+  const ph = americanToImpliedProb(homeOdds);
+  const pa = americanToImpliedProb(awayOdds);
+  if (ph == null || pa == null) return null;
+  const total = ph + pa;
+  if (total <= 0) return null;
+  return { home: ph / total, away: pa / total };
+}
+
+// Key numbers (margins where games most often land). Crossing one of these
+// when the line moves is a much bigger deal than a normal half-point shift.
+const KEY_NUMBERS_BY_LEAGUE: Record<string, number[]> = {
+  NFL: [3, 7, 10],
+  NCAAF: [3, 7, 10],
+  NBA: [5, 7, 9],
+  NCAAB: [5, 7, 9],
+};
+
+function keyNumbersCrossed(league: string, openSpread: number | null, currentSpread: number | null): number[] {
+  if (openSpread == null || currentSpread == null) return [];
+  const keys = KEY_NUMBERS_BY_LEAGUE[league];
+  if (!keys) return [];
+  const lo = Math.min(Math.abs(openSpread), Math.abs(currentSpread));
+  const hi = Math.max(Math.abs(openSpread), Math.abs(currentSpread));
+  return keys.filter((k) => lo < k && k <= hi);
+}
+
 // Build a compact prompt block summarizing SBR signals for the verdict prompt.
 // Returns "" when nothing useful is available so callers can drop it cleanly.
 export function formatSBRSignalsForPrompt(
@@ -398,6 +432,44 @@ export function formatSBRSignalsForPrompt(
       if (consensusSpread != null) parts.push(`spread ${homeTeamName} ${consensusSpread > 0 ? "+" : ""}${consensusSpread}`);
       if (consensusTotal != null) parts.push(`total ${consensusTotal}`);
       lines.push(`MARKET CONSENSUS (median across ${signals.books.length} books): ${parts.join(", ")}`);
+    }
+
+    // No-vig fair win % from consensus moneylines. Gives the verdict a real
+    // baseline (market's true expectation) instead of an even-money assumption.
+    const consensusHomeML = median(signals.books.map((b) => b.homeMoneyLine));
+    const consensusAwayML = median(signals.books.map((b) => b.awayMoneyLine));
+    const noVig = noVigPair(consensusHomeML, consensusAwayML);
+    if (noVig) {
+      lines.push(`MARKET-IMPLIED WIN PROB (no-vig): ${homeTeamName} ${(noVig.home * 100).toFixed(1)}% | ${awayTeamName} ${(noVig.away * 100).toFixed(1)}%`);
+    }
+
+    // Soft-line outliers: any book ≥1 pt off the consensus spread is a
+    // price-shopping opportunity worth surfacing.
+    if (consensusSpread != null) {
+      const outliers = signals.books
+        .filter((b) => b.homeSpread != null && Math.abs(b.homeSpread - consensusSpread) >= 1.0)
+        .map((b) => ({ book: b.bookmaker, spread: b.homeSpread as number, diff: (b.homeSpread as number) - consensusSpread }));
+      if (outliers.length > 0) {
+        const fmtBook = (o: { book: string; spread: number; diff: number }) => {
+          const side = o.diff > 0 ? awayTeamName : homeTeamName;
+          return `${o.book} (${homeTeamName} ${o.spread > 0 ? "+" : ""}${o.spread.toFixed(1)} → soft on ${side})`;
+        };
+        lines.push(`SOFT-LINE OUTLIERS: ${outliers.map(fmtBook).join("; ")}`);
+      }
+    }
+  }
+
+  // Key-number crossing: spread that moved across 3/7/10 (NFL/NCAAF) or 5/7/9
+  // (NBA/NCAAB) is a much stronger market signal than a normal half-point shift.
+  // Derive opening from current minus the aggregated movement we already have.
+  if (signals.movement.spreadMoveHome != null) {
+    const currentConsensus = median(signals.books.map((b) => b.homeSpread));
+    if (currentConsensus != null) {
+      const openConsensus = currentConsensus - signals.movement.spreadMoveHome;
+      const crossed = keyNumbersCrossed(signals.league, openConsensus, currentConsensus);
+      if (crossed.length > 0) {
+        lines.push(`KEY-NUMBER CROSSING: spread crossed ${crossed.join(", ")} (open ${openConsensus.toFixed(1)} → current ${currentConsensus.toFixed(1)}) — significant in ${signals.league}`);
+      }
     }
   }
 

@@ -3298,6 +3298,9 @@ TASK: Generate a prediction with the following structure:
      - Sharp/public divergence: "line moved 1.5 toward Denver but only 38% of tickets are on them — that's sharp money on the dog"
      - Line movement: "the total opened at 224.5 and is now 229 — books are chasing over money"
      - Lopsided public: "78% of public tickets on the Lakers and the line still hasn't moved — books are happy to take that side"
+     - Market-implied prob vs our model: "market is pricing the Heat at 47% and our model has them at 56% — that's a 9-point edge"
+     - Key-number crossing: "spread crossed 3 from -2.5 to -3.5 — that half-point swing changes the whole cover math in the NFL"
+     - Soft-line outliers: "DraftKings still has Boston -5.5 while the rest of the market sits on -7 — that's the price to grab"
    ✓ Cite a real injury, lineup change, or pitcher matchup from the data above
 
    STRUCTURE TO AVOID (rejected on sight):
