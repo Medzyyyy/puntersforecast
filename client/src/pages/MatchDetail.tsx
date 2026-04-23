@@ -1500,77 +1500,8 @@ export default function MatchDetail() {
             </div>
           )}
 
-          {/* ── SPREAD PICK (model-derived projection — premium only) ── */}
-          {canSeePremium && spreadPred && !isFinal && !isMLB && !isAFL && (() => {
-            const spreadLine = spreadPred.marketSpreadLine;
-            const predictedMargin = spreadPred.predictedSpread;
-
-            if (spreadLine !== null) {
-              const aiSpreadPick = predictedMargin < spreadLine ? 'HOME' : predictedMargin > spreadLine ? 'AWAY' : null;
-              if (!aiSpreadPick) return null;
-              const coverTeam = aiSpreadPick === 'HOME' ? match.homeTeam : match.awayTeam;
-              const coverShort = coverTeam.split(' ').pop();
-              const coverColor = aiSpreadPick === 'HOME' ? 'text-team-home' : 'text-team-away';
-              const spreadDisplay = aiSpreadPick === 'HOME'
-                ? (spreadLine <= 0 ? spreadLine.toFixed(1) : `+${spreadLine.toFixed(1)}`)
-                : (spreadLine >= 0 ? `-${spreadLine.toFixed(1)}` : `+${Math.abs(spreadLine).toFixed(1)}`);
-              const projFavoredTeam = predictedMargin < 0 ? match.homeTeam : match.awayTeam;
-              const projMarginAbs = Math.abs(predictedMargin);
-              return (
-                <div className="border-2 border-border" data-testid="spread-pick-section">
-                  <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
-                    <Target className="w-3 h-3 text-muted-foreground" />
-                    <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">SPREAD PICK</span>
-                  </div>
-                  <div className="px-4 py-3 flex items-center gap-4 flex-wrap" data-testid="spread-pick">
-                    <div>
-                      <span className={`font-mono font-black text-xl ${coverColor}`}>{coverShort}</span>
-                      <span className="font-mono text-lg font-bold text-muted-foreground ml-1.5">{spreadDisplay}</span>
-                      <span className="font-mono text-[10px] text-muted-foreground ml-2 tracking-widest">→ COVER</span>
-                    </div>
-                    <div className="flex items-center gap-3 ml-auto">
-                      <span className="font-mono text-[9px] text-muted-foreground">
-                        model: {projFavoredTeam.split(' ').pop()} -{projMarginAbs.toFixed(1)}
-                      </span>
-                      {spreadPred.spreadConfidence != null && (
-                        <span className="font-mono text-[9px] text-muted-foreground">
-                          {spreadPred.spreadConfidence}% conf
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            } else {
-              if (predictedMargin === 0) return null;
-              const projFavoredTeam = predictedMargin < 0 ? match.homeTeam : match.awayTeam;
-              const projMarginAbs = Math.abs(predictedMargin);
-              const projColor = predictedMargin < 0 ? 'text-team-home' : 'text-team-away';
-              return (
-                <div className="border-2 border-border" data-testid="spread-pick-section">
-                  <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
-                    <Target className="w-3 h-3 text-muted-foreground" />
-                    <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">PROJECTED MARGIN</span>
-                  </div>
-                  <div className="px-4 py-3 flex items-center gap-4 flex-wrap" data-testid="spread-pick">
-                    <div>
-                      <span className={`font-mono font-black text-xl ${projColor}`}>{projFavoredTeam.split(' ').pop()}</span>
-                      <span className="font-mono text-lg font-bold text-muted-foreground ml-1.5">-{projMarginAbs.toFixed(1)}</span>
-                      <span className="font-mono text-[10px] text-muted-foreground ml-2 tracking-widest">projected</span>
-                    </div>
-                    {spreadPred.spreadConfidence != null && (
-                      <div className="font-mono text-[9px] text-muted-foreground ml-auto">
-                        {spreadPred.spreadConfidence}% conf
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            }
-          })()}
-
           {/* ── PREMIUM ACCESS ZONE ───────────────────────── */}
-          {canSeePremium && (signalData || prediction || propTip) && (
+          {canSeePremium && (signalData || prediction || propTip || (spreadPred && !isFinal && !isMLB && !isAFL)) && (
             <div className="border-2 border-yellow-400/70 bg-yellow-400/[0.03]" data-testid="premium-zone">
 
               {/* Zone header */}
@@ -1611,6 +1542,75 @@ export default function MatchDetail() {
                   ))}
                 </div>
               </div>
+
+              {/* ── SPREAD PICK / PROJECTED MARGIN ──────── */}
+              {spreadPred && !isFinal && !isMLB && !isAFL && (() => {
+                const spreadLine = spreadPred.marketSpreadLine;
+                const predictedMargin = spreadPred.predictedSpread;
+
+                if (spreadLine !== null) {
+                  const aiSpreadPick = predictedMargin < spreadLine ? 'HOME' : predictedMargin > spreadLine ? 'AWAY' : null;
+                  if (!aiSpreadPick) return null;
+                  const coverTeam = aiSpreadPick === 'HOME' ? match.homeTeam : match.awayTeam;
+                  const coverShort = coverTeam.split(' ').pop();
+                  const coverColor = aiSpreadPick === 'HOME' ? 'text-team-home' : 'text-team-away';
+                  const spreadDisplay = aiSpreadPick === 'HOME'
+                    ? (spreadLine <= 0 ? spreadLine.toFixed(1) : `+${spreadLine.toFixed(1)}`)
+                    : (spreadLine >= 0 ? `-${spreadLine.toFixed(1)}` : `+${Math.abs(spreadLine).toFixed(1)}`);
+                  const projFavoredTeam = predictedMargin < 0 ? match.homeTeam : match.awayTeam;
+                  const projMarginAbs = Math.abs(predictedMargin);
+                  return (
+                    <div data-testid="spread-pick-section">
+                      <div className="px-4 py-2.5 border-b border-yellow-400/20 bg-muted/10 flex items-center gap-2">
+                        <Target className="w-3 h-3 text-muted-foreground" />
+                        <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">SPREAD PICK</span>
+                      </div>
+                      <div className="px-4 py-3 flex items-center gap-4 flex-wrap" data-testid="spread-pick">
+                        <div>
+                          <span className={`font-mono font-black text-xl ${coverColor}`}>{coverShort}</span>
+                          <span className="font-mono text-lg font-bold text-muted-foreground ml-1.5">{spreadDisplay}</span>
+                          <span className="font-mono text-[10px] text-muted-foreground ml-2 tracking-widest">→ COVER</span>
+                        </div>
+                        <div className="flex items-center gap-3 ml-auto">
+                          <span className="font-mono text-[9px] text-muted-foreground">
+                            model: {projFavoredTeam.split(' ').pop()} -{projMarginAbs.toFixed(1)}
+                          </span>
+                          {spreadPred.spreadConfidence != null && (
+                            <span className="font-mono text-[9px] text-muted-foreground">
+                              {spreadPred.spreadConfidence}% conf
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                } else {
+                  if (predictedMargin === 0) return null;
+                  const projFavoredTeam = predictedMargin < 0 ? match.homeTeam : match.awayTeam;
+                  const projMarginAbs = Math.abs(predictedMargin);
+                  const projColor = predictedMargin < 0 ? 'text-team-home' : 'text-team-away';
+                  return (
+                    <div data-testid="spread-pick-section">
+                      <div className="px-4 py-2.5 border-b border-yellow-400/20 bg-muted/10 flex items-center gap-2">
+                        <Target className="w-3 h-3 text-muted-foreground" />
+                        <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">PROJECTED MARGIN</span>
+                      </div>
+                      <div className="px-4 py-3 flex items-center gap-4 flex-wrap" data-testid="spread-pick">
+                        <div>
+                          <span className={`font-mono font-black text-xl ${projColor}`}>{projFavoredTeam.split(' ').pop()}</span>
+                          <span className="font-mono text-lg font-bold text-muted-foreground ml-1.5">-{projMarginAbs.toFixed(1)}</span>
+                          <span className="font-mono text-[10px] text-muted-foreground ml-2 tracking-widest">projected</span>
+                        </div>
+                        {spreadPred.spreadConfidence != null && (
+                          <div className="font-mono text-[9px] text-muted-foreground ml-auto">
+                            {spreadPred.spreadConfidence}% conf
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
+              })()}
 
               {/* ── BETTING SIGNAL ──────────────────────── */}
               {signalData && (
