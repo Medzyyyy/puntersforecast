@@ -14,7 +14,7 @@ function calculatePayout(stake: number, americanOdds: number): number {
 }
 
 // Calculate combined odds for parlay
-function calculateParlayOdds(odds: number[]): number {
+export function calculateParlayOdds(odds: number[]): number {
   // Convert American odds to decimal, multiply, convert back
   let decimalProduct = 1;
   

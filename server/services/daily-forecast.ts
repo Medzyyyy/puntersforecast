@@ -2,6 +2,7 @@ import { db } from '../db';
 import { matches, predictions, spreadPredictions, propTips, playerPropLines, teams } from '@shared/schema';
 import { and, eq, gte, lte, inArray, asc } from 'drizzle-orm';
 import { SUPPORTED_PROP_LEAGUES } from './ml/player-prop-patterns';
+import { calculateParlayOdds } from './betting-lab';
 
 const ALLOWED_LEAGUES = SUPPORTED_PROP_LEAGUES;
 const MIN_WINNER_CONFIDENCE = 65;
@@ -81,15 +82,6 @@ function americanOddsToDecimal(american: number): number {
   return american > 0 ? american / 100 + 1 : 100 / Math.abs(american) + 1;
 }
 
-function decimalToAmericanOdds(decimal: number): number {
-  if (decimal >= 2) return Math.round((decimal - 1) * 100);
-  return Math.round(-100 / (decimal - 1));
-}
-
-function computeCombinedAmericanOdds(americanOdds: number[]): number {
-  const decimalProduct = americanOdds.reduce((acc, o) => acc * americanOddsToDecimal(o), 1);
-  return decimalToAmericanOdds(decimalProduct);
-}
 
 function rankSecondaryProps(
   lines: typeof playerPropLines.$inferSelect[],
@@ -201,7 +193,8 @@ function pickParlayLegs(featured: DailyForecastMatch[]): DailyForecastParlay | n
 
   if (legs.length < PARLAY_MIN_LEGS) return null;
 
-  const combinedAmerican = computeCombinedAmericanOdds(legs.map(l => l.american_odds));
+  // Reuse the same parlay odds math the rest of the system uses (server/services/betting-lab.ts).
+  const combinedAmerican = calculateParlayOdds(legs.map(l => l.american_odds));
   const combinedProb = legs.reduce((acc, l) => acc * (l.confidence / 100), 1);
 
   return {

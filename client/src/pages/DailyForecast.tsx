@@ -225,16 +225,23 @@ function MatchCard({ match }: { match: DailyMatch }) {
             </div>
           </div>
 
-          {match.player_props.length > 0 && (
-            <div className="space-y-2">
-              <div className="text-xs text-muted-foreground font-mono uppercase tracking-wide">
-                Player Props
-              </div>
-              {match.player_props.map((p, i) => (
-                <PropRow key={`${p.player_name}-${p.market}-${i}`} prop={p} matchId={match.match_id} />
-              ))}
+          <div className="space-y-2">
+            <div className="text-xs text-muted-foreground font-mono uppercase tracking-wide">
+              Player Props
             </div>
-          )}
+            {match.player_props.length > 0 ? (
+              match.player_props.map((p, i) => (
+                <PropRow key={`${p.player_name}-${p.market}-${i}`} prop={p} matchId={match.match_id} />
+              ))
+            ) : (
+              <div
+                className="rounded-md border border-border p-3 text-xs text-muted-foreground italic"
+                data-testid={`text-no-props-${match.match_id}`}
+              >
+                No props available for this match yet.
+              </div>
+            )}
+          </div>
         </CardContent>
       </Card>
     </Link>
