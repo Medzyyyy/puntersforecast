@@ -1976,6 +1976,51 @@ export default function MatchDetail() {
                 </div>
               )}
 
+              {/* ── PLAYER PROP SIGNALS ──────────────────── */}
+              {playerPropsData?.hasData && playerPropsData.activeSignals.length > 0 && (
+                <div className="border-t border-yellow-400/20" data-testid="player-prop-signals-section">
+                  <div className="px-4 py-2.5 border-b border-yellow-400/20 bg-muted/10 flex items-center gap-2">
+                    <Activity className="w-3 h-3 text-muted-foreground" />
+                    <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">PLAYER PROP SIGNALS</span>
+                  </div>
+                  <div className="p-4 space-y-1.5">
+                    {playerPropsData.activeSignals.map((signal, i) => {
+                      const isHot = signal.patternType === 'hot' || signal.patternType === 'home_boost' || signal.patternType === 'away_boost' || signal.patternType === 'btb_boost';
+                      const isCold = signal.patternType === 'cold' || signal.patternType === 'home_decline' || signal.patternType === 'away_decline' || signal.patternType === 'btb_decline';
+                      const Icon = isHot ? Flame : isCold ? Wind : Activity;
+                      const signalColor = isHot ? 'text-team-home' : isCold ? 'text-team-away' : 'text-muted-foreground';
+                      const pctAbs = Math.abs(signal.pctChange * 100);
+                      const statLabel = signal.statType === 'points' ? 'PTS' : signal.statType === 'rebounds' ? 'REB' : signal.statType === 'assists' ? 'AST' : 'TPM';
+                      return (
+                        <div
+                          key={`${signal.playerName}-${i}`}
+                          className="flex items-center gap-2 p-2 border border-border"
+                          data-testid={`prop-signal-${i}`}
+                        >
+                          <Icon className={`w-3 h-3 shrink-0 ${signalColor}`} />
+                          <div className="flex-1 min-w-0">
+                            <span className="font-mono font-bold text-xs">{signal.playerName}</span>
+                            <span className="font-mono text-xs text-muted-foreground ml-1.5">{signal.patternLabel}</span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-mono text-[9px] text-muted-foreground">{statLabel}</span>
+                            <span className={`font-mono text-xs font-bold ${signalColor}`}>
+                              {signal.contextAvg.toFixed(1)}
+                              <span className="text-muted-foreground font-normal text-[9px] ml-0.5">
+                                ({isHot ? '+' : '-'}{pctAbs.toFixed(0)}%)
+                              </span>
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    <p className="font-mono text-[9px] text-muted-foreground/50 mt-0.5">
+                      {playerPropsData.activeSignals.length} active signal{playerPropsData.activeSignals.length !== 1 ? 's' : ''} · season avg → context avg
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {/* ── PROP TIP ────────────────────────────── */}
               {!propTip && (
                 <div className="border-t border-yellow-400/20 px-4 py-6" data-testid="prop-tip-empty">
@@ -2107,51 +2152,6 @@ export default function MatchDetail() {
                 </div>
               )}
 
-            </div>
-          )}
-
-          {/* ── PLAYER PROP SIGNALS ───────────────────────── */}
-          {canSeePremium && playerPropsData?.hasData && playerPropsData.activeSignals.length > 0 && (
-            <div className="border-2 border-border" data-testid="player-prop-signals-section">
-              <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
-                <Activity className="w-3 h-3 text-muted-foreground" />
-                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">PLAYER PROP SIGNALS</span>
-              </div>
-              <div className="p-4 space-y-1.5">
-                {playerPropsData.activeSignals.map((signal, i) => {
-                  const isHot = signal.patternType === 'hot' || signal.patternType === 'home_boost' || signal.patternType === 'away_boost' || signal.patternType === 'btb_boost';
-                  const isCold = signal.patternType === 'cold' || signal.patternType === 'home_decline' || signal.patternType === 'away_decline' || signal.patternType === 'btb_decline';
-                  const Icon = isHot ? Flame : isCold ? Wind : Activity;
-                  const signalColor = isHot ? 'text-team-home' : isCold ? 'text-team-away' : 'text-muted-foreground';
-                  const pctAbs = Math.abs(signal.pctChange * 100);
-                  const statLabel = signal.statType === 'points' ? 'PTS' : signal.statType === 'rebounds' ? 'REB' : signal.statType === 'assists' ? 'AST' : 'TPM';
-                  return (
-                    <div
-                      key={`${signal.playerName}-${i}`}
-                      className="flex items-center gap-2 p-2 border border-border"
-                      data-testid={`prop-signal-${i}`}
-                    >
-                      <Icon className={`w-3 h-3 shrink-0 ${signalColor}`} />
-                      <div className="flex-1 min-w-0">
-                        <span className="font-mono font-bold text-xs">{signal.playerName}</span>
-                        <span className="font-mono text-xs text-muted-foreground ml-1.5">{signal.patternLabel}</span>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-mono text-[9px] text-muted-foreground">{statLabel}</span>
-                        <span className={`font-mono text-xs font-bold ${signalColor}`}>
-                          {signal.contextAvg.toFixed(1)}
-                          <span className="text-muted-foreground font-normal text-[9px] ml-0.5">
-                            ({isHot ? '+' : '-'}{pctAbs.toFixed(0)}%)
-                          </span>
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-                <p className="font-mono text-[9px] text-muted-foreground/50 mt-0.5">
-                  {playerPropsData.activeSignals.length} active signal{playerPropsData.activeSignals.length !== 1 ? 's' : ''} · season avg → context avg
-                </p>
-              </div>
             </div>
           )}
 
