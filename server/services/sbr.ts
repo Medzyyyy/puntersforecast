@@ -376,7 +376,7 @@ export function formatSBRSignalsForPrompt(
     c.homeMoneyLinePct != null || c.homeSpreadPct != null || c.overPct != null;
   if (hasConsensus) {
     const fmt = (n: number | null) => (n == null ? "—" : `${n.toFixed(0)}%`);
-    lines.push("PUBLIC BETTING CONSENSUS (SBR):");
+    lines.push("PUBLIC BETTING CONSENSUS:");
     if (c.homeMoneyLinePct != null || c.awayMoneyLinePct != null) {
       lines.push(`  Moneyline tickets: ${homeTeamName} ${fmt(c.homeMoneyLinePct)} | ${awayTeamName} ${fmt(c.awayMoneyLinePct)}`);
     }
@@ -474,5 +474,18 @@ export function formatSBRSignalsForPrompt(
   }
 
   if (lines.length === 0) return "";
-  return `\n=== SBR MARKET SIGNALS ===\n${lines.join("\n")}\n`;
+  return `\n=== MARKET SIGNALS (consensus across major books) ===\n${lines.join("\n")}\n`;
+}
+
+/**
+ * Compute no-vig market-implied home win probability from consensus moneylines
+ * across the books. Used by the prediction engine to detect when our model
+ * disagrees significantly with the market consensus.
+ */
+export function getMarketImpliedHomeProb(signals: SBRGame | null): number | null {
+  if (!signals || !signals.books.length) return null;
+  const homeML = median(signals.books.map((b) => b.homeMoneyLine));
+  const awayML = median(signals.books.map((b) => b.awayMoneyLine));
+  const np = noVigPair(homeML, awayML);
+  return np ? np.home : null;
 }

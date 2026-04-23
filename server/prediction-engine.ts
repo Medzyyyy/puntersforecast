@@ -13,7 +13,7 @@ import {
   summarizeNews 
 } from "./services/brave-search-api";
 import { getHistoricalMatchups, formatHistoryForPrompt } from "./matchup-history";
-import { getESPNInjuries, formatInjuriesForAI, getCriticalInjuries, type InjuryReport } from "./services/espn-injuries";
+import { getESPNInjuries, formatInjuriesForAI, getCriticalInjuries, isLikelyNonRotationPlayer, type InjuryReport } from "./services/espn-injuries";
 import { getTeamTopPlayers as getTeamTopPlayersBasketball } from "./services/espn-nba";
 import { getTeamTopPlayers as getTeamTopPlayersFootball, getEPLInjuries } from "./services/espn-epl";
 import { getNFLInjuries, getTeamTopPlayers as getTeamTopPlayersNFL } from "./services/espn-nfl";
@@ -2345,6 +2345,16 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     }));
   }
   
+  // Filter out G-League / two-way / inactive-list players who don't impact the
+  // active rotation. Same heuristic used by getCriticalInjuries.
+  if (match.league === 'NBA' && injuryData.length > 0) {
+    const beforeCount = injuryData.length;
+    injuryData = injuryData.filter(i => !isLikelyNonRotationPlayer(i));
+    if (injuryData.length < beforeCount) {
+      console.log(`[PREDICTION ENGINE] Filtered ${beforeCount - injuryData.length} non-rotation/G-League players from injury list`);
+    }
+  }
+
   console.log(`[PREDICTION ENGINE] Found ${injuryData.length} injuries for ${match.league} match`);
   
   // Check if game is within 2 hours - fetch breaking news if so
@@ -3098,11 +3108,12 @@ The Machine's pick is based purely on statistical analysis above.
 
   const propSignalsBlock = (propSignals && propSignals.promptBlock) ? `\n${propSignals.promptBlock}\n` : '';
 
-  // SBR MARKET SIGNALS — public-betting consensus % + opening→current line
-  // movement aggregated across ~15-20 US books. Lets the verdict reference
+  // MARKET SIGNALS — public-betting consensus % + opening→current line
+  // movement aggregated across major US books. Lets the verdict reference
   // sharp-vs-public divergence (e.g. "line moved -2.5 → -4.5 with only 38%
   // on the favorite — sharps are on the dog"). Best-effort, non-fatal.
   let sbrMarketBlock = '';
+  let marketImpliedHomeProb: number | null = null;
   try {
     const sbrSignals = await getSBRSignalsForMatch(
       homeTeam.name,
@@ -3111,11 +3122,13 @@ The Machine's pick is based purely on statistical analysis above.
       match.startTime instanceof Date ? match.startTime : new Date(match.startTime),
     );
     sbrMarketBlock = formatSBRSignalsForPrompt(sbrSignals, homeTeam.name, awayTeam.name);
+    const { getMarketImpliedHomeProb } = await import('./services/sbr');
+    marketImpliedHomeProb = getMarketImpliedHomeProb(sbrSignals);
     if (sbrMarketBlock) {
-      console.log(`[PRED] SBR signals attached for ${homeTeam.name} vs ${awayTeam.name}`);
+      console.log(`[PRED] Market signals attached for ${homeTeam.name} vs ${awayTeam.name}`);
     }
   } catch (err: any) {
-    console.log(`[PRED] SBR signal fetch failed: ${err?.message ?? err}`);
+    console.log(`[PRED] Market signal fetch failed: ${err?.message ?? err}`);
   }
 
   // PLAYER IMPACT BLOCK — feeds the LLM real per-player recent averages so the
@@ -3251,8 +3264,28 @@ The Machine's pick is based purely on statistical analysis above.
     }
   })();
 
+  // MARKET DISAGREEMENT FLAG — when our model and the consensus market disagree
+  // by >10 percentage points, force the verdict to acknowledge it. This stops
+  // the model from quietly going against the books with high confidence.
+  let marketDisagreementBlock = '';
+  if (marketImpliedHomeProb != null && analyticsResult?.homeWinProbability != null) {
+    const modelHomeProb = analyticsResult.homeWinProbability / 100;
+    const gap = modelHomeProb - marketImpliedHomeProb; // positive = we're higher on home
+    const gapPct = Math.abs(gap) * 100;
+    if (gapPct > 10) {
+      const ourSide = modelHomeProb > marketImpliedHomeProb ? homeTeam.name : awayTeam.name;
+      const marketSide = marketImpliedHomeProb > 0.5 ? homeTeam.name : awayTeam.name;
+      marketDisagreementBlock = `
+=== MARKET DISAGREEMENT FLAG ===
+Our model: ${(modelHomeProb * 100).toFixed(0)}% on ${homeTeam.name} | Market consensus: ${(marketImpliedHomeProb * 100).toFixed(0)}% on ${homeTeam.name}
+That is a ${gapPct.toFixed(0)}-point gap. The market favors ${marketSide}; we are leaning ${ourSide}.
+MANDATORY in your verdict: explicitly acknowledge this gap with a phrase like "the market disagrees with us here" or "we're going against the consensus on this one" — and give the SPECIFIC reason from the data above (a player-impact number, a matchup mismatch, an injury) that justifies overriding the consensus. If you cannot point to a specific data-backed reason, lower your confidence to 50-58 instead of forcing the pick.
+`;
+    }
+  }
+
   const prompt = `You are "The Machine" - an elite sports prediction AI system with learning capabilities. Analyze this ${match.league} match using real data, past predictions, and lessons learned from previous matchups.${historicalInfo}
-${dataAvailability}${analyticsGuidance}${propSignalsBlock}${sbrMarketBlock}${playerImpactBlock}${oddsContextEducation}
+${dataAvailability}${analyticsGuidance}${propSignalsBlock}${sbrMarketBlock}${marketDisagreementBlock}${playerImpactBlock}${oddsContextEducation}
 MATCH DETAILS:
 - League: ${match.league}
 - Home Team: ${homeTeam.name}
@@ -3294,13 +3327,13 @@ TASK: Generate a prediction with the following structure:
 
    STRONG MOVES (use these — they make verdicts feel sharp, not generic):
    ✓ Cite the PLAYER IMPACT block: "Edwards is on 31.4 PPG with 9 threes a night over his last 5"
-   ✓ Cite the SBR MARKET SIGNALS block when present:
+   ✓ Cite the MARKET SIGNALS block when present (refer to it generically as "the market", "books", or "consensus" — NEVER name a data source or website):
      - Sharp/public divergence: "line moved 1.5 toward Denver but only 38% of tickets are on them — that's sharp money on the dog"
      - Line movement: "the total opened at 224.5 and is now 229 — books are chasing over money"
      - Lopsided public: "78% of public tickets on the Lakers and the line still hasn't moved — books are happy to take that side"
      - Market-implied prob vs our model: "market is pricing the Heat at 47% and our model has them at 56% — that's a 9-point edge"
      - Key-number crossing: "spread crossed 3 from -2.5 to -3.5 — that half-point swing changes the whole cover math in the NFL"
-     - Soft-line outliers: "DraftKings still has Boston -5.5 while the rest of the market sits on -7 — that's the price to grab"
+     - Soft-line outliers: "one book still has Boston -5.5 while the rest of the market sits on -7 — that's the price to grab"
    ✓ Cite a real injury, lineup change, or pitcher matchup from the data above
 
    STRUCTURE TO AVOID (rejected on sight):

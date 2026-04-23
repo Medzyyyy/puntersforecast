@@ -260,11 +260,52 @@ export function formatInjuriesForAI(injuries: InjuryReport[]): string {
 }
 
 /**
- * Get critical injuries (Out/Questionable status)
+ * Heuristic: detect non-NBA-rotation players (G-League, two-way, inactive list)
+ * by scanning the injury description for affiliate / development-league markers.
+ */
+// G-League affiliate names — used only when paired with explicit "assigned to"
+// language so we don't false-positive on a real NBA player whose injury note
+// happens to mention an affiliate city.
+const G_LEAGUE_AFFILIATES = [
+  "skyhawks", "long island nets", "raptors 905", "stockton kings",
+  "south bay lakers", "santa cruz warriors", "rio grande valley vipers",
+  "westchester knicks", "windy city bulls", "delaware blue coats",
+  "iowa wolves", "memphis hustle", "wisconsin herd", "salt lake city stars",
+  "capital city go-go", "college park", "osceola magic", "cleveland charge",
+  "maine celtics", "grand rapids gold", "sioux falls skyforce",
+  "mexico city capitanes", "valley suns", "indiana mad ants",
+  "motor city cruise", "birmingham squadron", "austin spurs",
+  "oklahoma city blue", "g league", "g-league",
+];
+
+const AFFILIATE_RE = new RegExp(`(${G_LEAGUE_AFFILIATES.join('|')})`, 'i');
+
+// Phrases that establish a player is *currently based in* the G-League
+// (vs. a real NBA player on a rehab assignment).
+const G_LEAGUE_CONTEXT_RE = /(reps with|with the|for the|stint with|playing for|playing in the g[\s-]?league|in the g[\s-]?league|to the g[\s-]?league|sent to|recalled from|looks at the nba level|prove himself|prove themselves|chance to prove)/i;
+
+// Strong direct markers that always indicate non-rotation status
+const STRONG_NON_ROTATION_RE = /(assigned to|two[\s-]?way (contract|player|deal)|on a 10[\s-]?day contract|signed to .{0,30}10[\s-]?day|exhibit 10)/i;
+
+export function isLikelyNonRotationPlayer(injury: InjuryReport): boolean {
+  const text = `${injury.description || ""}`;
+  if (STRONG_NON_ROTATION_RE.test(text)) return true;
+  // Combine: needs both an affiliate / G-League mention AND context phrasing
+  // showing the player belongs there. A real NBA player's rehab note won't
+  // hit both.
+  const hasAffiliate = AFFILIATE_RE.test(text) || /\bg[\s-]?league\b/i.test(text);
+  return hasAffiliate && G_LEAGUE_CONTEXT_RE.test(text);
+}
+
+/**
+ * Get critical injuries (Out/Questionable status), excluding G-League /
+ * two-way / inactive-list players who don't impact the NBA rotation.
  */
 export function getCriticalInjuries(injuries: InjuryReport[]): InjuryReport[] {
-  return injuries.filter(injury => 
-    injury.status.toLowerCase().includes('out') || 
-    injury.status.toLowerCase().includes('questionable')
-  );
+  return injuries.filter(injury => {
+    const status = injury.status.toLowerCase();
+    if (!status.includes('out') && !status.includes('questionable')) return false;
+    if (isLikelyNonRotationPlayer(injury)) return false;
+    return true;
+  });
 }
