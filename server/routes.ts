@@ -29,7 +29,6 @@ import { insertPickSchema, insertMessageSchema, predictions, users, picks, match
 import { eq, sql, desc, asc, and, or, inArray, lte, gte, gt, isNull } from "drizzle-orm";
 import { isProfaneUsername } from "./profanity-filter";
 import { canAccessPremiumLeagues, isPremiumLeague, userHasPaidApiKey } from "./utils/premium";
-import { getDailyForecast } from "./services/daily-forecast";
 import { PREMIUM_LEAGUES } from "./config/premium-leagues";
 import emojiRegexLib from "emoji-regex";
 import { registerAdminRoutes, logAdminAction } from "./admin-routes";
@@ -12034,29 +12033,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.error('[ML-INIT] NBA training run failed (non-fatal):', err);
     }
   }, 5000); // 5s delay to let the server fully start before training begins
-
-  // ── Daily Forecast (premium) ────────────────────────────────────────────────
-  // Aggregates the highest-conviction upcoming matches into a single payload so
-  // the /daily-forecast page renders without N+1 client-side queries.
-  app.get('/api/daily-forecast', async (req: any, res) => {
-    try {
-      const userId = req.session?.userId;
-      const user = userId ? await storage.getUser(userId) : null;
-      // Mirror frontend PremiumGuard: premium (active or trialing) OR admin/mod/superadmin.
-      // Paying API customers (data/pro tier key) also get access since they get Pro Punter included.
-      if (!canAccessPremiumLeagues(user)) {
-        const hasPaidKey = userId ? await userHasPaidApiKey(userId, storage) : false;
-        if (!hasPaidKey) {
-          return res.status(403).json({ message: 'Premium subscription required for the Daily Forecast.' });
-        }
-      }
-      const payload = await getDailyForecast();
-      res.json(payload);
-    } catch (err) {
-      console.error('[DAILY-FORECAST] Error building forecast:', err);
-      res.status(500).json({ message: 'Failed to build daily forecast' });
-    }
-  });
 
   return httpServer;
 }

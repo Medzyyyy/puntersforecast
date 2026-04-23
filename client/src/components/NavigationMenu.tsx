@@ -12,7 +12,6 @@ const navItems = [
   { href: "/socials", label: "Social Feed", icon: Users, testId: "link-socials" },
   { href: "/track-record", label: "Track Record", icon: ClipboardList, testId: "link-track-record" },
   { href: "/analytics", label: "Intel", icon: BarChart3, testId: "link-analytics" },
-  { href: "/daily-forecast", label: "Daily Forecast", icon: Crown, testId: "link-daily-forecast", premium: true } as const,
   { href: "/completed", label: "Results", icon: CheckSquare, testId: "link-completed" },
   { href: "/leaderboards", label: "Rankings", icon: Trophy, testId: "link-leaderboards" },
   { href: "/victory-log", label: "Victory Log", icon: Medal, testId: "link-victory-log" },
