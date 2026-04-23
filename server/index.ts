@@ -238,6 +238,18 @@ app.use((req, res, next) => {
     console.error("[STARTUP] prop_tips calibration columns migration error:", error);
   }
 
+  // Schema migration: spread_predictions CLV columns
+  try {
+    await pool.query(`
+      ALTER TABLE spread_predictions ADD COLUMN IF NOT EXISTS closing_market_spread real;
+      ALTER TABLE spread_predictions ADD COLUMN IF NOT EXISTS clv_spread real;
+      ALTER TABLE spread_predictions ADD COLUMN IF NOT EXISTS closing_captured_at timestamp;
+    `);
+    console.log("[STARTUP] spread_predictions CLV columns migration complete");
+  } catch (error) {
+    console.error("[STARTUP] spread_predictions CLV columns migration error:", error);
+  }
+
   // Schema migration: player_prop_predictions + score_predictions tables
   try {
     await pool.query(`
@@ -412,6 +424,19 @@ app.use((req, res, next) => {
   }, () => {
     log(`serving on port ${port}`);
   });
+
+  // CLV capture: every 5 min, snapshot SBR closing line for matches starting in next ~15 min
+  setInterval(async () => {
+    try {
+      const { captureClosingLines } = await import("./services/clv-tracker");
+      const result = await captureClosingLines();
+      if (result.captured > 0) {
+        console.log(`[CLV] cycle complete: ${result.captured}/${result.checked} closing lines captured`);
+      }
+    } catch (err) {
+      console.error("[CLV] cycle failed:", err instanceof Error ? err.message : err);
+    }
+  }, 5 * 60 * 1000);
 
   // Populate missing espnTeamId values using static mappings, then run player stats backfill
   setTimeout(async () => {

@@ -1500,6 +1500,41 @@ export async function createSpreadPrediction(
       }
     }
 
+    // Fallback #2: SBR consensus median across books (acts as the "open" baseline for CLV)
+    if (marketSpreadLine == null || marketTotalLine == null) {
+      try {
+        const matchRow = await db.select().from(matches).where(eq(matches.id, matchId)).limit(1);
+        if (matchRow[0]) {
+          const homeRow = await db.select({ name: teams.name }).from(teams).where(eq(teams.id, matchRow[0].homeTeamId)).limit(1);
+          const awayRow = await db.select({ name: teams.name }).from(teams).where(eq(teams.id, matchRow[0].awayTeamId)).limit(1);
+          if (homeRow[0] && awayRow[0]) {
+            const { getSBRSignalsForMatch } = await import("./sbr");
+            const sig = await getSBRSignalsForMatch(homeRow[0].name, awayRow[0].name, league, matchRow[0].startTime);
+            if (sig && sig.books.length) {
+              const med = (xs: Array<number | null | undefined>) => {
+                const ys = xs.filter((n): n is number => typeof n === "number" && Number.isFinite(n)).sort((a,b)=>a-b);
+                if (!ys.length) return null;
+                const m = Math.floor(ys.length / 2);
+                return ys.length % 2 ? ys[m] : (ys[m-1] + ys[m]) / 2;
+              };
+              const sbrSpread = med(sig.books.map(b => b.homeSpread));
+              const sbrTotal = med(sig.books.map(b => b.total));
+              if (marketSpreadLine == null && sbrSpread != null) {
+                marketSpreadLine = sbrSpread;
+                console.log(`[SPREAD-PREDICT] Using SBR consensus spread line: ${marketSpreadLine}`);
+              }
+              if (marketTotalLine == null && sbrTotal != null) {
+                marketTotalLine = sbrTotal;
+                console.log(`[SPREAD-PREDICT] Using SBR consensus total line: ${marketTotalLine}`);
+              }
+            }
+          }
+        }
+      } catch (sbrErr) {
+        console.log(`[SPREAD-PREDICT] SBR baseline fallback failed:`, sbrErr instanceof Error ? sbrErr.message : sbrErr);
+      }
+    }
+
     // Determine AI's O/U pick using pattern confidence (primary method)
     // Pattern confidence >= 51% → OVER (trust our projection), < 51% → UNDER
     // Falls back to market line comparison only when no pattern data exists

@@ -599,6 +599,9 @@ export const spreadPredictions = pgTable("spread_predictions", {
   injuries: text("injuries"), // JSON array of injury impacts
   h2hSummary: varchar("h2h_summary"), // Head-to-head summary
   modelVersion: varchar("model_version").notNull().default("1.0"),
+  closingMarketSpread: real("closing_market_spread"),
+  clvSpread: real("clv_spread"),
+  closingCapturedAt: timestamp("closing_captured_at"),
   createdAt: timestamp("created_at").defaultNow(),
   gradedAt: timestamp("graded_at"),
 });
