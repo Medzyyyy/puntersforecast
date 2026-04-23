@@ -1500,8 +1500,8 @@ export default function MatchDetail() {
             </div>
           )}
 
-          {/* ── SPREAD PICK (upcoming only — free teaser before premium wall) ── */}
-          {spreadPred && !isFinal && !isMLB && !isAFL && (() => {
+          {/* ── SPREAD PICK (model-derived projection — premium only) ── */}
+          {canSeePremium && spreadPred && !isFinal && !isMLB && !isAFL && (() => {
             const spreadLine = spreadPred.marketSpreadLine;
             const predictedMargin = spreadPred.predictedSpread;
 
