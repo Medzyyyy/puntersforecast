@@ -54,6 +54,7 @@ import Chats from "@/pages/Chats";
 import Play from "@/pages/Play";
 import MatchDetail from "@/pages/MatchDetail";
 import { ArcadeInviteListener } from "@/components/ArcadeInviteListener";
+import { PremiumGuard } from "@/components/PremiumGuard";
 import NotFound from "@/pages/not-found";
 import VerifyEmail from "@/pages/VerifyEmail";
 
@@ -63,6 +64,14 @@ function StaffOnlyRoute({ component: Component }: { component: React.ComponentTy
   if (!user) return null;
   if (!canAccess) return <NotFound />;
   return <Component />;
+}
+
+function PremiumOnlyRoute({ component: Component }: { component: React.ComponentType }) {
+  return (
+    <PremiumGuard>
+      <Component />
+    </PremiumGuard>
+  );
 }
 
 function EmailVerificationBanner() {
@@ -169,7 +178,9 @@ function Router() {
           <Route path="/track-record" component={Results} />
           <Route path="/results" component={Results} />
           <Route path="/analytics" component={Analytics} />
-          <Route path="/analytics/team/:league/:teamId" component={TeamDetail} />
+          <Route path="/analytics/team/:league/:teamId">
+            <PremiumOnlyRoute component={TeamDetail} />
+          </Route>
           <Route path="/admin" component={Admin} />
           <Route path="/moderator" component={Moderator} />
 

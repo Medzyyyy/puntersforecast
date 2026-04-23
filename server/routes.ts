@@ -3707,8 +3707,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: 'Team not found' });
       }
 
-      // Gate premium league teams
-      if (isPremiumLeague(team.league)) {
+      // Premium-only: team profiles require an active subscription regardless of league
+      {
         const teamAnalyticsUser = req.session?.userId ? await storage.getUser(req.session.userId) : null;
         if (!canAccessPremiumLeagues(teamAnalyticsUser)) {
           return res.status(403).json({ message: 'Premium subscription required to view this team.' });
@@ -4750,7 +4750,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const teamData = team[0];
 
       // Gate premium leagues
-      if (isPremiumLeague(teamData.league ?? '')) {
+      {
         const eloUser = req.session?.userId ? await storage.getUser(req.session.userId) : null;
         if (!canAccessPremiumLeagues(eloUser)) {
           return res.status(403).json({ message: 'Premium subscription required to view this team.' });
@@ -4855,7 +4855,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const teamData = team[0];
 
       // Gate premium leagues
-      if (isPremiumLeague(teamData.league ?? '')) {
+      {
         const bpmUser = req.session?.userId ? await storage.getUser(req.session.userId) : null;
         if (!canAccessPremiumLeagues(bpmUser)) {
           return res.status(403).json({ message: 'Premium subscription required to view this team.' });
@@ -4908,7 +4908,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const teamData = team[0];
 
       // Gate premium leagues
-      if (isPremiumLeague(teamData.league ?? '')) {
+      {
         const playersUser = req.session?.userId ? await storage.getUser(req.session.userId) : null;
         if (!canAccessPremiumLeagues(playersUser)) {
           return res.status(403).json({ message: 'Premium subscription required to view this team.' });
@@ -5109,7 +5109,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const teamData = team[0];
 
       // Gate premium leagues
-      if (isPremiumLeague(teamData.league ?? '')) {
+      {
         const ppUser = req.session?.userId ? await storage.getUser(req.session.userId) : null;
         if (!canAccessPremiumLeagues(ppUser)) {
           return res.status(403).json({ message: 'Premium subscription required to view this team.' });
@@ -6024,7 +6024,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const teamData = team[0];
 
       // Gate premium leagues
-      if (isPremiumLeague(teamData.league ?? '')) {
+      {
         const bpUser = req.session?.userId ? await storage.getUser(req.session.userId) : null;
         if (!canAccessPremiumLeagues(bpUser)) {
           return res.status(403).json({ message: 'Premium subscription required to view this team.' });
@@ -7876,11 +7876,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Player prop signals for a match (NBA + EPL when player box score data exists)
-  app.get('/api/matches/:matchId/player-props', async (req, res) => {
+  app.get('/api/matches/:matchId/player-props', async (req: any, res) => {
     try {
       const { matchId } = req.params;
       const match = await storage.getMatch(matchId);
       if (!match) return res.status(404).json({ message: 'Match not found' });
+
+      // Premium-only: player prop signals require an active subscription
+      const propSignalsUser = req.session?.userId ? await storage.getUser(req.session.userId) : null;
+      if (!canAccessPremiumLeagues(propSignalsUser)) {
+        return res.status(403).json({ message: 'Premium subscription required to view player prop signals.' });
+      }
 
       const { getPlayerPropSignals, SUPPORTED_PROP_LEAGUES } = await import('./services/ml/player-prop-patterns');
 

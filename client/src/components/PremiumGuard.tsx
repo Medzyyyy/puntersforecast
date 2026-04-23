@@ -9,7 +9,8 @@ interface PremiumGuardProps {
 }
 
 export function PremiumGuard({ children }: PremiumGuardProps) {
-  const { isPremium, isAuthenticated, isLoading } = useAuth();
+  const { isPremium, isAuthenticated, isLoading, isAdmin, isModerator, isSuperAdmin } = useAuth();
+  const hasAccess = isPremium || isAdmin || isModerator || isSuperAdmin;
 
   if (isLoading) {
     return (
@@ -44,7 +45,7 @@ export function PremiumGuard({ children }: PremiumGuardProps) {
     );
   }
 
-  if (!isPremium) {
+  if (!hasAccess) {
     return (
       <div className="container mx-auto py-16 px-4 max-w-5xl">
         <Card className="border-2">

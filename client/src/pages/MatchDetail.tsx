@@ -975,7 +975,7 @@ export default function MatchDetail() {
   const { data: playerPropsData } = useQuery<PlayerPropsData>({
     queryKey: ['/api/matches', matchId, 'player-props'],
     queryFn: () => fetch(`/api/matches/${matchId}/player-props`).then(r => r.json()),
-    enabled: !!matchId && data?.match.league === 'NBA',
+    enabled: !!matchId && data?.match.league === 'NBA' && canSeePremium,
   });
 
   const { data: spreadPred } = useQuery<SpreadPredictionData | null>({
@@ -1944,6 +1944,17 @@ export default function MatchDetail() {
               )}
 
               {/* ── PROP TIP ────────────────────────────── */}
+              {!propTip && (
+                <div className="border-t border-yellow-400/20 px-4 py-6" data-testid="prop-tip-empty">
+                  <div className="flex items-center gap-2 mb-2">
+                    <TrendingUp className="w-3 h-3 text-muted-foreground" />
+                    <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">PROP TIP</span>
+                  </div>
+                  <p className="font-mono text-[10px] text-muted-foreground leading-relaxed">
+                    No high-confidence player prop tip is available for this match yet. Tips are published once The Machine identifies a strong pattern-backed pick.
+                  </p>
+                </div>
+              )}
               {propTip && (
                 <div className="border-t border-yellow-400/20" data-testid="prop-tip-section">
                   <div className="px-4 py-2.5 border-b border-yellow-400/20 bg-muted/10 flex items-center justify-between gap-2">
@@ -2067,7 +2078,7 @@ export default function MatchDetail() {
           )}
 
           {/* ── PLAYER PROP SIGNALS ───────────────────────── */}
-          {playerPropsData?.hasData && playerPropsData.activeSignals.length > 0 && (
+          {canSeePremium && playerPropsData?.hasData && playerPropsData.activeSignals.length > 0 && (
             <div className="border-2 border-border" data-testid="player-prop-signals">
               <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
                 <Activity className="w-3 h-3 text-muted-foreground" />
