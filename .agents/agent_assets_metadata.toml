@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "OSBy1jiiAEkgJwl7jtVbS"
+uri = "file://screenshots/deep-dive-top.jpeg"
+type = "image"
+title = "Hawks vs Knicks deep dive — top of page"

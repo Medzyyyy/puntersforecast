@@ -16,6 +16,7 @@ export default function CompetitionModal() {
   useEffect(() => {
     const isSuppressed = SUPPRESSED_PATHS.some(p => location === p || location.startsWith(p));
     if (isSuppressed) return;
+    if (typeof window !== 'undefined' && /[?&]nomodal=1\b/.test(window.location.search)) return;
     const hasSeenModal = localStorage.getItem(STORAGE_KEY);
     if (!hasSeenModal) {
       setIsOpen(true);
