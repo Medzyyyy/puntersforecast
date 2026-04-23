@@ -537,6 +537,37 @@ export interface IStorage {
   getLeagueStats(): Promise<Array<Omit<LeagueStat, 'lastUpdated'> & { lastUpdated: string }>>;
 }
 
+// Collapse duplicate fixture rows that share the same (league, home, away,
+// kickoff). Real cause is double-ingestion (e.g. AFL Squiggle + AFL API both
+// inserting the same fixture under different external IDs). We prefer the row
+// with the highest score (live/final beats 0-0 zombie), tie-breaking on the
+// most recently created row. Keeps the UI clean without touching the data.
+export function dedupeFixtures<T extends {
+  league: string;
+  homeTeamId: string;
+  awayTeamId: string;
+  startTime: Date | string;
+  scoreHome: number | null;
+  scoreAway: number | null;
+  createdAt?: Date | string | null;
+}>(rows: T[]): T[] {
+  const winners = new Map<string, T>();
+  for (const r of rows) {
+    const ts = (r.startTime instanceof Date ? r.startTime : new Date(r.startTime)).getTime();
+    const key = `${r.league}|${r.homeTeamId}|${r.awayTeamId}|${ts}`;
+    const existing = winners.get(key);
+    if (!existing) { winners.set(key, r); continue; }
+    const rScore = (r.scoreHome ?? 0) + (r.scoreAway ?? 0);
+    const eScore = (existing.scoreHome ?? 0) + (existing.scoreAway ?? 0);
+    if (rScore > eScore) { winners.set(key, r); continue; }
+    if (rScore < eScore) continue;
+    const rCreated = r.createdAt ? new Date(r.createdAt).getTime() : 0;
+    const eCreated = existing.createdAt ? new Date(existing.createdAt).getTime() : 0;
+    if (rCreated > eCreated) winners.set(key, r);
+  }
+  return Array.from(winners.values());
+}
+
 export class DatabaseStorage implements IStorage {
   async getUser(id: string): Promise<User | undefined> {
     const [user] = await db.select().from(users).where(eq(users.id, id));
@@ -685,7 +716,8 @@ export class DatabaseStorage implements IStorage {
   async getMatches(filters?: any): Promise<Match[]> {
     // Return all matches sorted by start time ascending (soonest first)
     // The API layer handles status filtering
-    return await db.select().from(matches).orderBy(asc(matches.startTime));
+    const rows = await db.select().from(matches).orderBy(asc(matches.startTime));
+    return dedupeFixtures(rows);
   }
 
   /**
@@ -732,9 +764,10 @@ export class DatabaseStorage implements IStorage {
       .leftJoin(predictions, eq(predictions.matchId, matches.id))
       .leftJoin(grading, eq(grading.matchId, matches.id));
 
-    return status
+    const rows = status
       ? await baseQ.where(eq(matches.status, status)).orderBy(asc(matches.startTime))
       : await baseQ.orderBy(asc(matches.startTime));
+    return dedupeFixtures(rows);
   }
 
   /**

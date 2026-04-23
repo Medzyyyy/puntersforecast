@@ -11,7 +11,7 @@ import session from "express-session";
 import connectPg from "connect-pg-simple";
 import { parse as parseCookies } from "cookie";
 import { unsign as unsignCookie } from "cookie-signature";
-import { storage, type SportChampionRow } from "./storage";
+import { storage, dedupeFixtures, type SportChampionRow } from "./storage";
 import { db } from "./db";
 import { pool } from "./db";
 import customAuthRouter, { isAuthenticated } from "./custom-auth";
@@ -1597,7 +1597,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // sports (NBA, MLB) from pushing slower-schedule sports (AFL, EPL) off
       // the list entirely.
       const cutoff = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
-      const liveCompletedMatches = await db.select()
+      const liveCompletedRaw = await db.select()
         .from(matches)
         .where(and(
           inArray(matches.status, ["LIVE", "PROVISIONAL", "FINAL"]),
@@ -1606,6 +1606,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ))
         .orderBy(desc(matches.startTime))
         .limit(500);
+      // Collapse double-ingested fixtures (same league/teams/kickoff) so the
+      // Results feed never shows the 0-0 zombie row next to the scored one.
+      const liveCompletedMatches = dedupeFixtures(liveCompletedRaw);
       
       if (liveCompletedMatches.length === 0) {
         return res.json([]);
