@@ -3697,7 +3697,10 @@ Respond in this exact JSON format:
     }
 
     // Post-process fullAnalysis to ensure projected score matches the predicted winner
-    let finalAnalysis = parsed.fullAnalysis || "Analysis unavailable.";
+    let finalAnalysis: string =
+      typeof parsed.fullAnalysis === "string" && parsed.fullAnalysis.trim().length > 0
+        ? parsed.fullAnalysis
+        : (parsed.fullAnalysis != null ? String(parsed.fullAnalysis) : "Analysis unavailable.");
     const machinePick: "HOME" | "AWAY" | "DRAW" =
       parsed.pick === "HOME" ? "HOME"
       : parsed.pick === "DRAW" && (isSoccerLeague(match.league) || match.league === 'AFL') ? "DRAW"
