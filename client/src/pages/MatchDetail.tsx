@@ -1579,6 +1579,39 @@ export default function MatchDetail() {
                 <span className="font-mono text-[9px] tracking-[0.3em] text-yellow-600 dark:text-yellow-400 font-bold">PREMIUM ACCESS</span>
               </div>
 
+              {/* ── WHAT'S INCLUDED — premium feature inventory ── */}
+              <div className="px-4 py-3 border-b border-yellow-400/20 bg-yellow-400/[0.02]" data-testid="premium-included">
+                <div className="font-mono text-[9px] text-yellow-600 dark:text-yellow-400 tracking-[0.25em] font-bold mb-2">INCLUDED IN YOUR PACKAGE</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5">
+                  {[
+                    { label: 'Betting Signal (edge + Kelly)', present: !!signalData, anchor: 'betting-signal-section' },
+                    { label: 'Model Analytics (win prob, Elo)', present: !!prediction, anchor: 'model-analytics-section' },
+                    { label: 'Projected Score', present: !!(prediction && prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null), anchor: 'model-analytics-section' },
+                    { label: 'Spread Pick & Margin', present: !!(spreadPred && !isFinal), anchor: 'spread-pick-section' },
+                    { label: 'Player Prop Tip', present: !!propTip, anchor: 'prop-tip-section' },
+                    { label: 'Player Prop Signals', present: !!(playerPropsData?.hasData && playerPropsData.activeSignals.length > 0), anchor: 'player-prop-signals-section' },
+                    ...(match.league === 'MLB' ? [{ label: 'MLB Statcast (Baseball Savant)', present: !!(mlbEnrichment?.savant?.home || mlbEnrichment?.savant?.away), anchor: 'mlb-deep-dive-section' }] : []),
+                    ...(match.league === 'AFL' ? [{ label: 'AFL Model Spread', present: !!spreadPred, anchor: 'afl-deep-dive-section' }] : []),
+                  ].map((item, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => {
+                        const el = document.querySelector(`[data-testid="${item.anchor}"]`);
+                        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                      disabled={!item.present}
+                      className={`flex items-center gap-2 text-left font-mono text-[10px] py-0.5 ${item.present ? 'text-foreground hover-elevate cursor-pointer' : 'text-muted-foreground/40 cursor-default'}`}
+                      data-testid={`included-item-${i}`}
+                    >
+                      <span className={`inline-block w-1.5 h-1.5 rounded-full ${item.present ? 'bg-yellow-500 dark:bg-yellow-400' : 'bg-muted-foreground/30'}`} />
+                      <span className="tracking-wide">{item.label}</span>
+                      {!item.present && <span className="text-[8.5px] text-muted-foreground/40 ml-auto">unavailable for this match</span>}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* ── BETTING SIGNAL ──────────────────────── */}
               {signalData && (
                 <div data-testid="betting-signal-section">
@@ -2079,7 +2112,7 @@ export default function MatchDetail() {
 
           {/* ── PLAYER PROP SIGNALS ───────────────────────── */}
           {canSeePremium && playerPropsData?.hasData && playerPropsData.activeSignals.length > 0 && (
-            <div className="border-2 border-border" data-testid="player-prop-signals">
+            <div className="border-2 border-border" data-testid="player-prop-signals-section">
               <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
                 <Activity className="w-3 h-3 text-muted-foreground" />
                 <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">PLAYER PROP SIGNALS</span>
@@ -2194,7 +2227,7 @@ export default function MatchDetail() {
               (mlbEnrichment.savant.home || mlbEnrichment.savant.away);
             if (!hasMlbContent) return null;
             return (
-              <div className="border-2 border-border" data-testid="mlb-deep-dive">
+              <div className="border-2 border-border" data-testid="mlb-deep-dive-section">
                 <div className="px-4 py-3 border-b-2 border-border bg-muted/30">
                   <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">MLB DEEP DIVE</span>
                 </div>
@@ -2377,7 +2410,7 @@ export default function MatchDetail() {
             const consensusConfidence = aflEnrichment.consensusHomeConfidence;
             const tipTeam = aflEnrichment.consensusTipTeam;
             return (
-              <div className="border-2 border-border" data-testid="afl-deep-dive">
+              <div className="border-2 border-border" data-testid="afl-deep-dive-section">
                 <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center justify-between flex-wrap gap-1.5">
                   <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">AFL DEEP DIVE</span>
                   {aflEnrichment.roundName && (
