@@ -784,18 +784,26 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
           if (!ball.scored && ball.vy > 0) {
             const rimPosts = [{ x: leftRimX, y: rimY }, { x: rightRimX, y: rimY }];
             const rimHalf  = Math.max(2, RIM_THICKNESS * hoopScaleRef.current) / 2; // matches visual rim thickness
+            // Effective ball radius for rim-post collision must scale with the
+            // hoop, otherwise the ball's *fixed* physics radius is wider than
+            // the shrunken rim opening and it slams into both posts at once
+            // (the "ball hovers on top of the rim" bug at score 20+).
+            // The 0.85 multiplier guarantees the ball is always a touch
+            // smaller than the rim opening so a centred shot can drop through
+            // cleanly at every difficulty level.
+            const effectiveBallR = ball.radius * hoopScaleRef.current * 0.85;
             for (let ri = 0; ri < rimPosts.length; ri++) {
               const rim  = rimPosts[ri];
               const dx   = ball.x - rim.x;
               const dy   = ball.y - rim.y;
               const dist = Math.sqrt(dx * dx + dy * dy);
-              if (dist < ball.radius + rimHalf) {
+              if (dist < effectiveBallR + rimHalf) {
                 const nx  = dx / dist, ny = dy / dist;
                 const dot = ball.vx * nx + ball.vy * ny;
                 ball.vx   = (ball.vx - 2 * dot * nx) * 0.55;
                 ball.vy   = (ball.vy - 2 * dot * ny) * 0.55;
-                ball.x    = rim.x + nx * (ball.radius + rimHalf + 1);
-                ball.y    = rim.y + ny * (ball.radius + rimHalf + 1);
+                ball.x    = rim.x + nx * (effectiveBallR + rimHalf + 1);
+                ball.y    = rim.y + ny * (effectiveBallR + rimHalf + 1);
                 // Freeze visual size at first rim contact
                 if (ball.sizeLockedY === null) ball.sizeLockedY = ball.y;
                 // Each rim post has its own cooldown so left→right bounces both sound.
