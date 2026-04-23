@@ -3097,8 +3097,141 @@ The Machine's pick is based purely on statistical analysis above.
 
   const propSignalsBlock = (propSignals && propSignals.promptBlock) ? `\n${propSignals.promptBlock}\n` : '';
 
+  // PLAYER IMPACT BLOCK — feeds the LLM real per-player recent averages so the
+  // VERDICT can name a player AND a number (PPG, goals, etc.) instead of a generic
+  // "scoring prowess" phrase. Aggregates last ~10 games per team, picks top 5 by
+  // total scoring contribution, and shows their per-game averages.
+  const playerImpactBlock = await (async () => {
+    try {
+      const buildTeamBlock = async (teamId: string, teamName: string): Promise<string | null> => {
+        const rows = await db
+          .select({
+            playerName: playerGameStats.playerName,
+            points: playerGameStats.points,
+            rebounds: playerGameStats.rebounds,
+            assists: playerGameStats.assists,
+            threePointersMade: playerGameStats.threePointersMade,
+            goals: playerGameStats.goals,
+            shots: playerGameStats.shots,
+            shotsOnTarget: playerGameStats.shotsOnTarget,
+            disposals: playerGameStats.disposals,
+            marks: playerGameStats.marks,
+            passingYards: playerGameStats.passingYards,
+            passingTouchdowns: playerGameStats.passingTouchdowns,
+            rushingYards: playerGameStats.rushingYards,
+            receivingYards: playerGameStats.receivingYards,
+            hits: playerGameStats.hits,
+            homeRuns: playerGameStats.homeRuns,
+            rbi: playerGameStats.rbi,
+            matchId: playerGameStats.matchId,
+          })
+          .from(playerGameStats)
+          .where(eq(playerGameStats.teamId, teamId))
+          .orderBy(desc(playerGameStats.id))
+          .limit(250);
+        if (rows.length === 0) return null;
+
+        // Group by player, capped to most recent ~10 games per player
+        type Agg = { games: number; sums: Record<string, number> };
+        const byPlayer = new Map<string, Agg>();
+        const playerGameCount = new Map<string, number>();
+        for (const r of rows) {
+          const cnt = playerGameCount.get(r.playerName) ?? 0;
+          if (cnt >= 10) continue;
+          playerGameCount.set(r.playerName, cnt + 1);
+          const agg = byPlayer.get(r.playerName) ?? { games: 0, sums: {} };
+          agg.games += 1;
+          const add = (k: string, v: number | null | undefined) => {
+            if (v == null) return;
+            agg.sums[k] = (agg.sums[k] ?? 0) + v;
+          };
+          add('points', r.points);
+          add('rebounds', r.rebounds);
+          add('assists', r.assists);
+          add('threes', r.threePointersMade);
+          add('goals', r.goals);
+          add('shots', r.shots);
+          add('sot', r.shotsOnTarget);
+          add('disposals', r.disposals);
+          add('marks', r.marks);
+          add('passYds', r.passingYards);
+          add('passTD', r.passingTouchdowns);
+          add('rushYds', r.rushingYards);
+          add('recYds', r.receivingYards);
+          add('hits', r.hits);
+          add('hr', r.homeRuns);
+          add('rbi', r.rbi);
+          byPlayer.set(r.playerName, agg);
+        }
+
+        // Score per player by primary stat for sport (used only for ranking).
+        const isNBA = match.league === 'NBA';
+        const isNFL = match.league === 'NFL';
+        const isMLB = match.league === 'MLB';
+        const isAFLLeague = match.league === 'AFL';
+        const rankScore = (a: Agg) => {
+          const s = a.sums;
+          if (isNBA) return (s.points ?? 0);
+          if (isNFL) return (s.passYds ?? 0) + (s.rushYds ?? 0) + (s.recYds ?? 0);
+          if (isMLB) return (s.hits ?? 0) * 1 + (s.hr ?? 0) * 4 + (s.rbi ?? 0);
+          if (isAFLLeague) return (s.disposals ?? 0);
+          return (s.goals ?? 0) * 3 + (s.shots ?? 0); // soccer / NHL fallback
+        };
+
+        const top = Array.from(byPlayer.entries())
+          .filter(([, a]) => a.games >= 2 && rankScore(a) > 0)
+          .sort((a, b) => rankScore(b[1]) - rankScore(a[1]))
+          .slice(0, 5);
+
+        if (top.length === 0) return null;
+
+        const fmt = (n: number, d = 1) => (Math.round(n * 10 ** d) / 10 ** d).toFixed(d);
+        const lines = top.map(([name, a]) => {
+          const s = a.sums;
+          const g = a.games || 1;
+          const parts: string[] = [];
+          if (isNBA) {
+            if (s.points != null) parts.push(`${fmt(s.points / g)} PPG`);
+            if (s.rebounds != null) parts.push(`${fmt(s.rebounds / g)} REB`);
+            if (s.assists != null) parts.push(`${fmt(s.assists / g)} AST`);
+            if (s.threes != null) parts.push(`${fmt(s.threes / g)} 3PM`);
+          } else if (isNFL) {
+            if ((s.passYds ?? 0) > 0) parts.push(`${fmt(s.passYds / g, 0)} pass yds/g`);
+            if ((s.passTD ?? 0) > 0) parts.push(`${fmt(s.passTD / g, 1)} pass TD/g`);
+            if ((s.rushYds ?? 0) > 0) parts.push(`${fmt(s.rushYds / g, 0)} rush yds/g`);
+            if ((s.recYds ?? 0) > 0) parts.push(`${fmt(s.recYds / g, 0)} rec yds/g`);
+          } else if (isMLB) {
+            if (s.hits != null) parts.push(`${fmt(s.hits / g)} H/g`);
+            if (s.hr != null) parts.push(`${fmt(s.hr / g, 2)} HR/g`);
+            if (s.rbi != null) parts.push(`${fmt(s.rbi / g)} RBI/g`);
+          } else if (isAFLLeague) {
+            if (s.disposals != null) parts.push(`${fmt(s.disposals / g)} disp/g`);
+            if (s.marks != null) parts.push(`${fmt(s.marks / g)} marks/g`);
+            if (s.goals != null) parts.push(`${fmt(s.goals / g)} G/g`);
+          } else {
+            if (s.goals != null) parts.push(`${fmt(s.goals / g, 2)} G/g`);
+            if (s.sot != null) parts.push(`${fmt(s.sot / g)} SoT/g`);
+            if (s.assists != null) parts.push(`${fmt(s.assists / g, 2)} A/g`);
+          }
+          return `  - ${name} (last ${g}): ${parts.join(', ') || 'limited stats'}`;
+        });
+        return `${teamName}:\n${lines.join('\n')}`;
+      };
+
+      const [homeBlock, awayBlock] = await Promise.all([
+        buildTeamBlock(homeTeam.id, homeTeam.name),
+        buildTeamBlock(awayTeam.id, awayTeam.name),
+      ]);
+      if (!homeBlock && !awayBlock) return '';
+      return `\n\nPLAYER IMPACT (recent per-game averages — USE these numbers in the VERDICT):\n${homeBlock ?? `${homeTeam.name}: no recent player stats`}\n\n${awayBlock ?? `${awayTeam.name}: no recent player stats`}\n`;
+    } catch (err) {
+      console.warn('[PREDICTION ENGINE] Failed to build player impact block:', err);
+      return '';
+    }
+  })();
+
   const prompt = `You are "The Machine" - an elite sports prediction AI system with learning capabilities. Analyze this ${match.league} match using real data, past predictions, and lessons learned from previous matchups.${historicalInfo}
-${dataAvailability}${analyticsGuidance}${propSignalsBlock}${oddsContextEducation}
+${dataAvailability}${analyticsGuidance}${propSignalsBlock}${playerImpactBlock}${oddsContextEducation}
 MATCH DETAILS:
 - League: ${match.league}
 - Home Team: ${homeTeam.name}
@@ -3120,22 +3253,41 @@ TASK: Generate a prediction with the following structure:
    - NOTE: If analytics disagree with market (VALUE), this typically INCREASES confidence by 5-10%
 3. FULL ANALYSIS: Write a STRUCTURED analysis in this EXACT format (copy this structure precisely):
 
-   VERDICT: [One blunt, memorable sentence about THIS specific game. Rules:
-   1. Name at least one specific player OR specific situation when player-level data is available in the analytics above. Generic team-level verdicts are not acceptable.
-   2. State the decisive factor — not just who wins, but WHY.
-   3. NEVER use a template formula like "[Team] will dominate [Team] with their superior Elo rating."
+   VERDICT: [One blunt, memorable sentence about THIS specific game. HARD RULES — every verdict MUST satisfy ALL of:
+   A. Name a SPECIFIC player by name (use the PLAYER IMPACT block above for the actual numbers).
+   B. Cite at least ONE concrete number — PPG, recent form, a percentage, an injury impact, a recent stat line. No adjectives standing in for stats.
+   C. State the on-court / on-pitch MECHANISM that decides the game (matchup, defensive scheme, lineup gap, pitcher hand, venue split). Not "advantage", not "factor".
+   D. Sound like a sharp human analyst, not an AI summary.
 
-   BAD VERDICT (too generic — rejected): "The Lakers will dominate the Clippers with their superior Elo rating."
-   GOOD VERDICT (NBA): "With Anthony Davis on the injury report and their backup centre logging 12 minutes of meaningful action all season, the Lakers walk into Staples missing their only real rim protection."
+   BANNED PHRASES — if you use ANY of these your verdict FAILS and gets rewritten:
+   ✗ "decisive factor" / "the decisive factor in this matchup"
+   ✗ "in this matchup"
+   ✗ "home court advantage" / "home-field advantage" / "home ground advantage" (say WHY home matters — crowd, altitude, dimensions, travel — with a number)
+   ✗ "scoring prowess" / "offensive prowess" / "defensive prowess"
+   ✗ "recent struggles" / "recent form" (give the actual record or stat)
+   ✗ "X will be the [anything]" — passive future-tense fortune-telling
+   ✗ "the X factor" / "X-factor" (this belongs in the X-Factor section, not the verdict)
+   ✗ "with [Team]'s ... and [Team]'s ..., [Player]'s ... will be ..." — this is the AI-template sentence shape; do NOT write it
+   ✗ "superior" / "elite" / "dominant" without a number attached
+   ✗ "look poised to" / "set to" / "primed to"
 
-   BAD VERDICT (too generic — rejected): "Manchester City will overpower Brentford through their superior quality."
-   GOOD VERDICT (EPL): "Erling Haaland against a Brentford backline missing their first-choice centre-back is the clearest mismatch of the weekend."
+   STRUCTURE TO AVOID (rejected on sight):
+   "With [Team A]'s [generic strength] and [Team B]'s [generic weakness], [Player]'s [adjective + noun] will be the decisive factor in this matchup."
 
-   BAD VERDICT (too generic — rejected): "The Chiefs will dominate the Raiders with their superior record."
-   GOOD VERDICT (NFL): "Patrick Mahomes has thrown 11 touchdowns against zero interceptions in his last three meetings with Las Vegas, and the Raiders' pass rush ranked 28th in pressure rate last week."
+   BAD (the exact pattern to avoid): "With the Minnesota Timberwolves' home court advantage and the Denver Nuggets' recent struggles on the road, Anthony Edwards' scoring prowess will be the decisive factor in this matchup."
+   GOOD (NBA, rewrite of above): "Anthony Edwards is averaging 31.4 points on 9 threes a night over his last 5, and Denver has no perimeter defender who can stay in front of him without help — every Wolves possession ends in a switch onto Murray or Jokić."
 
-   BAD VERDICT (too generic — rejected): "The Dodgers will beat the Padres due to their better pitching."
-   GOOD VERDICT (MLB): "Clayton Kershaw against a Padres lineup that bats .198 against left-handed starters is exactly the kind of game where the analytics make the call easy."]
+   BAD: "The Lakers will dominate the Clippers with their superior Elo rating."
+   GOOD (NBA): "With Anthony Davis questionable and their backup centre logging 12 minutes a night all season, the Lakers walk into the second half missing their only real rim protection while Kawhi has been getting to the line 9 times a game."
+
+   BAD: "Manchester City will overpower Brentford through their superior quality."
+   GOOD (EPL): "Haaland against a Brentford backline missing their first-choice centre-back is the clearest mismatch of the weekend — he is on 0.94 xG per 90 against bottom-half sides this season."
+
+   BAD: "The Chiefs will dominate the Raiders with their superior record."
+   GOOD (NFL): "Mahomes has 11 TDs and zero picks in his last three games against Las Vegas, and the Raiders' pass rush ranks 28th in pressure rate — he gets a clean pocket and the game ends in the third quarter."
+
+   BAD: "The Dodgers will beat the Padres due to their better pitching."
+   GOOD (MLB): "Kershaw is throwing to a Padres lineup hitting .198 against lefties, and their two best bats — Tatis and Machado — are a combined 4-for-31 against him lifetime."]
 
    📊 Key Metrics
    - [Most decisive stat with sharp context, e.g., "Warriors Home ORtg: 118.4 (Top 6 in NBA)"]
