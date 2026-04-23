@@ -61,6 +61,15 @@ export interface GhostBall {
   renderX?: number;
   renderY?: number;
   renderRotation?: number;
+  // Velocity extrapolation state (set by network handler in Play.tsx)
+  // prev* + recvTime let the render loop estimate velocity and predict where
+  // the ball should be *right now* between packets, instead of always lagging
+  // one update behind the last known position.
+  prevX?: number;
+  prevY?: number;
+  prevRotation?: number;
+  prevRecvTime?: number;
+  recvTime?: number;
 }
 
 interface Props {
@@ -502,8 +511,14 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
       const ghosts = ghostBallsRef.current;
       if (ghosts && ghosts.length > 0) {
         const ghostR = Math.max(12, Math.min(20, Math.round(L.rimW * 0.38)));
-        // Lerp factor per frame: ~0.25 at 60fps means ≈97% catch-up within 4 frames (one update interval)
-        const GHOST_LERP = 0.25;
+        // Higher lerp factor (0.4) + velocity extrapolation = no perceptible
+        // lag while still smoothing out network jitter.  Without extrapolation,
+        // the render always trails the latest packet by ~1 update interval.
+        const GHOST_LERP = 0.4;
+        // Cap how far we'll extrapolate forward (in ms) so a dropped packet
+        // doesn't fling the ghost across the court.
+        const MAX_EXTRAP_MS = 100;
+        const nowMs = performance.now();
         for (const ghost of ghosts) {
           // Snap render position on first appearance OR when ball resets to idle
           if (ghost.renderX === undefined || !ghost.active) {
@@ -511,10 +526,35 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
             ghost.renderY = ghost.y;
             ghost.renderRotation = ghost.rotation;
           } else {
-            ghost.renderX = ghost.renderX + (ghost.x - ghost.renderX) * GHOST_LERP;
-            ghost.renderY = ghost.renderY + (ghost.y - (ghost.renderY ?? ghost.y)) * GHOST_LERP;
-            // Lerp rotation via shortest angular path
-            let dr = ghost.rotation - ghost.renderRotation!;
+            // Estimate velocity from the last two received packets and predict
+            // where the ball *should be* right now.  This eliminates the
+            // constant 1-packet lag the lerp-toward-last-known approach has.
+            let targetX = ghost.x;
+            let targetY = ghost.y;
+            let targetRot = ghost.rotation;
+            if (
+              ghost.prevX !== undefined &&
+              ghost.prevY !== undefined &&
+              ghost.prevRotation !== undefined &&
+              ghost.prevRecvTime !== undefined &&
+              ghost.recvTime !== undefined
+            ) {
+              const packetDt = ghost.recvTime - ghost.prevRecvTime;
+              if (packetDt > 0) {
+                const ahead = Math.min(MAX_EXTRAP_MS, nowMs - ghost.recvTime);
+                const k = ahead / packetDt;
+                targetX = ghost.x + (ghost.x - ghost.prevX) * k;
+                targetY = ghost.y + (ghost.y - ghost.prevY) * k;
+                let drot = ghost.rotation - ghost.prevRotation;
+                while (drot >  Math.PI) drot -= 2 * Math.PI;
+                while (drot < -Math.PI) drot += 2 * Math.PI;
+                targetRot = ghost.rotation + drot * k;
+              }
+            }
+            ghost.renderX = ghost.renderX + (targetX - ghost.renderX) * GHOST_LERP;
+            ghost.renderY = ghost.renderY + (targetY - (ghost.renderY ?? targetY)) * GHOST_LERP;
+            // Lerp rotation via shortest angular path toward extrapolated target
+            let dr = targetRot - ghost.renderRotation!;
             while (dr >  Math.PI) dr -= 2 * Math.PI;
             while (dr < -Math.PI) dr += 2 * Math.PI;
             ghost.renderRotation = ghost.renderRotation! + dr * GHOST_LERP;
@@ -957,7 +997,10 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
     // receivers can reconstruct it as rimY + y * w, making it canvas-size-independent.
     if (onBallUpdateRef.current && ball) {
       const now = performance.now();
-      if (now - lastBallEmitRef.current >= 50) {
+      // 33ms = ~30Hz updates.  Combined with velocity extrapolation on the
+      // receiver, this gives glassy-smooth ghost balls without much extra
+      // bandwidth (was 50ms / ~20Hz).
+      if (now - lastBallEmitRef.current >= 33) {
         lastBallEmitRef.current = now;
         const emitLayout = getHoopLayout();
         onBallUpdateRef.current(ball.x / w, (ball.y - emitLayout.rimY) / w, ball.rotation, ball.active, stateRef.current.score);

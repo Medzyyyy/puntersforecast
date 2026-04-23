@@ -224,11 +224,20 @@ export default function Play() {
       // to snap on every update and making the 3rd+ player's ghost invisible during
       // rapid interleaved updates.
       const existing = ghostBallsMapRef.current.get(userId);
+      const now = performance.now();
       ghostBallsMapRef.current.set(userId, {
         userId, x, y, rotation, active: active ?? false,
         renderX: existing?.renderX,
         renderY: existing?.renderY,
         renderRotation: existing?.renderRotation,
+        // Roll the previous packet forward so the render loop can estimate
+        // velocity from (current - prev) / (recvTime - prevRecvTime) and
+        // extrapolate where the ball *should be right now* between packets.
+        prevX: existing?.x,
+        prevY: existing?.y,
+        prevRotation: existing?.rotation,
+        prevRecvTime: existing?.recvTime,
+        recvTime: now,
       });
       ghostBallsRef.current = Array.from(ghostBallsMapRef.current.values());
     };
