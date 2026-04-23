@@ -743,7 +743,13 @@ const BasketballGame = memo(function BasketballGame({ onGameEnd, ghostBallsRef, 
           // and while horizontally inside the hoop opening. Eliminates net-graze scores.
           const prevBallY = ball.y - ball.vy;
           if (ball.vy > 0 && prevBallY < rimY && ball.y >= rimY) {
-            const clearance = ball.radius * 0.7;
+            // Clearance scales with the hoop so the score window stays the same
+            // *fraction* of the rim opening at every difficulty level. Without
+            // the * scale factor, ball.radius stays fixed in pixels while rimW
+            // shrinks 20% per milestone, so by score 20 the score zone is
+            // ~17% of the rim and by score 30 it's mathematically negative —
+            // i.e. the ball physically cannot score even with a perfect throw.
+            const clearance = ball.radius * 0.7 * hoopScaleRef.current;
             if (ball.x > leftRimX + clearance && ball.x < rightRimX - clearance) {
               ball.scored = true;
               if (ball.sizeLockedY === null) ball.sizeLockedY = ball.y; // lock at hoop depth
