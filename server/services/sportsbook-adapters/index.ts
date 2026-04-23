@@ -78,28 +78,30 @@ function filterCandidates(
   return lines.filter((l) => wanted.has(keyOf(l.playerNameNormalized, l.market)));
 }
 
-// Spec (task #179) caps fetches at: at most two per match per book per day,
-// scheduled at T-90 ± 10min and T-15 ± 5min before tip-off. This avoids
-// hammering bookmaker endpoints. The two windows give us one early read
-// (after most books post their player props) and one late read just before
-// lineups lock so we use the freshest line.
-const FETCH_WINDOW_T90 = { center: 90, halfMins: 10 };
-const FETCH_WINDOW_T15 = { center: 15, halfMins: 5 };
-const MAX_FETCHES_PER_MATCH_PER_BOOK_PER_DAY = 2;
+// Loosened from the original T-90/T-15 windows (task #179): the narrow gates
+// caused users to see stale or empty props for hours leading up to a match.
+// New cadence: any time from T-360 (6h before tipoff) down to T-0 is "in
+// window". Per-book daily cap raised so the cron / on-demand refreshes can
+// actually run. This still throttles: each book is hit at most ~12x per match
+// per day (so roughly every 30 min during the active window), nowhere near
+// rate-limiting bookmaker endpoints.
+const FETCH_WINDOW_START_MIN_BEFORE = 360;  // T-6h
+const FETCH_WINDOW_END_MIN_BEFORE = 0;      // tipoff
+const MAX_FETCHES_PER_MATCH_PER_BOOK_PER_DAY = 12;
 
 interface WindowStatus {
   inWindow: boolean;
-  windowLabel: "T-90" | "T-15" | null;
+  windowLabel: "PREGAME" | null;
   minutesUntilStart: number;
 }
 
 function classifyWindow(startTime: Date, now: Date = new Date()): WindowStatus {
   const minutesUntilStart = (startTime.getTime() - now.getTime()) / 60_000;
-  if (Math.abs(minutesUntilStart - FETCH_WINDOW_T90.center) <= FETCH_WINDOW_T90.halfMins) {
-    return { inWindow: true, windowLabel: "T-90", minutesUntilStart };
-  }
-  if (Math.abs(minutesUntilStart - FETCH_WINDOW_T15.center) <= FETCH_WINDOW_T15.halfMins) {
-    return { inWindow: true, windowLabel: "T-15", minutesUntilStart };
+  if (
+    minutesUntilStart >= FETCH_WINDOW_END_MIN_BEFORE &&
+    minutesUntilStart <= FETCH_WINDOW_START_MIN_BEFORE
+  ) {
+    return { inWindow: true, windowLabel: "PREGAME", minutesUntilStart };
   }
   return { inWindow: false, windowLabel: null, minutesUntilStart };
 }
@@ -134,9 +136,10 @@ export async function fetchLinesForMatch(
     return { byKey: new Map(), all: [], bookmakers: [], skippedBookmakers: [] };
   }
 
-  // Window gate: outside T-90/T-15 we still serve cached data already in the
-  // DB (callers may rely on previously-fetched lines), but we don't make any
-  // new HTTP calls. options.force bypasses this for ad-hoc / dev runs.
+  // Window gate: outside the T-360→T-0 PREGAME window we still serve cached
+  // data already in the DB (callers may rely on previously-fetched lines), but
+  // we don't make any new HTTP calls. options.force bypasses this for ad-hoc
+  // / dev runs.
   const window = classifyWindow(startTime);
   const allowFetch = options.force || window.inWindow;
 

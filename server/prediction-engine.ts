@@ -44,6 +44,7 @@ import { generatePropTipForMatch } from "./services/prop-selection-engine";
 import { calculateProjectedScores as calculateSpreadPredictionScores } from "./services/spread-prediction-service";
 import { getPlayerPropSignals, computePropEdgeAdjustment, dedupeSignals, type PropSignalsResult } from "./services/ml/player-prop-patterns";
 import { getAFLGameTips, getAFLStandings, findStanding, getAFLH2H } from "./services/squiggle-api";
+import { getSBRSignalsForMatch, formatSBRSignalsForPrompt } from "./services/sbr";
 
 interface ProjectedScores {
   homeScore: number;
@@ -3097,6 +3098,26 @@ The Machine's pick is based purely on statistical analysis above.
 
   const propSignalsBlock = (propSignals && propSignals.promptBlock) ? `\n${propSignals.promptBlock}\n` : '';
 
+  // SBR MARKET SIGNALS — public-betting consensus % + opening→current line
+  // movement aggregated across ~15-20 US books. Lets the verdict reference
+  // sharp-vs-public divergence (e.g. "line moved -2.5 → -4.5 with only 38%
+  // on the favorite — sharps are on the dog"). Best-effort, non-fatal.
+  let sbrMarketBlock = '';
+  try {
+    const sbrSignals = await getSBRSignalsForMatch(
+      homeTeam.name,
+      awayTeam.name,
+      match.league,
+      match.startTime instanceof Date ? match.startTime : new Date(match.startTime),
+    );
+    sbrMarketBlock = formatSBRSignalsForPrompt(sbrSignals, homeTeam.name, awayTeam.name);
+    if (sbrMarketBlock) {
+      console.log(`[PRED] SBR signals attached for ${homeTeam.name} vs ${awayTeam.name}`);
+    }
+  } catch (err: any) {
+    console.log(`[PRED] SBR signal fetch failed: ${err?.message ?? err}`);
+  }
+
   // PLAYER IMPACT BLOCK — feeds the LLM real per-player recent averages so the
   // VERDICT can name a player AND a number (PPG, goals, etc.) instead of a generic
   // "scoring prowess" phrase. Aggregates last ~10 games per team, picks top 5 by
@@ -3231,7 +3252,7 @@ The Machine's pick is based purely on statistical analysis above.
   })();
 
   const prompt = `You are "The Machine" - an elite sports prediction AI system with learning capabilities. Analyze this ${match.league} match using real data, past predictions, and lessons learned from previous matchups.${historicalInfo}
-${dataAvailability}${analyticsGuidance}${propSignalsBlock}${playerImpactBlock}${oddsContextEducation}
+${dataAvailability}${analyticsGuidance}${propSignalsBlock}${sbrMarketBlock}${playerImpactBlock}${oddsContextEducation}
 MATCH DETAILS:
 - League: ${match.league}
 - Home Team: ${homeTeam.name}
@@ -3270,6 +3291,14 @@ TASK: Generate a prediction with the following structure:
    ✗ "with [Team]'s ... and [Team]'s ..., [Player]'s ... will be ..." — this is the AI-template sentence shape; do NOT write it
    ✗ "superior" / "elite" / "dominant" without a number attached
    ✗ "look poised to" / "set to" / "primed to"
+
+   STRONG MOVES (use these — they make verdicts feel sharp, not generic):
+   ✓ Cite the PLAYER IMPACT block: "Edwards is on 31.4 PPG with 9 threes a night over his last 5"
+   ✓ Cite the SBR MARKET SIGNALS block when present:
+     - Sharp/public divergence: "line moved 1.5 toward Denver but only 38% of tickets are on them — that's sharp money on the dog"
+     - Line movement: "the total opened at 224.5 and is now 229 — books are chasing over money"
+     - Lopsided public: "78% of public tickets on the Lakers and the line still hasn't moved — books are happy to take that side"
+   ✓ Cite a real injury, lineup change, or pitcher matchup from the data above
 
    STRUCTURE TO AVOID (rejected on sight):
    "With [Team A]'s [generic strength] and [Team B]'s [generic weakness], [Player]'s [adjective + noun] will be the decisive factor in this matchup."
