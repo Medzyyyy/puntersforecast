@@ -1,5 +1,6 @@
 import { Link, useLocation } from "wouter";
-import { Trophy, CheckSquare, MessageSquare, LogIn, Medal, BarChart3, Users, Lightbulb, Gamepad2, Code2, ClipboardList } from "lucide-react";
+import { Trophy, CheckSquare, MessageSquare, LogIn, Medal, BarChart3, Users, Lightbulb, Gamepad2, Code2, ClipboardList, Crown } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -11,6 +12,7 @@ const navItems = [
   { href: "/socials", label: "Social Feed", icon: Users, testId: "link-socials" },
   { href: "/track-record", label: "Track Record", icon: ClipboardList, testId: "link-track-record" },
   { href: "/analytics", label: "Intel", icon: BarChart3, testId: "link-analytics" },
+  { href: "/daily-forecast", label: "Daily Forecast", icon: Crown, testId: "link-daily-forecast", premium: true } as const,
   { href: "/completed", label: "Results", icon: CheckSquare, testId: "link-completed" },
   { href: "/leaderboards", label: "Rankings", icon: Trophy, testId: "link-leaderboards" },
   { href: "/victory-log", label: "Victory Log", icon: Medal, testId: "link-victory-log" },
@@ -80,6 +82,11 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
                 )}
               </div>
               <span>{item.label}</span>
+              {"premium" in item && item.premium && (
+                <Badge variant="secondary" className="ml-auto text-[10px]" data-testid={`badge-premium-${item.testId}`}>
+                  Pro
+                </Badge>
+              )}
             </Button>
           </Link>
         );
