@@ -42,6 +42,8 @@ export interface DailyForecastMatch {
   market_total_line: number | null;
   ai_total_pick: 'OVER' | 'UNDER' | null;
   total_confidence: number;
+  home_moneyline: number | null;
+  away_moneyline: number | null;
   composite_confidence: number;
   rationale: string;
   player_props: DailyForecastProp[];
@@ -150,27 +152,29 @@ function pickParlayLegs(featured: DailyForecastMatch[]): DailyForecastParlay | n
     const game = `${m.away_team.name} @ ${m.home_team.name}`;
     const matchCands: Candidate[] = [];
 
-    if (m.winner_confidence >= PARLAY_MIN_LEG_CONFIDENCE) {
+    // Moneyline leg: only include if the bookmaker moneyline for the predicted side is actually known.
+    // We never fabricate odds — if the market price is missing, the leg is skipped.
+    const winnerOdds = m.predicted_winner === m.home_team.name
+      ? m.home_moneyline
+      : m.away_moneyline;
+    if (
+      m.winner_confidence >= PARLAY_MIN_LEG_CONFIDENCE &&
+      winnerOdds !== null &&
+      winnerOdds !== undefined
+    ) {
       matchCands.push({
         match_id: m.match_id,
         game,
         selection: `${m.predicted_winner} ML`,
         market: 'moneyline',
-        american_odds: -150,
+        american_odds: winnerOdds,
         confidence: m.winner_confidence,
       });
     }
 
-    if (m.ai_total_pick && m.market_total_line !== null && m.total_confidence >= PARLAY_MIN_LEG_CONFIDENCE) {
-      matchCands.push({
-        match_id: m.match_id,
-        game,
-        selection: `${m.ai_total_pick} ${m.market_total_line}`,
-        market: 'total',
-        american_odds: -110,
-        confidence: m.total_confidence,
-      });
-    }
+    // Totals odds are not stored on the match record, so we cannot include a totals leg
+    // in the parlay without inventing a price. We deliberately skip totals for parlays
+    // and only surface them on the per-match card.
 
     const officialProp = m.player_props.find(p => p.is_official);
     if (officialProp && officialProp.confidence >= PARLAY_MIN_LEG_CONFIDENCE) {
@@ -329,6 +333,8 @@ export async function buildDailyForecast(): Promise<DailyForecastPayload> {
       market_total_line: spread.marketTotalLine ?? null,
       ai_total_pick: (spread.aiTotalPick as 'OVER' | 'UNDER' | null) ?? null,
       total_confidence: totalConf,
+      home_moneyline: m.homeMoneyline ?? null,
+      away_moneyline: m.awayMoneyline ?? null,
       composite_confidence: composite,
       rationale,
       player_props: props,
