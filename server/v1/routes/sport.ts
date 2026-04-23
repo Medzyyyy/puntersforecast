@@ -118,6 +118,26 @@ router.get('/:sport/status', async (req: SportRequest, res: Response) => {
         predictions_today: health.predictions_today,
       },
       next_game_at: nextGameAt,
+      free_endpoints: [
+        `/v1/${sport.slug}/status`,
+        `/v1/${sport.slug}/teams`,
+        `/v1/${sport.slug}/players`,
+        `/v1/${sport.slug}/schedule`,
+        `/v1/${sport.slug}/probabilities`,
+        `/v1/${sport.slug}/patterns`,
+        `/v1/${sport.slug}/historical`,
+      ],
+      data_endpoints: [
+        `/v1/${sport.slug}/player-stats`,
+        `/v1/${sport.slug}/injuries`,
+      ],
+      pro_endpoints: [
+        `/v1/${sport.slug}/value-bets`,
+        `/v1/${sport.slug}/player-props`,
+        `/v1/${sport.slug}/projections`,
+        `/v1/${sport.slug}/player-signals`,
+        `/v1/${sport.slug}/signals`,
+      ],
       tiers: {
         free: {
           requests_per_hour: 60,

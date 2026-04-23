@@ -138,6 +138,10 @@ async function getCachedSignals(
 ): Promise<PropSignalsResult | null> {
   const cached = cache.get(matchId);
   if (cached && Date.now() - cached.cachedAt < CACHE_TTL_MS) {
+    // True LRU: refresh recency by re-inserting so this key moves to the
+    // back of the Map's insertion order.
+    cache.delete(matchId);
+    cache.set(matchId, cached);
     return cached.data;
   }
   try {
