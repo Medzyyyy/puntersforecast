@@ -2489,7 +2489,7 @@ export default function MatchDetail() {
                     </div>
                   )}
 
-                  {spreadPred && spreadPred.predictedSpread !== 0 && (() => {
+                  {canSeePremium && spreadPred && spreadPred.predictedSpread !== 0 && (() => {
                     const predMargin = spreadPred.predictedSpread;
                     const projFavored = predMargin < 0 ? match.homeTeam : match.awayTeam;
                     const projMarginAbs = Math.abs(predMargin);
