@@ -1461,7 +1461,32 @@ export default function MatchDetail() {
                   <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">THE EDGE</span>
                 </div>
                 <div className="divide-y divide-border">
-                  {(edgeParts && edgeParts.length > 0 ? edgeParts : [{ type: 'neutral', label: 'MATCH OUTLOOK', description: edge, side: 'neutral' as const }]).map((part, i) => {
+                  {(() => {
+                    // Prepend the AI's prose Edge sentence (from prediction.fullAnalysis)
+                    // when available — this is much richer than the structured signals,
+                    // which often skip Key Absences when player_impact ratings are stale.
+                    const proseEdge = (() => {
+                      if (!prediction?.fullAnalysis) return null;
+                      const sections = parseFullAnalysis(prediction.fullAnalysis);
+                      const edgeSection = sections.find(s => s.type === 'edge');
+                      if (!edgeSection) return null;
+                      const sentences = edgeSection.lines
+                        .filter(l => l && !/^projected score/i.test(l))
+                        .join(' ')
+                        .trim();
+                      if (!sentences) return null;
+                      return {
+                        type: 'machine-prose',
+                        label: 'MACHINE READ',
+                        description: sentences,
+                        side: 'neutral' as const,
+                      };
+                    })();
+                    const baseParts = edgeParts && edgeParts.length > 0
+                      ? edgeParts
+                      : [{ type: 'neutral', label: 'MATCH OUTLOOK', description: edge, side: 'neutral' as const }];
+                    const finalParts = proseEdge ? [proseEdge, ...baseParts] : baseParts;
+                    return finalParts.map((part, i) => {
                     const sideColor =
                       part.side === 'home' ? 'text-team-home' :
                       part.side === 'away' ? 'text-team-away' :
@@ -1493,7 +1518,8 @@ export default function MatchDetail() {
                         </div>
                       </div>
                     );
-                  })}
+                    });
+                  })()}
                 </div>
               </div>
 
