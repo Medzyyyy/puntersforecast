@@ -4,14 +4,13 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { GuestBlur } from "@/components/GuestBlur";
 import { PremiumTease } from "@/components/PremiumTease";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   ArrowLeft, ChevronDown, ChevronUp, Flame, Wind, Activity,
   TrendingUp, AlertTriangle, Users, Zap, History, Target,
-  ChevronRight, BarChart2, Shield, Crown, RefreshCw, Info, Clock
+  ChevronRight, BarChart2, Shield, Crown, RefreshCw, Info, Clock, Lock
 } from "lucide-react";
 import { format } from "date-fns";
 import { getEdgeThreshold } from "@shared/prop-thresholds";
@@ -1454,7 +1453,28 @@ export default function MatchDetail() {
 
 
           {/* ── SHOW ANALYSIS toggle + full analysis section ── */}
-          <GuestBlur isGated={!isAuthenticated}>
+          {!isAuthenticated && (
+            <div className="border-2 border-border bg-muted/30 p-6 flex flex-col items-center text-center gap-3" data-testid="card-analysis-locked">
+              <Lock className="w-5 h-5 text-muted-foreground" />
+              <div className="font-mono text-[10px] tracking-[0.25em] text-muted-foreground font-bold">
+                FULL ANALYSIS LOCKED
+              </div>
+              <p className="text-xs text-muted-foreground max-w-md">
+                Sign in to view the full team comparison, ELO breakdown, betting signals, and AI verdict for this match.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                <Button asChild size="sm" data-testid="button-analysis-signin">
+                  <Link href="/login">Sign in</Link>
+                </Button>
+                <Button asChild size="sm" variant="outline" data-testid="button-analysis-upgrade">
+                  <Link href="/subscribe">Upgrade to PRO</Link>
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {isAuthenticated && (<>
+
 
           {/* Toggle button — only meaningful for logged-in users */}
           {isAuthenticated && (
@@ -2876,7 +2896,7 @@ export default function MatchDetail() {
 
           </>}
 
-          </GuestBlur>
+          </>)}
 
         </div>
       </div>

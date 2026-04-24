@@ -23,9 +23,7 @@ const HIDDEN_PATHS = [
 export function TrackRecordStrip() {
   const [location] = useLocation();
   const isHidden =
-    HIDDEN_PATHS.some(p => location === p || location.startsWith("/reset-password/")) ||
-    location.startsWith("/match/") ||
-    location.startsWith("/messages/");
+    HIDDEN_PATHS.some(p => location === p || location.startsWith("/reset-password/"));
 
   const { data: stats } = useQuery<MachineStats>({
     queryKey: ["/api/machine/stats"],
