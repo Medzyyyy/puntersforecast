@@ -342,28 +342,33 @@ function parseFullAnalysis(text: string): AnalysisSection[] {
     const line = raw.trim();
     if (!line) continue;
 
-    if (/^VERDICT:\s*/i.test(line)) {
+    // Section headers are anchored at start of line (or marked with their leading emoji),
+    // tolerating common LLM markdown/list prefixes like "### ", "- ", or "**". This prevents
+    // continuation paragraphs from being misclassified — e.g. an Edge sentence that mentions
+    // "injury-depleted roster" must NOT flip the parser into an injuries section.
+    const stripped = line.replace(/^[#>*\-\s_]+/, '').replace(/\*\*/g, '').trim();
+    if (/^VERDICT:?\s*/i.test(stripped)) {
       flush();
       cur = { type: 'verdict', lines: [] };
-      const content = line.replace(/^VERDICT:\s*/i, '').trim();
+      const content = stripped.replace(/^VERDICT:?\s*/i, '').trim();
       if (content) cur.lines.push(content);
-    } else if (/key\s*metrics/i.test(line) || line.startsWith('📊')) {
+    } else if (stripped.startsWith('📊') || /^key\s*metrics\b/i.test(stripped)) {
       flush();
       cur = { type: 'metrics', lines: [] };
-    } else if (/injur/i.test(line) || line.startsWith('🩼')) {
+    } else if (stripped.startsWith('🩼') || /^injur(y|ies)\b/i.test(stripped)) {
       flush();
       cur = { type: 'injuries', lines: [] };
-    } else if (/the\s*edge/i.test(line) || line.startsWith('🔑')) {
+    } else if (stripped.startsWith('🔑') || /^the\s*edge\b/i.test(stripped)) {
       flush();
       cur = { type: 'edge', lines: [] };
-    } else if (/^projected\s*score:\s*/i.test(line)) {
+    } else if (/^projected\s*score:?\s*/i.test(stripped)) {
       flush();
-      const content = line.replace(/^projected\s*score:\s*/i, '').trim();
+      const content = stripped.replace(/^projected\s*score:?\s*/i, '').trim();
       sections.push({ type: 'score', lines: [content] });
-    } else if (/x.factor/i.test(line) || line.startsWith('⚡')) {
+    } else if (stripped.startsWith('⚡') || /^x.factor\b/i.test(stripped)) {
       flush();
       cur = { type: 'xfactor', lines: [] };
-      const content = line.replace(/^[⚡]?\s*x.factor[:\s]*/i, '').trim();
+      const content = stripped.replace(/^[⚡]?\s*x.factor[:\s]*/i, '').trim();
       if (content) cur.lines.push(content);
     } else {
       if (!cur) cur = { type: 'misc', lines: [] };
@@ -1482,10 +1487,76 @@ export default function MatchDetail() {
                         side: 'neutral' as const,
                       };
                     })();
+
+                    // HOT PROP — surface the player prop tip even when confidence is modest
+                    const hotProp = (() => {
+                      if (!propTip) return null;
+                      const dir = propTip.pick.toUpperCase() === 'OVER' ? '↑ OVER' : '↓ UNDER';
+                      const conf = propTip.confidence != null ? ` · ${Math.round(propTip.confidence)}% conf` : '';
+                      const recent = propTip.playerRecentAvg != null ? ` · L10 avg ${propTip.playerRecentAvg.toFixed(1)}` : '';
+                      return {
+                        type: 'hot-prop',
+                        label: 'HOT PROP',
+                        description: `${propTip.playerName} ${dir} ${propTip.line} ${marketLabel(propTip.market)}${recent}${conf}`,
+                        side: 'neutral' as const,
+                      };
+                    })();
+
+                    // KEY OUT — surface OUT/DOUBTFUL players regardless of player_impact rating.
+                    // This catches stars (Doncic, Reaves, Durant…) that the server-side absence
+                    // signal misses because of stale/missing player_impact ratings.
+                    // Strict default: only OUT/DOUBTFUL count as sidelined.
+                    // QUESTIONABLE/GTD/DAY-TO-DAY are only included for explicitly HIGH-tier players.
+                    const isOutOrDoubtful = (s: string) => /^(out|doubtful)\b/i.test(s);
+                    const isAtRisk = (s: string) => /^(questionable|gtd|day-?to-?day)\b/i.test(s);
+                    const pickOuts = (list: Array<{ playerName: string; status: string; tier?: string }>) => {
+                      const definite = list.filter(inj => isOutOrDoubtful(inj.status));
+                      const highAtRisk = list.filter(inj => isAtRisk(inj.status) && inj.tier === 'HIGH');
+                      const merged = [...definite, ...highAtRisk];
+                      // Prefer HIGH-tier when several definite outs exist, but fall back to all
+                      // when tier metadata is missing — the injury report is already curated.
+                      const high = merged.filter(inj => inj.tier === 'HIGH');
+                      return (high.length > 0 ? high : merged).slice(0, 2).map(inj => inj.playerName);
+                    };
+                    const sidelinedKeyOuts: Array<{ side: 'home' | 'away'; teamLabel: string; players: string[] }> = [];
+                    const homeOuts = pickOuts(injuries?.home ?? []);
+                    if (homeOuts.length > 0) {
+                      sidelinedKeyOuts.push({ side: 'away', teamLabel: match.homeTeam.split(' ').pop() ?? match.homeTeam, players: homeOuts });
+                    }
+                    const awayOuts = pickOuts(injuries?.away ?? []);
+                    if (awayOuts.length > 0) {
+                      sidelinedKeyOuts.push({ side: 'home', teamLabel: match.awayTeam.split(' ').pop() ?? match.awayTeam, players: awayOuts });
+                    }
+                    const keyOutParts = sidelinedKeyOuts.map(o => ({
+                      type: 'absence',
+                      label: 'KEY OUT',
+                      description: `${o.teamLabel}: ${o.players.join(', ')} sidelined`,
+                      side: o.side,
+                    }));
+
                     const baseParts = edgeParts && edgeParts.length > 0
                       ? edgeParts
                       : [{ type: 'neutral', label: 'MATCH OUTLOOK', description: edge, side: 'neutral' as const }];
-                    const finalParts = proseEdge ? [proseEdge, ...baseParts] : baseParts;
+
+                    // Per-player dedup: keep client KEY OUT entries unless the server already
+                    // surfaced that exact player in its absence parts. This preserves additional
+                    // sidelined names that the server's strict rating gate dropped.
+                    const serverAbsentNames = new Set(
+                      baseParts
+                        .filter(p => p.type === 'absence')
+                        .map(p => (p.description.split(/[\s—()★]/)[0] || '').toLowerCase())
+                    );
+                    const clientKeyOuts = keyOutParts.filter(p => {
+                      const playerNames = p.description.split(':').slice(1).join(':').split(',').map(s => s.trim().split(/\s+sidelined/i)[0].trim().toLowerCase());
+                      return !playerNames.some(name => serverAbsentNames.has(name.split(/\s+/)[0]));
+                    });
+
+                    const finalParts = [
+                      ...(proseEdge ? [proseEdge] : []),
+                      ...(hotProp ? [hotProp] : []),
+                      ...clientKeyOuts,
+                      ...baseParts,
+                    ];
                     return finalParts.map((part, i) => {
                     const sideColor =
                       part.side === 'home' ? 'text-team-home' :
