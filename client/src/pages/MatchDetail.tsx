@@ -987,7 +987,8 @@ interface StickyMatchHeroProps {
   isAuthenticated: boolean;
   revoteMutation: ReturnType<typeof useMutation<unknown, unknown, 'AGREE' | 'DISAGREE'>>;
   createPickMutation: ReturnType<typeof useMutation<unknown, unknown, 'AGREE' | 'DISAGREE'>>;
-  onSignInToVote: () => void;
+  guestVoteMutation: ReturnType<typeof useMutation<unknown, unknown, 'AGREE' | 'DISAGREE'>>;
+  guestChoice: 'AGREE' | 'DISAGREE' | null;
 }
 
 interface AccuracySummaryShort {
@@ -995,7 +996,7 @@ interface AccuracySummaryShort {
 }
 
 function StickyMatchHero({
-  data, pickSide, machinePickLabel, isLive, isFinal, isAuthenticated, revoteMutation, createPickMutation, onSignInToVote,
+  data, pickSide, machinePickLabel, isLive, isFinal, isAuthenticated, revoteMutation, createPickMutation, guestVoteMutation, guestChoice,
 }: StickyMatchHeroProps) {
   const { match, prediction } = data;
   const countdown = useCountdown(match.startTime);
@@ -1119,16 +1120,40 @@ function StickyMatchHero({
                 DISAGREE
               </Button>
             </div>
-          ) : (
-            <Button
-              size="sm"
-              variant="outline"
-              className="font-mono text-[10px] tracking-widest"
-              onClick={onSignInToVote}
-              data-testid="button-sticky-signin-vote"
+          ) : guestChoice ? (
+            <span
+              className={`font-mono text-[10px] px-2 py-1 border ${
+                guestChoice === 'AGREE'
+                  ? 'border-green-500/50 text-green-500 bg-green-500/10'
+                  : 'border-destructive/50 text-destructive bg-destructive/10'
+              }`}
+              data-testid="sticky-guest-pick"
             >
-              SIGN IN TO VOTE
-            </Button>
+              YOU: {guestChoice}
+            </span>
+          ) : (
+            <div className="flex gap-1.5">
+              <Button
+                size="sm"
+                variant="outline"
+                className="font-mono text-[10px] tracking-widest border-green-500/50 text-green-600 dark:text-green-400 hover:bg-green-500/10"
+                disabled={guestVoteMutation.isPending || isLive || isFinal}
+                onClick={() => guestVoteMutation.mutate('AGREE')}
+                data-testid="button-sticky-guest-agree"
+              >
+                AGREE
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="font-mono text-[10px] tracking-widest border-destructive/50 text-destructive hover:bg-destructive/10"
+                disabled={guestVoteMutation.isPending || isLive || isFinal}
+                onClick={() => guestVoteMutation.mutate('DISAGREE')}
+                data-testid="button-sticky-guest-disagree"
+              >
+                DISAGREE
+              </Button>
+            </div>
           )}
         </div>
       </div>
@@ -1242,6 +1267,30 @@ export default function MatchDetail() {
     },
   });
 
+  // Guest voting — anonymously contributes to the community consensus counter.
+  // Choice is remembered in localStorage so the same browser doesn't double-vote
+  // and the user sees their pick reflected on reload.
+  const guestStorageKey = matchId ? `pf:guest-pick:${matchId}` : '';
+  const [guestChoice, setGuestChoice] = useState<'AGREE' | 'DISAGREE' | null>(() => {
+    if (typeof window === 'undefined' || !guestStorageKey) return null;
+    const v = window.localStorage.getItem(guestStorageKey);
+    return v === 'AGREE' || v === 'DISAGREE' ? v : null;
+  });
+  const guestVoteMutation = useMutation({
+    mutationFn: (choice: 'AGREE' | 'DISAGREE') =>
+      apiRequest('POST', `/api/picks/guest`, { matchId, choice }),
+    onSuccess: (_res, choice) => {
+      if (guestStorageKey) window.localStorage.setItem(guestStorageKey, choice);
+      setGuestChoice(choice);
+      queryClient.invalidateQueries({ queryKey: ['/api/matches', matchId, 'overview'] });
+      toast({ title: "Vote counted", description: "Your anonymous vote was added to the community consensus." });
+    },
+    onError: (err: any) => {
+      const msg = err?.message || "Could not record your vote. Please try again.";
+      toast({ title: "Vote failed", description: msg, variant: "destructive" });
+    },
+  });
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -1307,7 +1356,8 @@ export default function MatchDetail() {
           isAuthenticated={isAuthenticated}
           revoteMutation={revoteMutation}
           createPickMutation={createPickMutation}
-          onSignInToVote={() => showLoginModal()}
+          guestVoteMutation={guestVoteMutation}
+          guestChoice={guestChoice}
         />
 
 

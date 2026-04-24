@@ -230,7 +230,7 @@ export default function Home() {
   const isEmpty = !slateLoading && matches.length === 0;
 
   return (
-    <div className="flex flex-col min-h-full">
+    <div className={`flex flex-col min-h-full${canAccessPremium ? ' premium-view' : ''}`} data-testid="home-page-root">
       {/* Page heading */}
       <div className="border-b border-border bg-background">
         <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
