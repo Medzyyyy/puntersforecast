@@ -118,8 +118,13 @@ export async function getClvSummary(
 } | null> {
   // Aggregate in SQL to avoid materializing every clv_spread row in app memory —
   // /api/accuracy is a hot path that calls this function multiple times per request.
+  // Restrict to GRADED predictions only — beat-close % is reported in the same
+  // track-record context as machine accuracy, so it must reflect plays that
+  // actually closed and were graded (not still-open future games whose
+  // captureClosingLines cron happened to fire early).
   const where = and(
     isNotNull(spreadPredictions.clvSpread),
+    isNotNull(spreadPredictions.spreadResult),
     league ? eq(spreadPredictions.league, league) : undefined,
     since ? gte(spreadPredictions.closingCapturedAt, since) : undefined,
   );
