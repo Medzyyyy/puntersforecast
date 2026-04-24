@@ -2307,73 +2307,28 @@ export default function MatchDetail() {
                       </div>
                     )}
 
-                    {/* Fair value odds — model + market side-by-side */}
-                    {prediction.analyticsWinProb != null && (() => {
-                      const modelHomeOdds = 1 / Math.max(0.01, prediction.analyticsWinProb);
-                      const modelAwayOdds = 1 / Math.max(0.01, 1 - prediction.analyticsWinProb);
-
-                      // No-vig market fair odds — strip the bookmaker margin from
-                      // both sides' implied probabilities, then re-express as decimal.
-                      // Only renders when both moneylines are present.
-                      let marketHomeOdds: number | null = null;
-                      let marketAwayOdds: number | null = null;
-                      if (signalData?.home_moneyline != null && signalData?.away_moneyline != null) {
-                        const mlToImplied = (ml: number) =>
-                          ml > 0 ? 100 / (ml + 100) : Math.abs(ml) / (Math.abs(ml) + 100);
-                        const homeImp = mlToImplied(signalData.home_moneyline);
-                        const awayImp = mlToImplied(signalData.away_moneyline);
-                        const total = homeImp + awayImp;
-                        if (total > 0 && homeImp > 0 && awayImp > 0) {
-                          marketHomeOdds = total / homeImp;
-                          marketAwayOdds = total / awayImp;
-                        }
-                      }
-
-                      return (
-                        <div className="space-y-2.5">
-                          <div>
-                            <div className="font-mono text-[9px] text-muted-foreground tracking-widest mb-1.5">MODEL FAIR ODDS</div>
-                            <div className="flex items-center gap-4 flex-wrap">
-                              <span>
-                                <span className="font-mono text-[9px] text-team-home">{match.homeTeam.split(' ').pop()}</span>
-                                <span className="font-mono text-sm font-black ml-1.5 text-foreground" data-testid="text-home-fair-odds">
-                                  {modelHomeOdds.toFixed(2)}
-                                </span>
-                              </span>
-                              <span className="font-mono text-[9px] text-muted-foreground">/</span>
-                              <span>
-                                <span className="font-mono text-[9px] text-team-away">{match.awayTeam.split(' ').pop()}</span>
-                                <span className="font-mono text-sm font-black ml-1.5 text-foreground" data-testid="text-away-fair-odds">
-                                  {modelAwayOdds.toFixed(2)}
-                                </span>
-                              </span>
-                              <span className="font-mono text-[9px] text-muted-foreground/50 ml-auto">decimal · model-implied</span>
-                            </div>
-                          </div>
-                          {marketHomeOdds != null && marketAwayOdds != null && (
-                            <div>
-                              <div className="font-mono text-[9px] text-muted-foreground tracking-widest mb-1.5">MARKET FAIR ODDS</div>
-                              <div className="flex items-center gap-4 flex-wrap">
-                                <span>
-                                  <span className="font-mono text-[9px] text-team-home">{match.homeTeam.split(' ').pop()}</span>
-                                  <span className="font-mono text-sm font-black ml-1.5 text-foreground" data-testid="text-home-market-fair-odds">
-                                    {marketHomeOdds.toFixed(2)}
-                                  </span>
-                                </span>
-                                <span className="font-mono text-[9px] text-muted-foreground">/</span>
-                                <span>
-                                  <span className="font-mono text-[9px] text-team-away">{match.awayTeam.split(' ').pop()}</span>
-                                  <span className="font-mono text-sm font-black ml-1.5 text-foreground" data-testid="text-away-market-fair-odds">
-                                    {marketAwayOdds.toFixed(2)}
-                                  </span>
-                                </span>
-                                <span className="font-mono text-[9px] text-muted-foreground/50 ml-auto">decimal · no-vig consensus</span>
-                              </div>
-                            </div>
-                          )}
+                    {/* Fair value odds */}
+                    {prediction.analyticsWinProb != null && (
+                      <div>
+                        <div className="font-mono text-[9px] text-muted-foreground tracking-widest mb-1.5">FAIR VALUE ODDS</div>
+                        <div className="flex items-center gap-4 flex-wrap">
+                          <span>
+                            <span className="font-mono text-[9px] text-team-home">{match.homeTeam.split(' ').pop()}</span>
+                            <span className="font-mono text-sm font-black ml-1.5 text-foreground" data-testid="text-home-fair-odds">
+                              {(1 / Math.max(0.01, prediction.analyticsWinProb)).toFixed(2)}
+                            </span>
+                          </span>
+                          <span className="font-mono text-[9px] text-muted-foreground">/</span>
+                          <span>
+                            <span className="font-mono text-[9px] text-team-away">{match.awayTeam.split(' ').pop()}</span>
+                            <span className="font-mono text-sm font-black ml-1.5 text-foreground" data-testid="text-away-fair-odds">
+                              {(1 / Math.max(0.01, 1 - prediction.analyticsWinProb)).toFixed(2)}
+                            </span>
+                          </span>
+                          <span className="font-mono text-[9px] text-muted-foreground/50 ml-auto">decimal · model-implied</span>
                         </div>
-                      );
-                    })()}
+                      </div>
+                    )}
 
                     {/* Model confidence */}
                     <div>
