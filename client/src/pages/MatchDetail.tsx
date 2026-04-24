@@ -1094,6 +1094,11 @@ function StickyMatchHero({
         )}
 
         <div className="ml-auto flex items-center gap-2">
+          {!userChoice && !guestChoice && (
+            <span className="hidden sm:inline font-mono text-[9px] tracking-[0.25em] text-muted-foreground" data-testid="text-vs-machine-label">
+              VS MACHINE
+            </span>
+          )}
           {userChoice ? (
             <span
               className={`font-mono text-[10px] px-2 py-1 border ${
@@ -1103,7 +1108,7 @@ function StickyMatchHero({
               }`}
               data-testid="sticky-user-pick"
             >
-              YOU: {userChoice === 'AGREE' ? 'AGREE' : 'FADE'}
+              YOU {userChoice === 'AGREE' ? 'AGREE w/ MACHINE' : 'FADE THE MACHINE'}
             </span>
           ) : isAuthenticated ? (
             <div className="flex gap-1.5">
@@ -1137,7 +1142,7 @@ function StickyMatchHero({
               }`}
               data-testid="sticky-guest-pick"
             >
-              YOU: {guestChoice === 'AGREE' ? 'AGREE' : 'FADE'}
+              YOU {guestChoice === 'AGREE' ? 'AGREE w/ MACHINE' : 'FADE THE MACHINE'}
             </span>
           ) : (
             <div className="flex gap-1.5">
@@ -2237,7 +2242,7 @@ export default function MatchDetail() {
                     {/* Model confidence */}
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
-                        <span className="font-mono text-[9px] text-muted-foreground tracking-widest">MODEL CONFIDENCE</span>
+                        <span className="font-mono text-[9px] text-muted-foreground tracking-widest">MACHINE CONFIDENCE</span>
                         <span className="font-mono text-[9px] font-bold text-foreground" data-testid="text-model-confidence">
                           {prediction.confidencePct.toFixed(0)}%
                         </span>
