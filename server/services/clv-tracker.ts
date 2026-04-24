@@ -122,11 +122,14 @@ export async function getClvSummary(
   // track-record context as machine accuracy, so it must reflect plays that
   // actually closed and were graded (not still-open future games whose
   // captureClosingLines cron happened to fire early).
+  // The optional time window is anchored on `matches.startTime` so that the
+  // 7-day BEAT CLOSE window aligns exactly with the 7-day accuracy window
+  // computed in /api/accuracy (which also filters by matches.startTime).
   const where = and(
     isNotNull(spreadPredictions.clvSpread),
     isNotNull(spreadPredictions.spreadResult),
     league ? eq(spreadPredictions.league, league) : undefined,
-    since ? gte(spreadPredictions.closingCapturedAt, since) : undefined,
+    since ? gte(matches.startTime, since) : undefined,
   );
   const [agg] = await db
     .select({
@@ -135,6 +138,7 @@ export async function getClvSummary(
       meanClv: sql<number>`AVG(${spreadPredictions.clvSpread})::float`,
     })
     .from(spreadPredictions)
+    .innerJoin(matches, eq(spreadPredictions.matchId, matches.id))
     .where(where);
   if (!agg || !agg.graded || agg.graded === 0) return null;
   return {
