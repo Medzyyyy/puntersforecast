@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { isPremiumLeague, PREMIUM_LEAGUE_DISPLAY } from "@/lib/premiumLeagues";
 import { SlateGrid, useSlate } from "@/components/SlateGrid";
 import { TopEdgePlays } from "@/components/TopEdgePlays";
+import { MachineCallsign } from "@/components/MachineCallsign";
 
 type LeagueFilter = string;
 
@@ -114,8 +115,8 @@ function HowItWorksBanner({ onDismiss }: { onDismiss: () => void }) {
               <div className="flex items-start gap-2">
                 <ThumbsUp className="w-4 h-4 text-muted-foreground flex-shrink-0 mt-0.5" />
                 <div>
-                  <div className="font-mono text-xs font-bold">AGREE OR DISAGREE</div>
-                  <div className="font-mono text-xs text-muted-foreground">Challenge The Machine's AI prediction on each match</div>
+                  <div className="font-mono text-xs font-bold">AGREE OR FADE</div>
+                  <div className="font-mono text-xs text-muted-foreground">Ride with The Machine — or fade its pick — on every match</div>
                 </div>
               </div>
               <div className="flex items-start gap-2">
@@ -234,7 +235,8 @@ export default function Home() {
       {/* Page heading */}
       <div className="border-b border-border bg-background">
         <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
-          <div>
+          <div className="space-y-1">
+            <MachineCallsign size="xs" testId="home-machine-callsign" />
             <h1 className="font-mono text-lg sm:text-xl font-black tracking-widest" data-testid="text-page-title">
               TODAY'S SLATE
             </h1>

@@ -6,12 +6,13 @@ import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { PremiumTease } from "@/components/PremiumTease";
+import { MachineCallsign } from "@/components/MachineCallsign";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   ArrowLeft, ChevronDown, ChevronUp, Flame, Wind, Activity,
   TrendingUp, AlertTriangle, Users, Zap, History, Target,
-  ChevronRight, BarChart2, Shield, Crown, RefreshCw, Info, Clock, Lock
+  ChevronRight, BarChart2, Shield, Crown, RefreshCw, Info, Clock, Lock, Cpu
 } from "lucide-react";
 import { format } from "date-fns";
 import { getEdgeThreshold } from "@shared/prop-thresholds";
@@ -484,7 +485,7 @@ function StructuredAnalysis({ text, testId, homeTeam, awayTeam, homeScore, awayS
             <div key={si}>
               <div className="px-4 py-2 bg-muted/20 border-b border-border flex items-center gap-2">
                 <Zap className="w-3 h-3 text-muted-foreground" />
-                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">THE EDGE</span>
+                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">THE MACHINE'S EDGE</span>
               </div>
               <div className="divide-y divide-border">
                 {sentences.map((line, i) => (
@@ -1029,6 +1030,7 @@ function StickyMatchHero({
       data-testid="sticky-match-hero"
     >
       <div className="px-4 sm:px-6 py-2.5 flex items-center gap-3 flex-wrap">
+        <MachineCallsign size="xs" testId="sticky-machine-callsign" className="shrink-0" />
         <div className="flex items-center gap-2 min-w-0">
           <span className="font-mono text-[9px] tracking-widest text-muted-foreground">PICK</span>
           <span
@@ -1093,7 +1095,7 @@ function StickyMatchHero({
               }`}
               data-testid="sticky-user-pick"
             >
-              YOU: {userChoice}
+              YOU: {userChoice === 'AGREE' ? 'AGREE' : 'FADE'}
             </span>
           ) : isAuthenticated ? (
             <div className="flex gap-1.5">
@@ -1115,7 +1117,7 @@ function StickyMatchHero({
                 onClick={() => createPickMutation.mutate('DISAGREE')}
                 data-testid="button-sticky-disagree"
               >
-                DISAGREE
+                FADE
               </Button>
             </div>
           ) : guestChoice ? (
@@ -1127,7 +1129,7 @@ function StickyMatchHero({
               }`}
               data-testid="sticky-guest-pick"
             >
-              YOU: {guestChoice}
+              YOU: {guestChoice === 'AGREE' ? 'AGREE' : 'FADE'}
             </span>
           ) : (
             <div className="flex gap-1.5">
@@ -1149,7 +1151,7 @@ function StickyMatchHero({
                 onClick={() => guestVoteMutation.mutate('DISAGREE')}
                 data-testid="button-sticky-guest-disagree"
               >
-                DISAGREE
+                FADE
               </Button>
             </div>
           )}
@@ -1172,7 +1174,7 @@ function StickyMatchHero({
               onClick={() => revoteMutation.mutate('AGREE')}
               data-testid="button-revote-agree"
             >
-              WITH AI
+              AGREE
             </Button>
             <Button
               size="sm"
@@ -1182,7 +1184,7 @@ function StickyMatchHero({
               onClick={() => revoteMutation.mutate('DISAGREE')}
               data-testid="button-revote-disagree"
             >
-              AGAINST AI
+              FADE
             </Button>
           </div>
         </div>
@@ -1294,9 +1296,12 @@ export default function MatchDetail() {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="space-y-2 text-center">
-          <div className="font-mono text-[10px] tracking-[0.3em] text-muted-foreground animate-pulse">
-            LOADING MATCH DATA ▊
+        <div className="space-y-2 text-center" data-testid="machine-thinking">
+          <div className="flex items-center justify-center gap-2 text-foreground animate-pulse">
+            <Cpu className="w-3.5 h-3.5" />
+            <span className="font-mono text-[10px] tracking-[0.3em] font-bold">
+              THE MACHINE IS THINKING ▊
+            </span>
           </div>
           <div className="font-mono text-[9px] text-muted-foreground/40 tracking-widest">PUNTERSFORECAST</div>
         </div>
@@ -1415,10 +1420,7 @@ export default function MatchDetail() {
 
               {/* Verdict header */}
               <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center justify-between gap-3 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <Target className="w-3 h-3 text-muted-foreground" />
-                  <span className="font-mono text-[10px] tracking-[0.25em] text-muted-foreground font-bold">THE MACHINE'S VERDICT</span>
-                </div>
+                <MachineCallsign size="sm" label="THE MACHINE'S VERDICT" testId="machine-verdict-callsign" />
                 {(comparison.home.machineAccuracy || comparison.away.machineAccuracy) && (
                   <div className="flex items-center gap-3 flex-wrap">
                     {comparison.home.machineAccuracy && (
@@ -1445,7 +1447,7 @@ export default function MatchDetail() {
 
               {/* Pick */}
               <div className="px-4 pt-5 pb-4">
-                <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-2">THE PICK</div>
+                <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-2">THE MACHINE'S PICK</div>
                 <div
                   className={`font-mono font-black text-3xl sm:text-4xl leading-none ${pickSide === 'home' ? 'text-team-home' : pickSide === 'away' ? 'text-team-away' : 'text-foreground'}`}
                   data-testid="text-machine-pick"
@@ -1459,11 +1461,11 @@ export default function MatchDetail() {
                 )}
               </div>
 
-              {/* ── THE EDGE — structured breakdown */}
+              {/* ── THE MACHINE'S EDGE — structured breakdown */}
               <div className="border-t-2 border-border">
                 <div className="px-4 py-3 bg-muted/20 border-b border-border flex items-center gap-2">
                   <Zap className="w-3 h-3 text-muted-foreground" />
-                  <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">THE EDGE</span>
+                  <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">THE MACHINE'S EDGE</span>
                 </div>
                 <div className="divide-y divide-border">
                   {(() => {
@@ -1603,7 +1605,7 @@ export default function MatchDetail() {
                   <div className="border-t-2 border-border">
                     <div className="px-4 py-3 bg-muted/20 border-b border-border flex items-center gap-2">
                       <BarChart2 className="w-3 h-3 text-muted-foreground" />
-                      <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">KEY FACTORS</span>
+                      <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">WHY THE MACHINE PICKED THIS</span>
                     </div>
                     <div className="divide-y divide-border">
                       {factors.map((factor, i) => (
@@ -1639,10 +1641,10 @@ export default function MatchDetail() {
             <div className="border-2 border-border bg-muted/30 p-6 flex flex-col items-center text-center gap-3" data-testid="card-analysis-locked">
               <Lock className="w-5 h-5 text-muted-foreground" />
               <div className="font-mono text-[10px] tracking-[0.25em] text-muted-foreground font-bold">
-                FULL ANALYSIS LOCKED
+                THE MACHINE'S DEEP DIVE — LOCKED
               </div>
               <p className="text-xs text-muted-foreground max-w-md">
-                Sign in to view the full team comparison, ELO breakdown, betting signals, and AI verdict for this match.
+                Sign in to see The Machine's full team comparison, ELO breakdown, betting signals, and verdict for this match.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                 <Button size="sm" onClick={() => showLoginModal()} data-testid="button-analysis-signin">
@@ -1669,7 +1671,7 @@ export default function MatchDetail() {
                 <div className="flex items-center gap-2">
                   <Activity className="w-3 h-3 text-muted-foreground" />
                   <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">
-                    {showAnalysis ? 'HIDE FULL ANALYSIS' : 'SHOW FULL ANALYSIS'}
+                    {showAnalysis ? "HIDE MACHINE'S DEEP DIVE" : "SHOW MACHINE'S DEEP DIVE"}
                   </span>
                 </div>
                 {showAnalysis
