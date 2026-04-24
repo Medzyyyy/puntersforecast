@@ -621,6 +621,8 @@ interface PredictionResult {
   featureVector?: Record<string, number>; // 23-dim named vector (TRANSFER_FEATURE_NAMES keys)
   calibrationScope?: 'global' | 'league'; // Which PAV curve was applied
   historicalSampleSize?: number; // Count of past matchups injected into the prompt (for low-data UI warnings)
+  preShrinkageConfidencePct?: number; // Confidence before late-stage shrinkage (null when no shrinkage applied)
+  confidenceShrinkagePct?: number; // Points removed by late-stage shrinkage (null when none applied)
 }
 
 interface TeamRanking {
@@ -3685,6 +3687,9 @@ Respond in this exact JSON format:
 
     // PROP SIGNALS EDGE ADJUSTMENT — NBA only, applied after calibration
     // Aligned player patterns sharpen the edge; conflicting ones flatten it (±5% cap)
+    // Track direction of last adjustment so the downstream shrinkage step can
+    // skip when prop edge already pulled confidence DOWN (avoid double-penalty).
+    let priorAdjustmentDir: 'up' | 'down' | 'none' = 'none';
     const llmPick: "HOME" | "AWAY" | "DRAW" =
       parsed.pick === "HOME" ? "HOME"
       : parsed.pick === "DRAW" && (isSoccerLeague(match.league) || match.league === 'AFL') ? "DRAW"
@@ -3709,7 +3714,45 @@ Respond in this exact JSON format:
         const opposingCount = signalsForAdjustment.length - alignedCount;
         const before = calibratedConfidencePct;
         calibratedConfidencePct = Math.max(35, Math.min(85, Math.round(calibratedConfidencePct + edgeAdj)));
+        priorAdjustmentDir = edgeAdj < 0 ? 'down' : edgeAdj > 0 ? 'up' : 'none';
         console.log(`[PROP-PATTERNS] Edge adjustment: ${edgeAdj > 0 ? '+' : ''}${edgeAdj.toFixed(1)}% (${before}% → ${calibratedConfidencePct}%) — ${alignedCount} aligned, ${opposingCount} opposing (${signalsForAdjustment.length} total after dedup)`);
+      }
+    }
+
+    // ── DIRECTION-PRESERVING CONFIDENCE SHRINKAGE ──────────────────────────────
+    // When our model strongly disagrees with the consensus market AND no prior
+    // adjustment already pulled confidence down, shave a small, capped amount
+    // off the displayed confidence. This NEVER flips the pick (only subtracts)
+    // and NEVER drops below 50. The pick direction and analyticsWinProb are
+    // untouched. Internal-only — no user-facing copy mentions the source.
+    let preShrinkageConfidencePct: number | undefined;
+    let confidenceShrinkagePct: number | undefined;
+    if (
+      marketImpliedHomeProb != null &&
+      analyticsResult?.homeWinProbability != null &&
+      priorAdjustmentDir !== 'down' // skip if prop edge already shrunk us
+    ) {
+      const modelHomeProb = analyticsResult.homeWinProbability / 100;
+      const gapPct = Math.abs(modelHomeProb - marketImpliedHomeProb) * 100;
+      const SHRINK_THRESHOLD_PCT = 12; // gaps below this = no shrinkage
+      const SHRINK_RATE = 0.4;         // points removed per 1pp of gap above threshold
+      const SHRINK_CAP_PCT = 8;        // never remove more than 8 confidence points
+      const SHRINK_FLOOR_PCT = 50;     // hard floor — pick direction always preserved
+      if (gapPct > SHRINK_THRESHOLD_PCT) {
+        const desiredShrink = Math.min(SHRINK_CAP_PCT, (gapPct - SHRINK_THRESHOLD_PCT) * SHRINK_RATE);
+        const beforeShrink = calibratedConfidencePct;
+        const afterShrink = Math.max(SHRINK_FLOOR_PCT, Math.round(beforeShrink - desiredShrink));
+        const actualShrink = beforeShrink - afterShrink;
+        if (actualShrink > 0) {
+          preShrinkageConfidencePct = beforeShrink;
+          confidenceShrinkagePct = actualShrink;
+          calibratedConfidencePct = afterShrink;
+          console.log(
+            `[CONF-SHRINK] match=${match.id} gap=${gapPct.toFixed(1)}pp ` +
+            `before=${beforeShrink}% shrink=-${actualShrink} after=${afterShrink}% ` +
+            `(model=${(modelHomeProb * 100).toFixed(0)}%, marketImplied=${(marketImpliedHomeProb * 100).toFixed(0)}%, priorAdj=${priorAdjustmentDir})`,
+          );
+        }
       }
     }
 
@@ -3779,6 +3822,8 @@ Respond in this exact JSON format:
       featureVector: namedFeatureVector, // 23-dim named vector for audit/backtest
       calibrationScope, // "global" or "league" — which PAV curve was used
       historicalSampleSize: historicalMatchups.length, // # of past matchups injected into the prompt
+      preShrinkageConfidencePct, // undefined unless late-stage shrinkage actually fired
+      confidenceShrinkagePct,    // undefined unless late-stage shrinkage actually fired
     };
   } catch (error) {
     console.error("[PREDICTION ENGINE] Groq API error:", error);
@@ -3884,6 +3929,8 @@ export async function generatePrediction(matchId: string): Promise<InsertPredict
     featureVector: result.featureVector ?? null, // 23-dim named vector; null if extraction failed
     calibrationScope: result.calibrationScope ?? null, // "global" or "league" — which PAV curve was used
     historicalSampleSize: result.historicalSampleSize ?? 0, // # of prior matchups in the prompt (UI uses this for low-data badges)
+    preShrinkageConfidencePct: result.preShrinkageConfidencePct ?? null, // null when no shrinkage applied
+    confidenceShrinkagePct: result.confidenceShrinkagePct ?? null,        // null when no shrinkage applied
   };
 }
 

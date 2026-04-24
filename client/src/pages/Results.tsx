@@ -51,6 +51,10 @@ interface AccuracyData {
     buckets: Array<{ range: string; total: number; correct: number; accuracy: number }>;
   };
   byLeague: Array<{ league: string; totalGraded: number; totalCorrect: number; accuracy: number }>;
+  clv?: {
+    overall: { graded: number; beatClosePct: number; meanClv: number } | null;
+    recent7Days: { graded: number; beatClosePct: number; meanClv: number } | null;
+  };
 }
 
 interface PropLedgerRow {
@@ -263,32 +267,52 @@ function MatchPredictionsTab() {
   return (
     <div>
       {/* Hero stats */}
-      <div className="border border-border grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-border mb-6" data-testid="hero-stats">
-        <StatCard
-          label="OVERALL"
-          value={`${overall?.accuracy ?? "—"}%`}
-          sub={`${overall?.totalCorrect ?? "—"}/${overall?.totalGraded ?? "—"} graded`}
-          color={(overall?.accuracy ?? 0) >= 55 ? "text-green-500" : (overall?.accuracy ?? 0) < 50 ? "text-red-500" : ""}
-        />
-        <StatCard
-          label="BRIER SCORE"
-          value={brier != null ? brier.toFixed(3) : "—"}
-          sub="lower = better calibration"
-          color=""
-        />
-        <StatCard
-          label="LAST 7 DAYS"
-          value={`${accuracy?.recent7Days.accuracy ?? "—"}%`}
-          sub={`${accuracy?.recent7Days.totalCorrect ?? "—"}/${accuracy?.recent7Days.totalGraded ?? "—"} picks`}
-          color={(accuracy?.recent7Days.accuracy ?? 0) >= 55 ? "text-green-500" : (accuracy?.recent7Days.accuracy ?? 0) < 50 ? "text-red-500" : ""}
-        />
-        <StatCard
-          label="STREAK"
-          value={accuracy?.currentStreak != null ? `${accuracy.currentStreak}W` : "—"}
-          sub={`Best ever: ${accuracy?.bestStreak ?? "—"}`}
-          color={(accuracy?.currentStreak ?? 0) >= 5 ? "text-green-500" : ""}
-        />
-      </div>
+      {(() => {
+        const clvOverall = accuracy?.clv?.overall ?? null;
+        const showClv = clvOverall != null && clvOverall.graded >= 10;
+        const gridCols = showClv ? "sm:grid-cols-5" : "sm:grid-cols-4";
+        const clvColor = clvOverall
+          ? clvOverall.beatClosePct >= 55 ? "text-green-500"
+            : clvOverall.beatClosePct < 50 ? "text-red-500"
+            : ""
+          : "";
+        return (
+          <div className={`border border-border grid grid-cols-2 ${gridCols} divide-y sm:divide-y-0 sm:divide-x divide-border mb-6`} data-testid="hero-stats">
+            <StatCard
+              label="OVERALL"
+              value={`${overall?.accuracy ?? "—"}%`}
+              sub={`${overall?.totalCorrect ?? "—"}/${overall?.totalGraded ?? "—"} graded`}
+              color={(overall?.accuracy ?? 0) >= 55 ? "text-green-500" : (overall?.accuracy ?? 0) < 50 ? "text-red-500" : ""}
+            />
+            <StatCard
+              label="BRIER SCORE"
+              value={brier != null ? brier.toFixed(3) : "—"}
+              sub="lower = better calibration"
+              color=""
+            />
+            <StatCard
+              label="LAST 7 DAYS"
+              value={`${accuracy?.recent7Days.accuracy ?? "—"}%`}
+              sub={`${accuracy?.recent7Days.totalCorrect ?? "—"}/${accuracy?.recent7Days.totalGraded ?? "—"} picks`}
+              color={(accuracy?.recent7Days.accuracy ?? 0) >= 55 ? "text-green-500" : (accuracy?.recent7Days.accuracy ?? 0) < 50 ? "text-red-500" : ""}
+            />
+            <StatCard
+              label="STREAK"
+              value={accuracy?.currentStreak != null ? `${accuracy.currentStreak}W` : "—"}
+              sub={`Best ever: ${accuracy?.bestStreak ?? "—"}`}
+              color={(accuracy?.currentStreak ?? 0) >= 5 ? "text-green-500" : ""}
+            />
+            {showClv && clvOverall && (
+              <StatCard
+                label="BEAT CLOSE"
+                value={`${clvOverall.beatClosePct}%`}
+                sub={`${clvOverall.graded} graded · avg ${clvOverall.meanClv > 0 ? "+" : ""}${clvOverall.meanClv}`}
+                color={clvColor}
+              />
+            )}
+          </div>
+        );
+      })()}
 
       {/* League strip */}
       {(accuracy?.byLeague?.length ?? 0) > 0 && (

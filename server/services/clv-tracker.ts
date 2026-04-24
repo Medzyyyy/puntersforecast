@@ -107,28 +107,35 @@ export async function captureClosingLines(): Promise<{ checked: number; captured
   }
 }
 
-export async function getClvSummary(league?: string): Promise<{
+export async function getClvSummary(
+  league?: string,
+  since?: Date,
+): Promise<{
   graded: number;
   positiveCount: number;
   positiveRate: number;
   meanClv: number;
 } | null> {
+  // Aggregate in SQL to avoid materializing every clv_spread row in app memory —
+  // /api/accuracy is a hot path that calls this function multiple times per request.
   const where = and(
     isNotNull(spreadPredictions.clvSpread),
     league ? eq(spreadPredictions.league, league) : undefined,
+    since ? gte(spreadPredictions.closingCapturedAt, since) : undefined,
   );
-  const rows = await db
-    .select({ clv: spreadPredictions.clvSpread })
+  const [agg] = await db
+    .select({
+      graded: sql<number>`COUNT(*)::int`,
+      positiveCount: sql<number>`COUNT(*) FILTER (WHERE ${spreadPredictions.clvSpread} > 0)::int`,
+      meanClv: sql<number>`AVG(${spreadPredictions.clvSpread})::float`,
+    })
     .from(spreadPredictions)
     .where(where);
-  if (rows.length === 0) return null;
-  const vals = rows.map((r) => r.clv as number);
-  const positive = vals.filter((v) => v > 0).length;
-  const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+  if (!agg || !agg.graded || agg.graded === 0) return null;
   return {
-    graded: vals.length,
-    positiveCount: positive,
-    positiveRate: positive / vals.length,
-    meanClv: mean,
+    graded: agg.graded,
+    positiveCount: agg.positiveCount,
+    positiveRate: agg.positiveCount / agg.graded,
+    meanClv: agg.meanClv ?? 0,
   };
 }

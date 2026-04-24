@@ -992,6 +992,9 @@ interface StickyMatchHeroProps {
 
 interface AccuracySummaryShort {
   recent7Days: { totalGraded: number; totalCorrect: number; accuracy: number };
+  clv?: {
+    recent7Days: { graded: number; beatClosePct: number; meanClv: number } | null;
+  };
 }
 
 function StickyMatchHero({
@@ -1022,6 +1025,14 @@ function StickyMatchHero({
   const recent = accuracy?.recent7Days;
   const recentColor = recent
     ? recent.accuracy >= 55 ? "text-green-500" : recent.accuracy < 50 ? "text-red-500" : "text-foreground"
+    : "text-foreground";
+
+  const clvRecent = accuracy?.clv?.recent7Days ?? null;
+  const showClv = clvRecent != null && clvRecent.graded >= 10;
+  const clvColor = clvRecent
+    ? clvRecent.beatClosePct >= 55 ? "text-green-500"
+      : clvRecent.beatClosePct < 50 ? "text-red-500"
+      : "text-foreground"
     : "text-foreground";
 
   return (
@@ -1082,6 +1093,18 @@ function StickyMatchHero({
               <TrendingUp className="w-2.5 h-2.5" />
               <span className="tracking-widest">MACHINE 7D</span>
               <span className={`font-bold tabular-nums ${recentColor}`}>{recent.accuracy}%</span>
+            </span>
+          </Link>
+        )}
+
+        {showClv && clvRecent && (
+          <Link href="/track-record">
+            <span
+              className="hidden md:inline-flex items-center gap-1 font-mono text-[10px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              data-testid="sticky-beat-close-chip"
+            >
+              <span className="tracking-widest">7D BEAT CLOSE</span>
+              <span className={`font-bold tabular-nums ${clvColor}`}>{clvRecent.beatClosePct}%</span>
             </span>
           </Link>
         )}

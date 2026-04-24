@@ -490,6 +490,13 @@ export const predictions = pgTable("predictions", {
   // Count of past matchups (predictions + grading) injected into the LLM prompt as context.
   // Used to surface a "Limited history" / "No prior matchups" warning in the UI when low.
   historicalSampleSize: integer("historical_sample_size"),
+  // Confidence the user actually sees BEFORE the late-stage shrinkage step.
+  // Null when no shrinkage was applied (i.e. confidencePct == preShrinkageConfidencePct).
+  preShrinkageConfidencePct: integer("pre_shrinkage_confidence_pct"),
+  // How many points were shaved off `preShrinkageConfidencePct` to reach the
+  // displayed `confidencePct`. Always positive (shrinkage only reduces). Null
+  // when no shrinkage was applied.
+  confidenceShrinkagePct: integer("confidence_shrinkage_pct"),
 });
 
 export type Prediction = typeof predictions.$inferSelect;

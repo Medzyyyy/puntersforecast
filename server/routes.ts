@@ -3183,6 +3183,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Get current streak
       const machineStats = await storage.getMachineStats();
 
+      // CLV summary (overall + recent 7 days). Read-only — graceful null fallback.
+      let clvOverall: { graded: number; beatClosePct: number; meanClv: number } | null = null;
+      let clvRecent7Days: { graded: number; beatClosePct: number; meanClv: number } | null = null;
+      try {
+        const { getClvSummary } = await import('./services/clv-tracker');
+        const overall = await getClvSummary();
+        if (overall && overall.graded > 0) {
+          clvOverall = {
+            graded: overall.graded,
+            beatClosePct: Math.round(overall.positiveRate * 1000) / 10,
+            meanClv: Math.round(overall.meanClv * 100) / 100,
+          };
+        }
+        const recent = await getClvSummary(undefined, sevenDaysAgo);
+        if (recent && recent.graded > 0) {
+          clvRecent7Days = {
+            graded: recent.graded,
+            beatClosePct: Math.round(recent.positiveRate * 1000) / 10,
+            meanClv: Math.round(recent.meanClv * 100) / 100,
+          };
+        }
+      } catch (clvErr) {
+        console.warn('[ACCURACY] CLV summary unavailable:', clvErr);
+      }
+
       // Get calibration data (Brier score + accuracy by confidence bucket)
       const calibrationData = await db
         .select({
@@ -3256,6 +3281,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
             correct: data.correct,
             accuracy: data.total > 0 ? Math.round((data.correct / data.total) * 1000) / 10 : 0,
           })),
+        },
+        clv: {
+          overall: clvOverall,
+          recent7Days: clvRecent7Days,
         },
       });
     } catch (error) {

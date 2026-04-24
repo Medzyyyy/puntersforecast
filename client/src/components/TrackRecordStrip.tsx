@@ -12,6 +12,10 @@ interface MachineStats {
 interface AccuracySummary {
   recent7Days: { totalGraded: number; totalCorrect: number; accuracy: number };
   overall: { totalGraded: number; totalCorrect: number; accuracy: number };
+  clv?: {
+    overall: { graded: number; beatClosePct: number; meanClv: number } | null;
+    recent7Days: { graded: number; beatClosePct: number; meanClv: number } | null;
+  };
 }
 
 const HIDDEN_PATHS = [
@@ -49,6 +53,14 @@ export function TrackRecordStrip() {
     recent.accuracy >= 55 ? "text-green-500" :
     recent.accuracy < 50 ? "text-red-500" : "text-foreground";
 
+  const clvRecent = accuracy.clv?.recent7Days ?? null;
+  const showClv = clvRecent != null && clvRecent.graded >= 10;
+  const clvColor = clvRecent
+    ? clvRecent.beatClosePct >= 55 ? "text-green-500"
+      : clvRecent.beatClosePct < 50 ? "text-red-500"
+      : "text-foreground"
+    : "text-foreground";
+
   return (
     <Link href="/track-record">
       <div
@@ -75,6 +87,17 @@ export function TrackRecordStrip() {
                 {stats.currentStreak}W
               </span>
             </span>
+            {showClv && clvRecent && (
+              <span className="hidden sm:flex items-center gap-1.5" data-testid="strip-beat-close">
+                <span className="text-muted-foreground tracking-widest">7D BEAT CLOSE</span>
+                <span className={`font-bold tabular-nums ${clvColor}`} data-testid="strip-beat-close-pct">
+                  {clvRecent.beatClosePct}%
+                </span>
+                <span className="text-muted-foreground/60 tabular-nums hidden md:inline">
+                  ({clvRecent.graded})
+                </span>
+              </span>
+            )}
             <span className="hidden md:flex items-center gap-1.5">
               <span className="text-muted-foreground">ALL-TIME</span>
               <span className="font-bold tabular-nums" data-testid="strip-overall-accuracy">
