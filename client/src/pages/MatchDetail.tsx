@@ -1051,7 +1051,7 @@ function StickyMatchHero({
           )}
           {confidence !== null && (
             <span className="inline-flex items-baseline gap-1 shrink-0" data-testid="sticky-confidence">
-              <span className="font-mono text-[9px] tracking-widest text-muted-foreground">CONF</span>
+              <span className="font-mono text-[9px] tracking-widest text-muted-foreground">MACHINE CONF</span>
               <span className="font-mono text-xs text-foreground tabular-nums font-bold">
                 {confidence}%
               </span>
