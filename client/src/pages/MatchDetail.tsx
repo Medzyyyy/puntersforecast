@@ -2472,7 +2472,7 @@ export default function MatchDetail() {
 
                   {/* Confidence bar */}
                   <div className="px-4 py-3 border-b border-yellow-400/20 flex items-center gap-4 flex-wrap">
-                    <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground shrink-0">CONFIDENCE</span>
+                    <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground shrink-0">MACHINE CONFIDENCE</span>
                     <div className="flex items-center gap-0.5">
                       {Array.from({ length: 10 }).map((_, i) => (
                         <div
