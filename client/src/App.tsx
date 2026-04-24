@@ -45,6 +45,7 @@ import Subscribe from "@/pages/Subscribe";
 import SubscribeSuccess from "@/pages/SubscribeSuccess";
 
 import Results from "@/pages/Results";
+import Completed from "@/pages/Completed";
 import CompletedDetail from "@/pages/CompletedDetail";
 import Analyst from "@/pages/Analyst";
 import Compete from "@/pages/Compete";
@@ -177,10 +178,10 @@ function Router() {
           <Route path="/chats">{() => <Redirect to="/community?tab=chats" />}</Route>
           <Route path="/community-board" component={CommunityBoard} />
 
-          {/* Track Record */}
+          {/* Track Record (model accuracy stats) and Results (completed match outcomes) */}
           <Route path="/track-record" component={Results} />
-          <Route path="/results" component={Results} />
-          <Route path="/completed">{() => <Redirect to="/track-record" />}</Route>
+          <Route path="/results" component={Completed} />
+          <Route path="/completed">{() => <Redirect to="/results" />}</Route>
           <Route path="/completed/:id" component={CompletedDetail} />
 
           {/* Intel / Analytics */}
