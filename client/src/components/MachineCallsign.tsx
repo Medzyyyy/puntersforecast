@@ -5,6 +5,7 @@ interface MachineCallsignProps {
   className?: string;
   size?: "xs" | "sm";
   label?: string;
+  recordLabel?: string;
   testId?: string;
 }
 
@@ -12,6 +13,7 @@ export function MachineCallsign({
   className,
   size = "sm",
   label = "THE MACHINE",
+  recordLabel,
   testId = "machine-callsign",
 }: MachineCallsignProps) {
   const textSize = size === "xs" ? "text-[9px]" : "text-[10px]";
@@ -27,6 +29,14 @@ export function MachineCallsign({
     >
       <Cpu className={cn(iconSize, "text-foreground")} />
       {label}
+      {recordLabel && (
+        <span
+          className="ml-1 inline-flex items-center px-1.5 py-0.5 border border-border bg-muted/40 text-muted-foreground tracking-widest font-semibold tabular-nums"
+          data-testid={`${testId}-record`}
+        >
+          {recordLabel}
+        </span>
+      )}
     </span>
   );
 }

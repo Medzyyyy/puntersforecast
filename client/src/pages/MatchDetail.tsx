@@ -533,7 +533,7 @@ function StructuredAnalysis({ text, testId, homeTeam, awayTeam, homeScore, awayS
             <div key={si} className="bg-muted/30">
               <div className="px-4 py-3 border-b border-border flex items-center gap-2">
                 <Zap className="w-3 h-3 text-muted-foreground" />
-                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">X-FACTOR</span>
+                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">THE MACHINE'S X-FACTOR</span>
               </div>
               <div className="px-4 py-4">
                 <p className="font-mono text-xs leading-relaxed">{section.lines.join(' ')}</p>
@@ -1030,7 +1030,12 @@ function StickyMatchHero({
       data-testid="sticky-match-hero"
     >
       <div className="px-4 sm:px-6 py-2.5 flex items-center gap-3 flex-wrap">
-        <MachineCallsign size="xs" testId="sticky-machine-callsign" className="shrink-0" />
+        <MachineCallsign
+          size="xs"
+          testId="sticky-machine-callsign"
+          className="shrink-0"
+          recordLabel={recent && recent.totalGraded > 0 ? `7D ${recent.accuracy}%` : undefined}
+        />
         <div className="flex items-center gap-2 min-w-0">
           <span className="font-mono text-[9px] tracking-widest text-muted-foreground">PICK</span>
           <span
@@ -1045,8 +1050,11 @@ function StickyMatchHero({
             </span>
           )}
           {confidence !== null && (
-            <span className="font-mono text-xs text-muted-foreground tabular-nums shrink-0" data-testid="sticky-confidence">
-              {confidence}%
+            <span className="inline-flex items-baseline gap-1 shrink-0" data-testid="sticky-confidence">
+              <span className="font-mono text-[9px] tracking-widest text-muted-foreground">CONF</span>
+              <span className="font-mono text-xs text-foreground tabular-nums font-bold">
+                {confidence}%
+              </span>
             </span>
           )}
         </div>
@@ -1072,7 +1080,7 @@ function StickyMatchHero({
               data-testid="sticky-track-record-chip"
             >
               <TrendingUp className="w-2.5 h-2.5" />
-              <span>7D</span>
+              <span className="tracking-widest">MACHINE 7D</span>
               <span className={`font-bold tabular-nums ${recentColor}`}>{recent.accuracy}%</span>
             </span>
           </Link>
@@ -1422,7 +1430,10 @@ export default function MatchDetail() {
               <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center justify-between gap-3 flex-wrap">
                 <MachineCallsign size="sm" label="THE MACHINE'S VERDICT" testId="machine-verdict-callsign" />
                 {(comparison.home.machineAccuracy || comparison.away.machineAccuracy) && (
-                  <div className="flex items-center gap-3 flex-wrap">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground" data-testid="text-machine-record-label">
+                      MACHINE'S RECORD
+                    </span>
                     {comparison.home.machineAccuracy && (
                       <div data-testid="stat-home-machine-accuracy" className="flex items-center gap-1">
                         <span className="font-mono text-[9px] text-muted-foreground">{match.homeTeam.split(' ').pop()}:</span>
@@ -1843,7 +1854,7 @@ export default function MatchDetail() {
             <div className="border-2 border-border" data-testid="key-players-section">
               <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
                 <Users className="w-3 h-3 text-muted-foreground" />
-                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">KEY PLAYERS</span>
+                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">PLAYERS THE MACHINE IS WATCHING</span>
               </div>
               <div className="p-4 grid grid-cols-2 gap-4">
                 <div className="space-y-2">
