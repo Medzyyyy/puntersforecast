@@ -772,6 +772,68 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Public slate endpoint: returns today's full set of upcoming matches with machine picks.
+  // Used by the home page slate grid. Includes user pick + community split when authed.
+  app.get('/api/predictions/slate', async (req: any, res) => {
+    try {
+      const slateUserId = req.session?.userId;
+      const slateUser = slateUserId ? await storage.getUser(slateUserId) : null;
+      const slateCanPremium = canAccessPremiumLeagues(slateUser);
+      const leagueParam = (req.query.league as string)?.toUpperCase();
+      const league = leagueParam && leagueParam !== 'ALL' ? leagueParam : undefined;
+
+      const now = new Date();
+      const rawMatches = await storage.getActiveMatchesForHero(now, league);
+      const matchesVisible = (slateCanPremium
+        ? rawMatches
+        : rawMatches.filter(m => !isPremiumLeague(m.league)))
+        .filter(m => ALLOWED_LEAGUES.has(m.league));
+
+      if (matchesVisible.length === 0) {
+        return res.json({ matches: [] });
+      }
+
+      const teamIdSet = new Set<string>();
+      matchesVisible.forEach(m => { teamIdSet.add(m.homeTeamId); teamIdSet.add(m.awayTeamId); });
+      const teamsById = new Map<string, { name: string }>();
+      await Promise.all([...teamIdSet].map(async (teamId) => {
+        const team = await storage.getTeam(teamId);
+        if (team) teamsById.set(teamId, { name: team.name });
+      }));
+
+      const matchIds = matchesVisible.map(m => m.id);
+      const userPicksMap = slateUserId
+        ? await storage.getUserPicksForMatches(slateUserId, matchIds)
+        : new Map();
+
+      const slateRows = await Promise.all(matchesVisible.map(async (match) => {
+        const [prediction, communityStats] = await Promise.all([
+          storage.getPredictionByMatchId(match.id),
+          getCommunityStatsWithAuth(match.id),
+        ]);
+        const userPick = userPicksMap.get(match.id);
+        return {
+          id: match.id,
+          league: match.league,
+          sport: match.sport,
+          homeTeam: teamsById.get(match.homeTeamId)?.name || '',
+          awayTeam: teamsById.get(match.awayTeamId)?.name || '',
+          startTime: match.startTime,
+          machinePick: prediction?.machinePick ?? null,
+          confidencePct: prediction?.confidencePct ?? null,
+          userPickChoice: userPick?.choice ?? null,
+          communityStats,
+        };
+      }));
+
+      slateRows.sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
+      res.json({ matches: slateRows });
+    } catch (error) {
+      console.error("Error fetching slate:", error);
+      res.status(500).json({ message: "Failed to fetch slate" });
+    }
+  });
+
   // Analytics-specific active leagues: broader set (teams with ELO/pattern data)
   app.get('/api/analytics/active-leagues', async (req: any, res) => {
     try {

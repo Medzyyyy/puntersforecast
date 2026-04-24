@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Trophy, CheckSquare, MessageSquare, LogIn, Medal, BarChart3, Users, Lightbulb, Gamepad2, Code2, ClipboardList, Crown } from "lucide-react";
+import { Home, Trophy, MessageSquare, LogIn, BarChart3, ClipboardList, Code2, FileText, Crown } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -9,15 +9,11 @@ import { useAuthModal } from "@/contexts/AuthModalContext";
 import { Separator } from "@/components/ui/separator";
 
 const navItems = [
-  { href: "/socials", label: "Social Feed", icon: Users, testId: "link-socials" },
-  { href: "/track-record", label: "Track Record", icon: ClipboardList, testId: "link-track-record" },
-  { href: "/analytics", label: "Intel", icon: BarChart3, testId: "link-analytics" },
-  { href: "/completed", label: "Results", icon: CheckSquare, testId: "link-completed" },
-  { href: "/leaderboards", label: "Rankings", icon: Trophy, testId: "link-leaderboards" },
-  { href: "/victory-log", label: "Victory Log", icon: Medal, testId: "link-victory-log" },
-  { href: "/chats", label: "Match Chats", icon: MessageSquare, testId: "link-chats" },
-  { href: "/community", label: "Bulletin", icon: Lightbulb, testId: "link-community-board" },
-  { href: "/play", label: "Arcade", icon: Gamepad2, testId: "link-arcade" },
+  { href: "/", label: "Today", icon: Home, testId: "link-today", match: (p: string) => p === "/" },
+  { href: "/track-record", label: "Track Record", icon: ClipboardList, testId: "link-track-record", match: (p: string) => p.startsWith("/track-record") || p.startsWith("/results") || p.startsWith("/completed") },
+  { href: "/analytics", label: "Intel", icon: BarChart3, testId: "link-analytics", match: (p: string) => p.startsWith("/analytics") },
+  { href: "/compete", label: "Compete", icon: Trophy, testId: "link-compete", match: (p: string) => p.startsWith("/compete") || p.startsWith("/leaderboards") || p.startsWith("/victory-log") || p.startsWith("/monthly-competition") || p.startsWith("/achievements") || p.startsWith("/play") },
+  { href: "/community", label: "Community", icon: MessageSquare, testId: "link-community", match: (p: string) => p.startsWith("/community") || p.startsWith("/socials") || p.startsWith("/chats") || p.startsWith("/messages") },
 ];
 
 interface NavigationMenuProps {
@@ -26,7 +22,7 @@ interface NavigationMenuProps {
 
 export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
   const [location] = useLocation();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isPremium } = useAuth();
   const { showLoginModal } = useAuthModal();
 
   const { data: matchChats = [] } = useQuery<any[]>({
@@ -39,7 +35,7 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
   const hasUnreadChats = matchChats.some(chat => chat.unreadCount > 0);
 
   return (
-    <nav className="flex flex-col gap-2 p-4 h-full">
+    <nav className="flex flex-col gap-1.5 p-4 h-full">
       {!isAuthenticated && (
         <>
           <Button
@@ -47,7 +43,7 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
               showLoginModal();
               onNavigate?.();
             }}
-            className="w-full justify-start gap-3 hover-elevate active-elevate-2"
+            className="w-full justify-start gap-3"
             data-testid="button-sign-in"
           >
             <LogIn className="h-5 w-5" />
@@ -57,18 +53,17 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
         </>
       )}
 
-
       {navItems.map((item) => {
         const Icon = item.icon;
-        const isActive = location === item.href;
-        const showUnreadDot = item.href === "/chats" && hasUnreadChats;
+        const isActive = item.match(location);
+        const showUnreadDot = item.href === "/community" && hasUnreadChats;
 
         return (
           <Link key={item.href} href={item.href}>
             <Button
               variant="ghost"
               className={cn(
-                "w-full justify-start gap-3 hover-elevate active-elevate-2",
+                "w-full justify-start gap-3",
                 isActive && "bg-accent"
               )}
               onClick={onNavigate}
@@ -81,24 +76,47 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
                 )}
               </div>
               <span>{item.label}</span>
-              {"premium" in item && item.premium && (
-                <Badge variant="secondary" className="ml-auto text-[10px]" data-testid={`badge-premium-${item.testId}`}>
-                  Pro
-                </Badge>
-              )}
             </Button>
           </Link>
         );
       })}
 
-      {isAuthenticated && (
-        <div className="mt-auto">
-          <Separator className="mb-3" />
+      <div className="mt-auto space-y-1.5">
+        <Separator className="mb-3" />
+        {!isPremium && (
+          <Link href="/subscribe">
+            <Button
+              variant="ghost"
+              className="w-full justify-start gap-3 text-blue-500"
+              onClick={onNavigate}
+              data-testid="link-upgrade"
+            >
+              <Crown className="h-5 w-5" />
+              <span>Upgrade to Pro</span>
+              <Badge variant="secondary" className="ml-auto text-[9px]">$9.99/mo</Badge>
+            </Button>
+          </Link>
+        )}
+        <Link href="/whitepaper">
+          <Button
+            variant="ghost"
+            className={cn(
+              "w-full justify-start gap-3",
+              location === "/whitepaper" && "bg-accent"
+            )}
+            onClick={onNavigate}
+            data-testid="link-whitepaper"
+          >
+            <FileText className="h-5 w-5" />
+            <span>How It Works</span>
+          </Button>
+        </Link>
+        {isAuthenticated && (
           <Link href="/my-api">
             <Button
               variant="ghost"
               className={cn(
-                "w-full justify-start gap-3 hover-elevate active-elevate-2",
+                "w-full justify-start gap-3",
                 location === "/my-api" && "bg-accent"
               )}
               onClick={onNavigate}
@@ -108,8 +126,8 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
               <span>My API Key</span>
             </Button>
           </Link>
-        </div>
-      )}
+        )}
+      </div>
     </nav>
   );
 }

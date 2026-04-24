@@ -1,16 +1,17 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useParams, Link } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { GuestBlur } from "@/components/GuestBlur";
+import { PremiumTease } from "@/components/PremiumTease";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   ArrowLeft, ChevronDown, ChevronUp, Flame, Wind, Activity,
   TrendingUp, AlertTriangle, Users, Zap, History, Target,
-  ChevronRight, BarChart2, Shield, Crown, RefreshCw, Info
+  ChevronRight, BarChart2, Shield, Crown, RefreshCw, Info, Clock
 } from "lucide-react";
 import { format } from "date-fns";
 import { getEdgeThreshold } from "@shared/prop-thresholds";
@@ -949,6 +950,165 @@ function PropBookLineEvaluator({
   );
 }
 
+// ── Countdown helper ──────────────────────────────────────────────────────────
+
+function useCountdown(targetIso: string) {
+  const [label, setLabel] = useState("");
+  useEffect(() => {
+    if (!targetIso) { setLabel(""); return; }
+    const update = () => {
+      const t = new Date(targetIso).getTime();
+      if (!Number.isFinite(t)) { setLabel(""); return; }
+      const diff = t - Date.now();
+      if (diff <= 0) { setLabel("LIVE"); return; }
+      const d = Math.floor(diff / 86_400_000);
+      const h = Math.floor((diff % 86_400_000) / 3_600_000);
+      const m = Math.floor((diff % 3_600_000) / 60_000);
+      if (d > 0) setLabel(`${d}d ${h}h`);
+      else if (h > 0) setLabel(`${h}h ${m}m`);
+      else if (m > 0) setLabel(`${m}m`);
+      else setLabel("Soon");
+    };
+    update();
+    const id = setInterval(update, 60_000);
+    return () => clearInterval(id);
+  }, [targetIso]);
+  return label;
+}
+
+// ── Sticky match hero (extracted so all hooks live inside, called only when data exists) ──
+
+interface StickyMatchHeroProps {
+  data: OverviewData;
+  pickSide: 'home' | 'away' | null;
+  machinePickLabel: string;
+  edge: string;
+  isLive: boolean;
+  isFinal: boolean;
+  isAuthenticated: boolean;
+  revoteMutation: ReturnType<typeof useMutation<unknown, unknown, 'AGREE' | 'DISAGREE'>>;
+}
+
+function StickyMatchHero({
+  data, pickSide, machinePickLabel, edge, isLive, isFinal, isAuthenticated, revoteMutation,
+}: StickyMatchHeroProps) {
+  const { match, prediction } = data;
+  const countdown = useCountdown(match.startTime);
+  if (!prediction) return null;
+
+  const confidence = prediction.confidencePct ?? null;
+  const edgeNum = (() => { const n = parseFloat(edge); return Number.isFinite(n) ? n : null; })();
+  const userChoice = (data.userPick?.choice ?? '').toUpperCase() as '' | 'AGREE' | 'DISAGREE';
+  const revoteOpen = !!(
+    isAuthenticated && data.userPick && match.pickChangeAllowedUntil &&
+    new Date() < new Date(match.pickChangeAllowedUntil)
+  );
+
+  return (
+    <div
+      className="sticky top-0 z-30 bg-background/95 backdrop-blur-sm border-b border-border"
+      data-testid="sticky-match-hero"
+    >
+      <div className="px-4 sm:px-6 py-2.5 flex items-center gap-3 flex-wrap">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-mono text-[9px] tracking-widest text-muted-foreground">PICK</span>
+          <span
+            className={`font-mono text-sm font-black truncate ${pickSide === 'home' ? 'text-team-home' : pickSide === 'away' ? 'text-team-away' : ''}`}
+            data-testid="sticky-machine-pick"
+          >
+            {machinePickLabel}
+          </span>
+          {confidence !== null && (
+            <span className="font-mono text-xs text-muted-foreground tabular-nums" data-testid="sticky-confidence">
+              {confidence}%
+            </span>
+          )}
+        </div>
+
+        {edgeNum !== null && (
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono text-[9px] tracking-widest text-muted-foreground">EDGE</span>
+            <PremiumTease
+              value={
+                <span className={`font-mono text-xs font-bold tabular-nums ${edgeNum >= 5 ? 'text-green-500' : edgeNum < 0 ? 'text-red-500' : 'text-foreground'}`}>
+                  {edgeNum > 0 ? '+' : ''}{edgeNum.toFixed(1)}%
+                </span>
+              }
+              testId="sticky-edge"
+            />
+          </div>
+        )}
+
+        {!isLive && !isFinal && countdown && (
+          <div className="flex items-center gap-1.5 text-muted-foreground" data-testid="sticky-countdown">
+            <Clock className="w-3 h-3" />
+            <span className="font-mono text-xs tabular-nums">{countdown}</span>
+          </div>
+        )}
+
+        <div className="ml-auto flex items-center gap-2">
+          {userChoice ? (
+            <span
+              className={`font-mono text-[10px] px-2 py-1 border ${
+                userChoice === 'AGREE'
+                  ? 'border-green-500/50 text-green-500 bg-green-500/10'
+                  : 'border-destructive/50 text-destructive bg-destructive/10'
+              }`}
+              data-testid="sticky-user-pick"
+            >
+              YOU: {userChoice}
+            </span>
+          ) : isAuthenticated ? (
+            <Link href={`/#match-${match.id}`}>
+              <Button size="sm" className="font-mono text-[10px] tracking-widest" data-testid="button-sticky-vote">
+                VOTE NOW
+              </Button>
+            </Link>
+          ) : (
+            <Link href={`/#match-${match.id}`}>
+              <Button size="sm" variant="outline" className="font-mono text-[10px] tracking-widest" data-testid="button-sticky-signin-vote">
+                SIGN IN TO VOTE
+              </Button>
+            </Link>
+          )}
+        </div>
+      </div>
+
+      {revoteOpen && (
+        <div
+          className="border-t border-amber-500/40 bg-amber-500/5 px-4 sm:px-6 py-2 flex items-center gap-2 flex-wrap"
+          data-testid="sticky-revote-banner"
+        >
+          <RefreshCw className="w-3 h-3 text-amber-500" />
+          <span className="font-mono text-[10px] tracking-widest text-amber-500 font-bold">LINEUP CHANGED — UPDATE</span>
+          <div className="flex gap-1.5 ml-auto">
+            <Button
+              size="sm"
+              variant={userChoice === 'AGREE' ? 'default' : 'outline'}
+              className="font-mono text-[9px] tracking-widest h-7 px-2"
+              disabled={revoteMutation.isPending || userChoice === 'AGREE'}
+              onClick={() => revoteMutation.mutate('AGREE')}
+              data-testid="button-revote-agree"
+            >
+              WITH AI
+            </Button>
+            <Button
+              size="sm"
+              variant={userChoice === 'DISAGREE' ? 'default' : 'outline'}
+              className="font-mono text-[9px] tracking-widest h-7 px-2"
+              disabled={revoteMutation.isPending || userChoice === 'DISAGREE'}
+              onClick={() => revoteMutation.mutate('DISAGREE')}
+              data-testid="button-revote-disagree"
+            >
+              AGAINST AI
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 export default function MatchDetail() {
@@ -1064,15 +1224,28 @@ export default function MatchDetail() {
     <div className={`min-h-screen bg-background overflow-x-hidden${canSeePremium ? ' premium-view' : ''}`}>
       <div className="max-w-3xl mx-auto w-full">
 
+        {/* ── STICKY MATCH HERO ───────────────────────────── */}
+        <StickyMatchHero
+          data={data}
+          pickSide={pickSide}
+          machinePickLabel={machinePickLabel}
+          edge={edge}
+          isLive={isLive}
+          isFinal={isFinal}
+          isAuthenticated={isAuthenticated}
+          revoteMutation={revoteMutation}
+        />
+
+
         {/* ── PAGE HEADER ──────────────────────────────────── */}
         <div className="px-4 sm:px-6 pt-6 pb-5 border-b-2 border-border">
           <Link
-            href={!isLive && !isFinal ? `/?matchId=${match.id}` : '/'}
+            href={!isLive && !isFinal ? `/#match-${match.id}` : '/'}
             className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground/60 hover:text-muted-foreground transition-colors flex items-center gap-1.5 mb-5"
             data-testid="button-back"
           >
             <ArrowLeft className="w-3 h-3" />
-            BACK TO FEED
+            BACK TO SLATE
           </Link>
 
           <div className="flex items-center gap-2 mb-3 flex-wrap">
@@ -1110,51 +1283,7 @@ export default function MatchDetail() {
 
         <div className="px-4 sm:px-6 py-5 space-y-3">
 
-          {/* ── RE-VOTE BANNER ───────────────────────────── */}
-          {(() => {
-            if (!isAuthenticated || !data.userPick || !match.pickChangeAllowedUntil) return null;
-            const windowClose = new Date(match.pickChangeAllowedUntil);
-            if (new Date() > windowClose) return null;
-            const currentChoice = (data.userPick.choice ?? '').toUpperCase() as 'AGREE' | 'DISAGREE';
-            return (
-              <div className="border-2 border-amber-500/60 bg-amber-500/5" data-testid="revote-banner">
-                <div className="px-4 py-3 border-b border-amber-500/30 flex items-center gap-2 flex-wrap">
-                  <RefreshCw className="w-3 h-3 text-amber-500" />
-                  <span className="font-mono text-[10px] tracking-[0.25em] text-amber-500 font-bold">LINEUP CHANGE DETECTED — UPDATE YOUR PICK</span>
-                  <span className="font-mono text-[9px] text-muted-foreground/60 ml-auto">
-                    Window closes {format(windowClose, 'MMM d · h:mm a')}
-                  </span>
-                </div>
-                <div className="px-4 py-3 flex items-center gap-3 flex-wrap">
-                  <span className="font-mono text-[10px] text-muted-foreground">
-                    A key player's status has changed. Your current pick: <span className="font-bold text-foreground">{currentChoice === 'AGREE' ? 'WITH THE AI' : 'AGAINST THE AI'}</span>
-                  </span>
-                  <div className="flex gap-2 ml-auto">
-                    <Button
-                      size="sm"
-                      variant={currentChoice === 'AGREE' ? 'default' : 'outline'}
-                      className="font-mono text-[9px] tracking-widest"
-                      disabled={revoteMutation.isPending || currentChoice === 'AGREE'}
-                      onClick={() => revoteMutation.mutate('AGREE')}
-                      data-testid="button-revote-agree"
-                    >
-                      WITH AI
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant={currentChoice === 'DISAGREE' ? 'default' : 'outline'}
-                      className="font-mono text-[9px] tracking-widest"
-                      disabled={revoteMutation.isPending || currentChoice === 'DISAGREE'}
-                      onClick={() => revoteMutation.mutate('DISAGREE')}
-                      data-testid="button-revote-disagree"
-                    >
-                      AGAINST AI
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
+          {/* Re-vote banner moved into the sticky hero above. */}
 
           {/* ── THE MACHINE'S VERDICT ─────────────────────── */}
           {prediction && (
