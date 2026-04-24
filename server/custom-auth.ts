@@ -688,17 +688,36 @@ router.post("/verify-otp", async (req, res) => {
 // Routes that must remain accessible before verification (e.g. verify-email,
 // resend-verification) do NOT use this middleware — they do their own
 // session checks directly.
+//
+// NOTE: This middleware enforces *login only*. It does NOT require email
+// verification — voting, picking, social interaction, etc. all work with an
+// unverified account so the funnel stays open. Email verification is enforced
+// separately by `requireEmailVerified` below, which is layered on top of
+// `isAuthenticated` for paid actions only (premium subscription / API key
+// purchase).
 export function isAuthenticated(req: any, res: any, next: any) {
   const userId = req.session?.userId;
-  
+
   if (!userId) {
     return res.status(401).json({ message: "Unauthorized" });
   }
 
-  // Fast path: emailVerified is cached in the session for new logins.
-  // If it is explicitly false the user must verify before proceeding.
-  // If it is undefined the session predates this check — fall through to
-  // the DB lookup below so existing verified sessions are not disrupted.
+  return next();
+}
+
+// Use ONLY for endpoints that require a verified email address — currently
+// limited to paid purchase flows (Stripe checkout for premium / API tiers).
+// Must be chained AFTER `isAuthenticated` in the route handler list.
+export function requireEmailVerified(req: any, res: any, next: any) {
+  const userId = req.session?.userId;
+  if (!userId) {
+    return res.status(401).json({ message: "Unauthorized" });
+  }
+
+  if (req.session?.emailVerified === true) {
+    return next();
+  }
+
   if (req.session?.emailVerified === false) {
     return res.status(403).json({
       message: "Email verification required",
@@ -706,12 +725,7 @@ export function isAuthenticated(req: any, res: any, next: any) {
     });
   }
 
-  if (req.session?.emailVerified === true) {
-    return next();
-  }
-
-  // Legacy session: emailVerified not in session yet. Check DB once and
-  // backfill the session flag so subsequent requests use the fast path.
+  // Legacy session: emailVerified not cached yet — check DB and backfill.
   storage.getUser(userId).then((user) => {
     if (!user) {
       return res.status(401).json({ message: "Unauthorized" });

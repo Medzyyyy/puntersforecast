@@ -14,7 +14,7 @@ import { unsign as unsignCookie } from "cookie-signature";
 import { storage, dedupeFixtures, type SportChampionRow } from "./storage";
 import { db } from "./db";
 import { pool } from "./db";
-import customAuthRouter, { isAuthenticated } from "./custom-auth";
+import customAuthRouter, { isAuthenticated, requireEmailVerified } from "./custom-auth";
 import { updateUserStars, checkAllAchievements } from "./rank-system";
 import { calculateRank } from "@shared/ranks";
 import { seedDatabase } from "./seed-data";
@@ -11660,7 +11660,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // POST /api/developer/checkout — create a Stripe Checkout session for Data or Pro upgrade
   // Body (new): { tier: 'data' | 'pro' }
   // Body (legacy): { sports: string[] } — 1–7 valid sport slugs, computes price by count
-  app.post('/api/developer/checkout', isAuthenticated, async (req: any, res) => {
+  app.post('/api/developer/checkout', isAuthenticated, requireEmailVerified, async (req: any, res) => {
     try {
       const userId = req.session?.userId;
       if (!userId) return res.status(401).json({ error: 'Authentication required' });
