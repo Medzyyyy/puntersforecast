@@ -416,17 +416,10 @@ function StructuredAnalysis({ text, testId, homeTeam, awayTeam, homeScore, awayS
       {sections.map((section, si) => {
         if (section.lines.length === 0) return null;
 
+        // VERDICT section intentionally hidden — the EDGE section below
+        // covers the same conclusion with significantly more detail.
         if (section.type === 'verdict') {
-          const tid = !testIdPlaced ? testId : undefined;
-          testIdPlaced = true;
-          return (
-            <div key={si} className="px-4 py-6">
-              <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-3">VERDICT</div>
-              <p className="font-mono text-xl font-black leading-tight" data-testid={tid}>
-                {section.lines.join(' ')}
-              </p>
-            </div>
-          );
+          return null;
         }
 
         if (section.type === 'metrics') {
