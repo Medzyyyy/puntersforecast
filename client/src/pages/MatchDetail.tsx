@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useAuthModal } from "@/contexts/AuthModalContext";
 import { PremiumTease } from "@/components/PremiumTease";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -1149,6 +1150,7 @@ function StickyMatchHero({
 export default function MatchDetail() {
   const { matchId } = useParams<{ matchId: string }>();
   const { isAuthenticated, isPremium, isAdmin, isModerator } = useAuth();
+  const { showLoginModal, showSignupModal } = useAuthModal();
   const canSeePremium = isPremium || isAdmin || isModerator;
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -1463,8 +1465,11 @@ export default function MatchDetail() {
                 Sign in to view the full team comparison, ELO breakdown, betting signals, and AI verdict for this match.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                <Button asChild size="sm" data-testid="button-analysis-signin">
-                  <Link href="/login">Sign in</Link>
+                <Button size="sm" onClick={() => showLoginModal()} data-testid="button-analysis-signin">
+                  Sign in
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => showSignupModal()} data-testid="button-analysis-signup">
+                  Create account
                 </Button>
                 <Button asChild size="sm" variant="outline" data-testid="button-analysis-upgrade">
                   <Link href="/subscribe">Upgrade to PRO</Link>
