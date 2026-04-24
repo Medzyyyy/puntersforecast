@@ -1196,7 +1196,9 @@ export default function MatchDetail() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [showStatcast, setShowStatcast] = useState(false);
-  const [showAnalysis, setShowAnalysis] = useState(false);
+  // Default to expanded so the EDGE surfaces immediately on open for authed
+  // users (they can still collapse via the SHOW/HIDE toggle).
+  const [showAnalysis, setShowAnalysis] = useState(true);
   const [bankroll, setBankroll] = useState<string>('');
   // Guests always see content expanded (blurred) so they understand what they're unlocking
   const effectiveShowAnalysis = !isAuthenticated ? true : showAnalysis;
