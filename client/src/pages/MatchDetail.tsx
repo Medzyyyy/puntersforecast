@@ -986,6 +986,8 @@ interface StickyMatchHeroProps {
   isFinal: boolean;
   isAuthenticated: boolean;
   revoteMutation: ReturnType<typeof useMutation<unknown, unknown, 'AGREE' | 'DISAGREE'>>;
+  createPickMutation: ReturnType<typeof useMutation<unknown, unknown, 'AGREE' | 'DISAGREE'>>;
+  onSignInToVote: () => void;
 }
 
 interface AccuracySummaryShort {
@@ -993,7 +995,7 @@ interface AccuracySummaryShort {
 }
 
 function StickyMatchHero({
-  data, pickSide, machinePickLabel, isLive, isFinal, isAuthenticated, revoteMutation,
+  data, pickSide, machinePickLabel, isLive, isFinal, isAuthenticated, revoteMutation, createPickMutation, onSignInToVote,
 }: StickyMatchHeroProps) {
   const { match, prediction } = data;
   const countdown = useCountdown(match.startTime);
@@ -1095,17 +1097,38 @@ function StickyMatchHero({
               YOU: {userChoice}
             </span>
           ) : isAuthenticated ? (
-            <Link href={`/#match-${match.id}`}>
-              <Button size="sm" className="font-mono text-[10px] tracking-widest" data-testid="button-sticky-vote">
-                VOTE NOW
+            <div className="flex gap-1.5">
+              <Button
+                size="sm"
+                variant="outline"
+                className="font-mono text-[10px] tracking-widest border-green-500/50 text-green-600 dark:text-green-400 hover:bg-green-500/10"
+                disabled={createPickMutation.isPending || isLive || isFinal}
+                onClick={() => createPickMutation.mutate('AGREE')}
+                data-testid="button-sticky-agree"
+              >
+                AGREE
               </Button>
-            </Link>
+              <Button
+                size="sm"
+                variant="outline"
+                className="font-mono text-[10px] tracking-widest border-destructive/50 text-destructive hover:bg-destructive/10"
+                disabled={createPickMutation.isPending || isLive || isFinal}
+                onClick={() => createPickMutation.mutate('DISAGREE')}
+                data-testid="button-sticky-disagree"
+              >
+                DISAGREE
+              </Button>
+            </div>
           ) : (
-            <Link href={`/#match-${match.id}`}>
-              <Button size="sm" variant="outline" className="font-mono text-[10px] tracking-widest" data-testid="button-sticky-signin-vote">
-                SIGN IN TO VOTE
-              </Button>
-            </Link>
+            <Button
+              size="sm"
+              variant="outline"
+              className="font-mono text-[10px] tracking-widest"
+              onClick={onSignInToVote}
+              data-testid="button-sticky-signin-vote"
+            >
+              SIGN IN TO VOTE
+            </Button>
           )}
         </div>
       </div>
@@ -1206,6 +1229,19 @@ export default function MatchDetail() {
     },
   });
 
+  const createPickMutation = useMutation({
+    mutationFn: (choice: 'AGREE' | 'DISAGREE') =>
+      apiRequest('POST', `/api/picks`, { matchId, choice }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/matches', matchId, 'overview'] });
+      toast({ title: "Pick locked in", description: "Your pick has been recorded. Good luck!" });
+    },
+    onError: (err: any) => {
+      const msg = err?.message || "Could not record your pick. Please try again.";
+      toast({ title: "Pick failed", description: msg, variant: "destructive" });
+    },
+  });
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -1270,6 +1306,8 @@ export default function MatchDetail() {
           isFinal={isFinal}
           isAuthenticated={isAuthenticated}
           revoteMutation={revoteMutation}
+          createPickMutation={createPickMutation}
+          onSignInToVote={() => showLoginModal()}
         />
 
 
