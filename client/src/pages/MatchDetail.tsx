@@ -1559,9 +1559,6 @@ export default function MatchDetail() {
                 <Button size="sm" variant="outline" onClick={() => showSignupModal()} data-testid="button-analysis-signup">
                   Create account
                 </Button>
-                <Button asChild size="sm" variant="outline" data-testid="button-analysis-upgrade">
-                  <Link href="/subscribe">Upgrade to PRO</Link>
-                </Button>
               </div>
             </div>
           )}
