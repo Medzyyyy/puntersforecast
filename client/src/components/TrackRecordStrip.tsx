@@ -88,8 +88,9 @@ export function TrackRecordStrip() {
               </span>
             </span>
             {showClv && clvRecent && (
-              <span className="hidden sm:flex items-center gap-1.5" data-testid="strip-beat-close">
-                <span className="text-muted-foreground tracking-widest">7D BEAT CLOSE</span>
+              <span className="flex items-center gap-1.5" data-testid="strip-beat-close">
+                <span className="text-muted-foreground tracking-widest sm:hidden">CLV</span>
+                <span className="text-muted-foreground tracking-widest hidden sm:inline">7D BEAT CLOSE</span>
                 <span className={`font-bold tabular-nums ${clvColor}`} data-testid="strip-beat-close-pct">
                   {clvRecent.beatClosePct}%
                 </span>
