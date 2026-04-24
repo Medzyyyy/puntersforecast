@@ -2926,7 +2926,7 @@ export default function MatchDetail() {
           )}
 
           {/* ── FULL ANALYSIS ─────────────────────────────── */}
-          {prediction?.fullAnalysis && (
+          {prediction?.fullAnalysis ? (
             <div className="border-2 border-border">
               <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
                 <Activity className="w-3 h-3 text-muted-foreground" />
@@ -2935,7 +2935,22 @@ export default function MatchDetail() {
               </div>
               <StructuredAnalysis text={prediction.fullAnalysis} testId="text-full-analysis" homeTeam={match.homeTeam} awayTeam={match.awayTeam} homeScore={spreadPred?.predictedHomeScore} awayScore={spreadPred?.predictedAwayScore} canSeePremium={canSeePremium} />
             </div>
-          )}
+          ) : !isFinal && !isLive ? (
+            <div className="border-2 border-border" data-testid="card-analysis-pending">
+              <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
+                <Activity className="w-3 h-3 text-muted-foreground" />
+                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">FULL ANALYSIS</span>
+                <span className="font-mono text-[9px] text-muted-foreground/40 ml-auto">PENDING</span>
+              </div>
+              <div className="p-6 flex flex-col items-center text-center gap-2">
+                <Lock className="w-5 h-5 text-muted-foreground/60" />
+                <p className="font-mono text-xs text-muted-foreground max-w-md">
+                  The Machine generates the detailed edge breakdown closer to game time —
+                  usually within 24 hours of tip-off. Check back soon.
+                </p>
+              </div>
+            </div>
+          ) : null}
 
           </>}
 
