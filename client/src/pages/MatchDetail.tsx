@@ -2944,8 +2944,14 @@ export default function MatchDetail() {
             </div>
           )}
 
+          </>}
+
+          </>)}
+
           {/* ── COMMUNITY CONSENSUS ──────────────────────── */}
-          {community && (isFinal || isLive || !!data.userPick) && (
+          {/* Visible to guests too, once they've voted (guestChoice) — so the */}
+          {/* consensus reveal is consistent regardless of auth state. */}
+          {community && (isFinal || isLive || !!data.userPick || !!guestChoice) && (
             <div className="border-2 border-border" data-testid="community-consensus">
               <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
                 <Shield className="w-3 h-3 text-muted-foreground" />
@@ -2983,10 +2989,6 @@ export default function MatchDetail() {
               </div>
             </div>
           )}
-
-          </>}
-
-          </>)}
 
         </div>
       </div>
