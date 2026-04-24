@@ -192,7 +192,14 @@ export interface StaleResponse<T> {
   stale_at: string;
 }
 
-async function getTodaysGames(sport: SportConfig): Promise<GameRow[]> {
+// Window of upcoming games considered "active" for trading signals: today plus
+// the next 3 days. Bettors need edge%, Kelly, and market fair odds well before
+// tipoff (line shopping is a multi-day activity), so a today-only filter starves
+// MatchDetail of signalData for any game more than ~24h out. 4 days covers a
+// typical NBA/NFL/MLB upcoming slate without bloating cache size.
+const SIGNAL_WINDOW_DAYS = 4;
+
+async function getUpcomingGames(sport: SportConfig): Promise<GameRow[]> {
   const today = getTodayUTC();
 
   const rows = await db
@@ -208,7 +215,8 @@ async function getTodaysGames(sport: SportConfig): Promise<GameRow[]> {
       and(
         eq(matches.league, sport.id),
         inArray(matches.status, ['SCHEDULED', 'LIVE']),
-        sql`DATE(${matches.startTime} AT TIME ZONE 'UTC') = ${today}::date`
+        sql`(${matches.startTime} AT TIME ZONE 'UTC')::date >= ${today}::date`,
+        sql`(${matches.startTime} AT TIME ZONE 'UTC')::date < (${today}::date + (${SIGNAL_WINDOW_DAYS} || ' days')::interval)`
       )
     )
     .orderBy(matches.startTime);
@@ -513,7 +521,7 @@ export async function getModelProbabilities(
 
   let games: GameRow[];
   try {
-    games = await getTodaysGames(sport);
+    games = await getUpcomingGames(sport);
   } catch (err: unknown) {
     logApiError('probabilities', sport.slug, errorMessage(err));
     const stale = getStaleEntry<ProbabilityResult[]>(cacheKey);
@@ -1187,7 +1195,7 @@ export async function getTeamPatterns(
 
   let games: GameRow[];
   try {
-    games = await getTodaysGames(sport);
+    games = await getUpcomingGames(sport);
   } catch (err: unknown) {
     logApiError('patterns', sport.slug, errorMessage(err));
     const stale = getStaleEntry<PatternResult[]>(cacheKey);
@@ -1295,7 +1303,7 @@ export async function getPlayerProps(
 
   let games: GameRow[];
   try {
-    games = await getTodaysGames(sport);
+    games = await getUpcomingGames(sport);
   } catch (err: unknown) {
     logApiError('player-props', sport.slug, errorMessage(err));
     const stale = getStaleEntry<PlayerPropResult[]>(cacheKey);
