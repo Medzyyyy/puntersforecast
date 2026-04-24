@@ -1378,6 +1378,74 @@ export default function MatchDetail() {
           guestChoice={guestChoice}
         />
 
+        {/* ── INSTANT COMMUNITY CONSENSUS (post-vote) ─────── */}
+        {/* Compact card directly under the sticky header so users see how */}
+        {/* the crowd voted relative to The Machine the moment they vote — */}
+        {/* no scrolling required. Uses the `community` payload already in */}
+        {/* the overview response. The richer consensus block lower on the */}
+        {/* page is kept for users who scroll. */}
+        {community && (!!data.userPick || !!guestChoice) && (() => {
+          const userSide: 'AGREE' | 'FADE' =
+            (data.userPick?.choice?.toUpperCase() === 'AGREE' || guestChoice === 'AGREE')
+              ? 'AGREE'
+              : 'FADE';
+          const agreePct = community.agreePercent;
+          const fadePct = community.disagreePercent;
+          return (
+            <div
+              className="border-b border-border bg-muted/20"
+              data-testid="instant-consensus"
+            >
+              <div className="px-4 sm:px-6 py-2 flex items-center gap-3 flex-wrap font-mono text-[10px]">
+                <span
+                  className={`px-1.5 py-0.5 border tracking-widest font-bold ${
+                    userSide === 'AGREE'
+                      ? 'border-green-500/50 text-green-500 bg-green-500/10'
+                      : 'border-destructive/50 text-destructive bg-destructive/10'
+                  }`}
+                  data-testid="instant-consensus-you"
+                >
+                  YOU {userSide}
+                </span>
+                <span className="text-muted-foreground/40">·</span>
+                <span className="text-muted-foreground tracking-widest font-bold">CROWD</span>
+                <span className="flex items-baseline gap-1">
+                  <span className="text-green-500 font-bold tabular-nums" data-testid="instant-agree-pct">
+                    {agreePct}%
+                  </span>
+                  <span className="text-muted-foreground tracking-widest">AGREE</span>
+                </span>
+                <span className="text-muted-foreground/40">/</span>
+                <span className="flex items-baseline gap-1">
+                  <span className="text-destructive font-bold tabular-nums" data-testid="instant-fade-pct">
+                    {fadePct}%
+                  </span>
+                  <span className="text-muted-foreground tracking-widest">FADE</span>
+                </span>
+                <span
+                  className="text-muted-foreground/60 ml-auto tabular-nums"
+                  data-testid="instant-vote-count"
+                >
+                  {community.totalCount} {community.totalCount === 1 ? 'vote' : 'votes'}
+                </span>
+              </div>
+              <div className="px-4 sm:px-6 pb-2">
+                <div className="w-full h-1 flex border border-border/40 overflow-hidden">
+                  <div
+                    className="bg-green-500/80 transition-all"
+                    style={{ width: `${agreePct}%` }}
+                    data-testid="instant-consensus-agree-bar"
+                  />
+                  <div
+                    className="bg-destructive/60 transition-all"
+                    style={{ width: `${fadePct}%` }}
+                    data-testid="instant-consensus-fade-bar"
+                  />
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* ── PAGE HEADER ──────────────────────────────────── */}
         <div className="px-4 sm:px-6 pt-6 pb-5 border-b-2 border-border">
@@ -1387,7 +1455,7 @@ export default function MatchDetail() {
             data-testid="button-back"
           >
             <ArrowLeft className="w-3 h-3" />
-            BACK TO SLATE
+            BACK TO FORECAST
           </Link>
 
           <div className="flex items-center gap-2 mb-3 flex-wrap">

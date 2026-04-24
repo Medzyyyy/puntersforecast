@@ -238,10 +238,10 @@ export default function Home() {
           <div className="space-y-1">
             <MachineCallsign size="xs" testId="home-machine-callsign" />
             <h1 className="font-mono text-lg sm:text-xl font-black tracking-widest" data-testid="text-page-title">
-              TODAY'S SLATE
+              TODAY'S FORECAST
             </h1>
             <p className="font-mono text-[10px] sm:text-xs text-muted-foreground">
-              The Machine's plays for the next 12–48 hours. Tap any match to drill in.
+              The Machine's forecast for the next 12–48 hours. Tap any match to drill in.
             </p>
           </div>
           {!slateLoading && matches.length > 0 && (
