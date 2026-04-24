@@ -812,6 +812,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           getCommunityStatsWithAuth(match.id),
         ]);
         const userPick = userPicksMap.get(match.id);
+        // Edge above coin-flip baseline (mirrors ml_metrics.avgEdgePct definition).
+        // For DRAW picks (3-way markets) baseline is 33%, otherwise 50%.
+        const edgePct = prediction?.confidencePct != null
+          ? prediction.confidencePct - (prediction.machinePick === 'DRAW' ? 33 : 50)
+          : null;
         return {
           id: match.id,
           league: match.league,
@@ -821,6 +826,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           startTime: match.startTime,
           machinePick: prediction?.machinePick ?? null,
           confidencePct: prediction?.confidencePct ?? null,
+          edgePct,
           userPickChoice: userPick?.choice ?? null,
           communityStats,
         };

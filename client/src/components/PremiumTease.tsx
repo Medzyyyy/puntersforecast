@@ -16,6 +16,8 @@ interface PremiumTeaseProps {
   testId?: string;
   /** If true, skip checking premium and always show the value (for non-gated rendering). */
   alwaysVisible?: boolean;
+  /** When the tease is nested inside another <Link>, omit the inner Link to /subscribe to avoid nested anchors. */
+  noLink?: boolean;
 }
 
 /**
@@ -31,8 +33,9 @@ export function PremiumTease({
   className,
   testId,
   alwaysVisible,
+  noLink,
 }: PremiumTeaseProps) {
-  const { isPremium, isAdmin, isModerator, isSuperAdmin, isAuthenticated } = useAuth();
+  const { isPremium, isAdmin, isModerator, isSuperAdmin } = useAuth();
   const hasAccess = alwaysVisible || isPremium || isAdmin || isModerator || isSuperAdmin;
 
   const content = children ?? value;
@@ -46,52 +49,51 @@ export function PremiumTease({
   }
 
   if (variant === "block") {
-    return (
-      <Link href={isAuthenticated ? "/subscribe" : "/subscribe"}>
-        <div
-          className={cn(
-            "border border-blue-500/30 bg-blue-500/5 hover:bg-blue-500/10 px-3 py-2 cursor-pointer transition-colors",
-            className
-          )}
-          data-testid={testId ?? "premium-tease-block"}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Crown className="w-3.5 h-3.5 text-blue-500" />
-              <span className="font-mono text-[10px] tracking-widest text-blue-500 font-bold">
-                PRO {label ?? ""}
-              </span>
-            </div>
-            <span className="font-mono text-[10px] text-blue-500 underline underline-offset-2">
-              Unlock →
+    const blockInner = (
+      <div
+        className={cn(
+          "border border-blue-500/30 bg-blue-500/5 hover:bg-blue-500/10 px-3 py-2 cursor-pointer transition-colors",
+          className
+        )}
+        data-testid={testId ?? "premium-tease-block"}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Crown className="w-3.5 h-3.5 text-blue-500" />
+            <span className="font-mono text-[10px] tracking-widest text-blue-500 font-bold">
+              PRO {label ?? ""}
             </span>
           </div>
-          <div className="mt-1 blur-sm select-none pointer-events-none" aria-hidden>
-            {content}
-          </div>
+          <span className="font-mono text-[10px] text-blue-500 underline underline-offset-2">
+            Unlock →
+          </span>
         </div>
-      </Link>
+        <div className="mt-1 blur-sm select-none pointer-events-none" aria-hidden>
+          {content}
+        </div>
+      </div>
     );
+    return noLink ? blockInner : <Link href="/subscribe">{blockInner}</Link>;
   }
 
   // inline
-  return (
-    <Link href="/subscribe">
-      <span
-        className={cn(
-          "inline-flex items-center gap-1 cursor-pointer hover:opacity-80 transition-opacity",
-          className
-        )}
-        data-testid={testId ?? "premium-tease-inline"}
-      >
-        <span className="blur-sm select-none pointer-events-none" aria-hidden>
-          {content}
-        </span>
-        <span className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded-sm bg-blue-500/10 border border-blue-500/30 font-mono text-[8px] tracking-widest text-blue-500 font-bold">
-          <Lock className="w-2 h-2" />
-          PRO
-        </span>
+  const inlineInner = (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1",
+        !noLink && "cursor-pointer hover:opacity-80 transition-opacity",
+        className
+      )}
+      data-testid={testId ?? "premium-tease-inline"}
+    >
+      <span className="blur-sm select-none pointer-events-none" aria-hidden>
+        {content}
       </span>
-    </Link>
+      <span className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded-sm bg-blue-500/10 border border-blue-500/30 font-mono text-[8px] tracking-widest text-blue-500 font-bold">
+        <Lock className="w-2 h-2" />
+        PRO
+      </span>
+    </span>
   );
+  return noLink ? inlineInner : <Link href="/subscribe">{inlineInner}</Link>;
 }

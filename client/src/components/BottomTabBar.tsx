@@ -1,11 +1,10 @@
 import { Link, useLocation } from "wouter";
-import { Home, ClipboardList, Trophy, MessageSquare, BarChart3 } from "lucide-react";
+import { Home, ClipboardList, Trophy, MessageSquare } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const TABS = [
   { href: "/", label: "Today", icon: Home, testId: "tab-today", match: (p: string) => p === "/" },
-  { href: "/track-record", label: "Record", icon: ClipboardList, testId: "tab-track-record", match: (p: string) => p.startsWith("/track-record") || p.startsWith("/results") || p.startsWith("/completed") },
-  { href: "/analytics", label: "Intel", icon: BarChart3, testId: "tab-intel", match: (p: string) => p.startsWith("/analytics") },
+  { href: "/track-record", label: "Record", icon: ClipboardList, testId: "tab-track-record", match: (p: string) => p.startsWith("/track-record") || p.startsWith("/results") || p.startsWith("/completed") || p.startsWith("/analytics") },
   { href: "/compete", label: "Compete", icon: Trophy, testId: "tab-compete", match: (p: string) => p.startsWith("/compete") || p.startsWith("/leaderboards") || p.startsWith("/victory-log") || p.startsWith("/achievements") || p.startsWith("/play") },
   { href: "/community", label: "Community", icon: MessageSquare, testId: "tab-community", match: (p: string) => p.startsWith("/community") || p.startsWith("/socials") || p.startsWith("/chats") || p.startsWith("/messages") },
 ];

@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Home, Trophy, MessageSquare, LogIn, BarChart3, ClipboardList, Code2, FileText, Crown } from "lucide-react";
+import { Home, Trophy, MessageSquare, LogIn, BarChart3, ClipboardList, Code2, FileText, Crown, Lightbulb } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -10,8 +10,7 @@ import { Separator } from "@/components/ui/separator";
 
 const navItems = [
   { href: "/", label: "Today", icon: Home, testId: "link-today", match: (p: string) => p === "/" },
-  { href: "/track-record", label: "Track Record", icon: ClipboardList, testId: "link-track-record", match: (p: string) => p.startsWith("/track-record") || p.startsWith("/results") || p.startsWith("/completed") },
-  { href: "/analytics", label: "Intel", icon: BarChart3, testId: "link-analytics", match: (p: string) => p.startsWith("/analytics") },
+  { href: "/track-record", label: "Track Record", icon: ClipboardList, testId: "link-track-record", match: (p: string) => p.startsWith("/track-record") || p.startsWith("/results") || p.startsWith("/completed") || p.startsWith("/analytics") },
   { href: "/compete", label: "Compete", icon: Trophy, testId: "link-compete", match: (p: string) => p.startsWith("/compete") || p.startsWith("/leaderboards") || p.startsWith("/victory-log") || p.startsWith("/monthly-competition") || p.startsWith("/achievements") || p.startsWith("/play") },
   { href: "/community", label: "Community", icon: MessageSquare, testId: "link-community", match: (p: string) => p.startsWith("/community") || p.startsWith("/socials") || p.startsWith("/chats") || p.startsWith("/messages") },
 ];
@@ -97,6 +96,20 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
             </Button>
           </Link>
         )}
+        <Link href="/community-board">
+          <Button
+            variant="ghost"
+            className={cn(
+              "w-full justify-start gap-3",
+              location === "/community-board" && "bg-accent"
+            )}
+            onClick={onNavigate}
+            data-testid="link-community-board"
+          >
+            <Lightbulb className="h-5 w-5" />
+            <span>Bulletin</span>
+          </Button>
+        </Link>
         <Link href="/whitepaper">
           <Button
             variant="ghost"

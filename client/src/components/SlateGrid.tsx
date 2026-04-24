@@ -1,9 +1,10 @@
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
-import { Clock, ChevronRight, TrendingUp, Sparkles } from "lucide-react";
+import { Clock, ChevronRight, Sparkles, Flame } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
+import { PremiumTease } from "@/components/PremiumTease";
 
 export interface SlateMatch {
   id: string;
@@ -14,6 +15,7 @@ export interface SlateMatch {
   startTime: string;
   machinePick: 'HOME' | 'AWAY' | 'DRAW' | null;
   confidencePct: number | null;
+  edgePct: number | null;
   userPickChoice: 'AGREE' | 'DISAGREE' | null;
   communityStats: {
     agreeCount: number;
@@ -53,12 +55,24 @@ function MachinePickPill({ match }: { match: SlateMatch }) {
     match.machinePick === 'AWAY' ? 'text-team-away' :
     'text-foreground';
   return (
-    <div className="flex items-baseline gap-2">
+    <div className="flex items-baseline gap-2 flex-wrap">
       <span className="font-mono text-[9px] tracking-widest text-muted-foreground">PICK</span>
       <span className={cn("font-mono text-sm font-black truncate", sideColor)}>{team}</span>
       {match.confidencePct !== null && (
         <span className="font-mono text-[10px] text-muted-foreground tabular-nums shrink-0">
-          {match.confidencePct}%
+          {match.confidencePct}% conf
+        </span>
+      )}
+      {match.edgePct !== null && match.edgePct > 0 && (
+        <span className="font-mono text-[10px] tabular-nums shrink-0 inline-flex items-baseline gap-1">
+          <span className="text-muted-foreground">·</span>
+          <PremiumTease
+            value={`+${match.edgePct}% edge`}
+            variant="inline"
+            noLink
+            className="font-mono text-[10px] tabular-nums text-emerald-500"
+            testId={`slate-edge-${match.id}`}
+          />
         </span>
       )}
     </div>

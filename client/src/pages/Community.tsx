@@ -1,17 +1,16 @@
+import { useEffect } from "react";
 import { useLocation, useSearch } from "wouter";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePageMeta } from "@/hooks/usePageMeta";
-import { Users, MessageSquare, Mail, Lightbulb } from "lucide-react";
+import { Users, MessageSquare, Mail } from "lucide-react";
 import Socials from "./Socials";
 import Chats from "./Chats";
 import Messages from "./Messages";
-import CommunityBoard from "./CommunityBoard";
 
 const TABS = [
   { value: "feed", label: "Social Feed", icon: Users, component: Socials },
   { value: "chats", label: "Match Chats", icon: MessageSquare, component: Chats },
   { value: "messages", label: "Messages", icon: Mail, component: Messages },
-  { value: "bulletin", label: "Bulletin", icon: Lightbulb, component: CommunityBoard },
 ] as const;
 
 export default function Community() {
@@ -25,6 +24,14 @@ export default function Community() {
   const [, setLocation] = useLocation();
   const params = new URLSearchParams(search);
   const initialTab = params.get("tab") ?? "feed";
+
+  // Back-compat: legacy /community?tab=bulletin links → standalone /community-board route.
+  useEffect(() => {
+    if (initialTab === "bulletin") {
+      setLocation("/community-board", { replace: true });
+    }
+  }, [initialTab, setLocation]);
+
   const valid = TABS.find(t => t.value === initialTab) ? initialTab : "feed";
 
   const handleChange = (next: string) => {

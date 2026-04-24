@@ -49,6 +49,7 @@ import CompletedDetail from "@/pages/CompletedDetail";
 import Analyst from "@/pages/Analyst";
 import Compete from "@/pages/Compete";
 import Community from "@/pages/Community";
+import CommunityBoard from "@/pages/CommunityBoard";
 import MatchDetail from "@/pages/MatchDetail";
 import { ArcadeInviteListener } from "@/components/ArcadeInviteListener";
 import { PremiumGuard } from "@/components/PremiumGuard";
@@ -174,7 +175,7 @@ function Router() {
           <Route path="/community" component={Community} />
           <Route path="/socials">{() => <Redirect to="/community?tab=feed" />}</Route>
           <Route path="/chats">{() => <Redirect to="/community?tab=chats" />}</Route>
-          <Route path="/community-board">{() => <Redirect to="/community?tab=bulletin" />}</Route>
+          <Route path="/community-board" component={CommunityBoard} />
 
           {/* Track Record */}
           <Route path="/track-record" component={Results} />

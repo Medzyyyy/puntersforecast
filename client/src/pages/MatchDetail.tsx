@@ -982,27 +982,45 @@ interface StickyMatchHeroProps {
   data: OverviewData;
   pickSide: 'home' | 'away' | null;
   machinePickLabel: string;
-  edge: string;
   isLive: boolean;
   isFinal: boolean;
   isAuthenticated: boolean;
   revoteMutation: ReturnType<typeof useMutation<unknown, unknown, 'AGREE' | 'DISAGREE'>>;
 }
 
+interface AccuracySummaryShort {
+  recent7Days: { totalGraded: number; totalCorrect: number; accuracy: number };
+}
+
 function StickyMatchHero({
-  data, pickSide, machinePickLabel, edge, isLive, isFinal, isAuthenticated, revoteMutation,
+  data, pickSide, machinePickLabel, isLive, isFinal, isAuthenticated, revoteMutation,
 }: StickyMatchHeroProps) {
   const { match, prediction } = data;
   const countdown = useCountdown(match.startTime);
+  const { data: accuracy } = useQuery<AccuracySummaryShort>({
+    queryKey: ["/api/accuracy"],
+    staleTime: 5 * 60_000,
+  });
+
   if (!prediction) return null;
 
   const confidence = prediction.confidencePct ?? null;
-  const edgeNum = (() => { const n = parseFloat(edge); return Number.isFinite(n) ? n : null; })();
+  // Edge above coin-flip baseline (matches slate API + ml_metrics.avgEdgePct).
+  const edgeNum = confidence !== null
+    ? confidence - (prediction.machinePick === 'DRAW' ? 33 : 50)
+    : null;
+
+  const otherTeam = pickSide === 'home' ? match.awayTeam : pickSide === 'away' ? match.homeTeam : null;
   const userChoice = (data.userPick?.choice ?? '').toUpperCase() as '' | 'AGREE' | 'DISAGREE';
   const revoteOpen = !!(
     isAuthenticated && data.userPick && match.pickChangeAllowedUntil &&
     new Date() < new Date(match.pickChangeAllowedUntil)
   );
+
+  const recent = accuracy?.recent7Days;
+  const recentColor = recent
+    ? recent.accuracy >= 55 ? "text-green-500" : recent.accuracy < 50 ? "text-red-500" : "text-foreground"
+    : "text-foreground";
 
   return (
     <div
@@ -1018,25 +1036,43 @@ function StickyMatchHero({
           >
             {machinePickLabel}
           </span>
+          {otherTeam && (
+            <span className="font-mono text-[10px] text-muted-foreground truncate" data-testid="sticky-vs-team">
+              vs {otherTeam}
+            </span>
+          )}
           {confidence !== null && (
-            <span className="font-mono text-xs text-muted-foreground tabular-nums" data-testid="sticky-confidence">
+            <span className="font-mono text-xs text-muted-foreground tabular-nums shrink-0" data-testid="sticky-confidence">
               {confidence}%
             </span>
           )}
         </div>
 
-        {edgeNum !== null && (
+        {edgeNum !== null && edgeNum > 0 && (
           <div className="flex items-center gap-1.5">
             <span className="font-mono text-[9px] tracking-widest text-muted-foreground">EDGE</span>
             <PremiumTease
               value={
-                <span className={`font-mono text-xs font-bold tabular-nums ${edgeNum >= 5 ? 'text-green-500' : edgeNum < 0 ? 'text-red-500' : 'text-foreground'}`}>
-                  {edgeNum > 0 ? '+' : ''}{edgeNum.toFixed(1)}%
+                <span className={`font-mono text-xs font-bold tabular-nums ${edgeNum >= 10 ? 'text-emerald-500' : 'text-foreground'}`}>
+                  +{edgeNum}%
                 </span>
               }
               testId="sticky-edge"
             />
           </div>
+        )}
+
+        {recent && recent.totalGraded > 0 && (
+          <Link href="/track-record">
+            <span
+              className="inline-flex items-center gap-1 font-mono text-[10px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              data-testid="sticky-track-record-chip"
+            >
+              <TrendingUp className="w-2.5 h-2.5" />
+              <span>7D</span>
+              <span className={`font-bold tabular-nums ${recentColor}`}>{recent.accuracy}%</span>
+            </span>
+          </Link>
         )}
 
         {!isLive && !isFinal && countdown && (
@@ -1229,7 +1265,6 @@ export default function MatchDetail() {
           data={data}
           pickSide={pickSide}
           machinePickLabel={machinePickLabel}
-          edge={edge}
           isLive={isLive}
           isFinal={isFinal}
           isAuthenticated={isAuthenticated}

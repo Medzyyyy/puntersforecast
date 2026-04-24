@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { isPremiumLeague, PREMIUM_LEAGUE_DISPLAY } from "@/lib/premiumLeagues";
 import { SlateGrid, useSlate } from "@/components/SlateGrid";
+import { TopEdgePlays } from "@/components/TopEdgePlays";
 
 type LeagueFilter = string;
 
@@ -312,7 +313,10 @@ export default function Home() {
             </div>
           </div>
         ) : (
-          <SlateGrid matches={matches} />
+          <>
+            <TopEdgePlays matches={matches} />
+            <SlateGrid matches={matches} />
+          </>
         )}
       </div>
     </div>
