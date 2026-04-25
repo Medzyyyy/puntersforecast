@@ -79,8 +79,10 @@ function useAccuracy() {
 }
 
 function useYesterdayResults() {
+  // The default queryFn does `queryKey.join("/")`, so we have to encode the
+  // query string into a single key segment.
   return useQuery<ResultsResponse>({
-    queryKey: ["/api/results", { status: "completed", result: "all", page: 1 }],
+    queryKey: ["/api/results?status=completed&result=all&page=1"],
     staleTime: 5 * 60_000,
   });
 }
@@ -158,12 +160,13 @@ function deriveMood(args: {
   const recent = accuracy?.recent7Days?.accuracy ?? 0;
   const sample = accuracy?.recent7Days?.totalGraded ?? 0;
 
-  const positiveEdges = matches
+  // Spec: "today's average edgePct from the slate" — full-slate average, all signs.
+  const allEdges = matches
     .map(m => m.edgePct)
-    .filter((v): v is number => v !== null && v > 0);
+    .filter((v): v is number => v !== null);
   const avgEdge =
-    positiveEdges.length > 0
-      ? positiveEdges.reduce((s, v) => s + v, 0) / positiveEdges.length
+    allEdges.length > 0
+      ? allEdges.reduce((s, v) => s + v, 0) / allEdges.length
       : 0;
 
   // Mood ladder — spec-defined order (.local/tasks/home-redesign-graduate.md):
@@ -850,9 +853,46 @@ export function TerminalPlayCard({ match }: { match: SlateMatch }) {
           </Button>
         </Link>
       </footer>
-      {/* Hide premium gating note for guests on premium leagues — Slate API already filters them out. */}
-      {!canSeePremium && null}
     </article>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+   PremiumPlaysLockedTease — shown to non-premium users so the blur+PRO+
+   subscribe pattern is present on Home regardless of slate filtering.
+   ───────────────────────────────────────────────────────────────────── */
+
+export function PremiumPlaysLockedTease() {
+  const { isPremium, isAdmin, isModerator, isSuperAdmin } = useAuth();
+  const canSeePremium = isPremium || isAdmin || isModerator || isSuperAdmin;
+  if (canSeePremium) return null;
+
+  return (
+    <Link
+      href="/subscribe"
+      className="block border border-amber-500/30 bg-amber-500/5 hover-elevate active-elevate-2 px-3 py-2"
+      data-testid="premium-plays-tease"
+      aria-label="Unlock premium plays with PRO"
+    >
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2 min-w-0">
+          <Badge className="font-mono text-[9px] no-default-active-elevate shrink-0 bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-500/40">
+            PRO
+          </Badge>
+          <div className="min-w-0">
+            <div className="font-mono text-[10px] tracking-[0.2em] font-bold text-foreground">
+              PREMIUM PLAYS LOCKED
+            </div>
+            <div className="font-mono text-[9px] tracking-wide text-muted-foreground truncate">
+              Premium leagues are hidden — unlock the full slate with PRO.
+            </div>
+          </div>
+        </div>
+        <span className="font-mono text-[10px] tracking-widest text-blue-500 shrink-0">
+          UNLOCK <ArrowRight className="w-3 h-3 inline ml-0.5 -mt-px" />
+        </span>
+      </div>
+    </Link>
   );
 }
 
@@ -921,11 +961,15 @@ export function TerminalChassis({
    ───────────────────────────────────────────────────────────────────── */
 
 export function MarketTicker({ matches }: { matches: SlateMatch[] }) {
+  // "Line moves on today's plays" — show the model-vs-market divergence
+  // (edgePct) per pick. This is the only line-move signal exposed by the
+  // slate API today; positive = model thinks the line should move toward
+  // The Machine's pick, negative = market is sharper than the model.
   const top = useMemo(
     () =>
       [...matches]
-        .filter(m => m.machinePick && m.confidencePct !== null)
-        .sort((a, b) => (b.edgePct ?? 0) - (a.edgePct ?? 0))
+        .filter(m => m.machinePick && m.edgePct !== null)
+        .sort((a, b) => Math.abs(b.edgePct ?? 0) - Math.abs(a.edgePct ?? 0))
         .slice(0, 6),
     [matches],
   );
@@ -934,7 +978,7 @@ export function MarketTicker({ matches }: { matches: SlateMatch[] }) {
     <TerminalChassis title="MARKET TICKER" meta={`${top.length} LINES`} testId="market-ticker">
       {top.length === 0 ? (
         <div className="font-mono text-[10px] text-muted-foreground tracking-widest">
-          NO LINES TODAY
+          NO LINE DIVERGENCE TODAY
         </div>
       ) : (
         <ul className="space-y-1 font-mono text-[10px]" data-testid="ticker-list">
@@ -942,6 +986,9 @@ export function MarketTicker({ matches }: { matches: SlateMatch[] }) {
             const pickTeam =
               m.machinePick === "HOME" ? m.homeTeam :
               m.machinePick === "AWAY" ? m.awayTeam : "DRAW";
+            const edge = m.edgePct ?? 0;
+            const arrow = edge > 0 ? "▲" : edge < 0 ? "▼" : "·";
+            const tone = edge > 0 ? "text-emerald-500" : edge < 0 ? "text-destructive" : "text-muted-foreground";
             return (
               <li
                 key={m.id}
@@ -952,9 +999,14 @@ export function MarketTicker({ matches }: { matches: SlateMatch[] }) {
                   <span className="text-muted-foreground mr-1.5">[{m.league}]</span>
                   {pickTeam}
                 </span>
-                <span className="shrink-0">
-                  <span className="text-muted-foreground mr-1">CONF</span>
-                  <span className="text-foreground font-bold">{m.confidencePct}%</span>
+                <span className="shrink-0 inline-flex items-baseline gap-1">
+                  <span className={cn("font-bold", tone)}>{arrow}</span>
+                  <PremiumTease
+                    value={`${edge >= 0 ? "+" : ""}${edge}%`}
+                    variant="inline"
+                    className={cn("font-bold tabular-nums", tone)}
+                    testId={`ticker-edge-${m.id}`}
+                  />
                 </span>
               </li>
             );

@@ -19,6 +19,7 @@ import {
   MarketTicker,
   Last24HLog,
   HomeFooter,
+  PremiumPlaysLockedTease,
 } from "@/components/home/HomeBlocks";
 import type { SlateMatch } from "@/components/SlateGrid";
 
@@ -277,6 +278,7 @@ export default function Home() {
               <HeroPickOfTheDay matches={matches} />
               <MachineConfession />
               <MachineMood matches={matches} />
+              <PremiumPlaysLockedTease />
               <TerminalChassis
                 title="THE OTHER PLAYS"
                 meta={`${otherPlays.length} ${otherPlays.length === 1 ? "PLAY" : "PLAYS"}`}
