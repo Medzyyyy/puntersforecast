@@ -166,14 +166,15 @@ function deriveMood(args: {
       ? positiveEdges.reduce((s, v) => s + v, 0) / positiveEdges.length
       : 0;
 
-  // Spec-defined mood ladder — pure thresholds, evaluated in priority order.
-  if (yesterdayNet !== null && yesterdayNet <= -1) {
+  // Mood ladder — spec-defined order (.local/tasks/home-redesign-graduate.md):
+  // STREAKING → OVERCONFIDENT → BURNED → CALIBRATING → LOCKED IN → WORKING.
+  if (streak >= 3) {
     return {
-      key: "BURNED",
-      label: "BURNED",
-      confession: `Yesterday cost me ${yesterdayNet.toFixed(1)}u. Re-running priors with that pain in the loss function.`,
-      Icon: AlertTriangle,
-      tone: "negative",
+      key: "STREAKING",
+      label: "STREAKING",
+      confession: `I'm seeing it clearly. ${streak} straight on the board.`,
+      Icon: Flame,
+      tone: "positive",
     };
   }
   if (avgEdge >= 5 && yesterdayNet !== null && yesterdayNet < 0) {
@@ -185,13 +186,13 @@ function deriveMood(args: {
       tone: "warning",
     };
   }
-  if (streak >= 3) {
+  if (yesterdayNet !== null && yesterdayNet <= -1) {
     return {
-      key: "STREAKING",
-      label: "STREAKING",
-      confession: `I'm seeing it clearly. ${streak} straight on the board.`,
-      Icon: Flame,
-      tone: "positive",
+      key: "BURNED",
+      label: "BURNED",
+      confession: `Yesterday cost me ${yesterdayNet.toFixed(1)}u. Re-running priors with that pain in the loss function.`,
+      Icon: AlertTriangle,
+      tone: "negative",
     };
   }
   if (sample > 0 && recent < 48) {
@@ -521,7 +522,6 @@ export function HeroPickOfTheDay({ matches }: { matches: SlateMatch[] }) {
                 <PremiumTease
                   value={`+${hero.edgePct}%`}
                   variant="inline"
-                  noLink
                   className="font-mono text-sm font-bold text-emerald-500 tabular-nums"
                   testId="hero-edge"
                 />
@@ -812,7 +812,6 @@ export function TerminalPlayCard({ match }: { match: SlateMatch }) {
               <PremiumTease
                 value={`${match.edgePct >= 0 ? "+" : ""}${match.edgePct}%`}
                 variant="inline"
-                noLink
                 className={cn(
                   "font-mono text-[11px] font-bold tabular-nums",
                   match.edgePct > 0 ? "text-emerald-500" :

@@ -307,9 +307,15 @@ export default function Home() {
                   </div>
                 )}
               </TerminalChassis>
+
+              {/* Mobile-only: stacked ticker + log below the cards. */}
+              <div className="lg:hidden space-y-4" data-testid="home-rail-mobile">
+                <MarketTicker matches={matches} />
+                <Last24HLog />
+              </div>
             </div>
 
-            {/* Right rail (desktop-only): market ticker + last 24h log */}
+            {/* Right rail (desktop-only): market ticker + last 24h log. */}
             <aside
               className="hidden lg:block space-y-4 lg:sticky lg:top-4 lg:self-start"
               data-testid="home-right-rail"
