@@ -3,25 +3,28 @@ import { useState, useEffect, useRef } from "react";
 import { usePageMeta } from "@/hooks/usePageMeta";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Clock, X, Trophy, Star, ThumbsUp, Gamepad2 } from "lucide-react";
 import { useLocation } from "wouter";
 import { useNextPredictionCountdown } from "@/hooks/useNextPredictionCountdown";
-import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { isPremiumLeague, PREMIUM_LEAGUE_DISPLAY } from "@/lib/premiumLeagues";
-import { SlateGrid, useSlate } from "@/components/SlateGrid";
-import { TopEdgePlays } from "@/components/TopEdgePlays";
+import { useSlate } from "@/components/SlateGrid";
 import {
   MachineStatusBar,
   MachineMood,
   HeroPickOfTheDay,
+  MachineConfession,
+  TerminalPlayCard,
   TerminalChassis,
+  TerminalEmptyState,
+  MarketTicker,
+  Last24HLog,
+  HomeFooter,
 } from "@/components/home/HomeBlocks";
+import type { SlateMatch } from "@/components/SlateGrid";
 
 type LeagueFilter = string;
 
 const LS_FILTER_KEY = "pf_league_filter";
-const LS_HOW_IT_WORKS_KEY = "pf_how_it_works_dismissed";
 
 interface ActiveLeagueItem {
   code: string;
@@ -32,6 +35,22 @@ function getLeagueLabel(league: string): string {
   if (league === "ALL") return "ALL";
   if (PREMIUM_LEAGUE_DISPLAY[league]) return PREMIUM_LEAGUE_DISPLAY[league];
   return league;
+}
+
+function pickHeroForExclude(matches: SlateMatch[]): SlateMatch | null {
+  const withEdge = matches.filter(m => m.machinePick && m.edgePct !== null);
+  if (withEdge.length > 0) {
+    return [...withEdge].sort((a, b) => {
+      const d = (b.edgePct ?? 0) - (a.edgePct ?? 0);
+      if (d !== 0) return d;
+      return (b.confidencePct ?? 0) - (a.confidencePct ?? 0);
+    })[0];
+  }
+  const withConf = matches.filter(m => m.machinePick && m.confidencePct !== null);
+  if (withConf.length > 0) {
+    return [...withConf].sort((a, b) => (b.confidencePct ?? 0) - (a.confidencePct ?? 0))[0];
+  }
+  return matches.find(m => m.machinePick) ?? null;
 }
 
 function SportFilterBar({
@@ -109,53 +128,6 @@ function SportFilterBar({
   );
 }
 
-function HowItWorksBanner({ onDismiss }: { onDismiss: () => void }) {
-  return (
-    <Card className="border border-border bg-card/50" data-testid="card-how-it-works">
-      <CardContent className="p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex-1">
-            <div className="font-mono text-sm font-bold mb-3">HOW IT WORKS</div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="flex items-start gap-2">
-                <ThumbsUp className="w-4 h-4 text-muted-foreground flex-shrink-0 mt-0.5" />
-                <div>
-                  <div className="font-mono text-xs font-bold">AGREE OR FADE</div>
-                  <div className="font-mono text-xs text-muted-foreground">Ride with The Machine — or fade its pick — on every match</div>
-                </div>
-              </div>
-              <div className="flex items-start gap-2">
-                <Star className="w-4 h-4 text-yellow-500 flex-shrink-0 mt-0.5" />
-                <div>
-                  <div className="font-mono text-xs font-bold">EARN STARS</div>
-                  <div className="font-mono text-xs text-muted-foreground">Get +1★ for every correct pick. Climb the weekly &amp; monthly leaderboards</div>
-                </div>
-              </div>
-              <div className="flex items-start gap-2">
-                <Trophy className="w-4 h-4 text-yellow-500 flex-shrink-0 mt-0.5" />
-                <div>
-                  <div className="font-mono text-xs font-bold">CLIMB THE LEADERBOARD</div>
-                  <div className="font-mono text-xs text-muted-foreground">Compete weekly &amp; monthly to become the champion</div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <Button
-            size="icon"
-            variant="ghost"
-            className="flex-shrink-0"
-            onClick={onDismiss}
-            data-testid="button-dismiss-how-it-works"
-            aria-label="Dismiss how it works"
-          >
-            <X className="w-4 h-4" />
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
 export default function Home() {
   usePageMeta(
     "PuntersForecast — Daily AI Sports Predictions",
@@ -165,14 +137,6 @@ export default function Home() {
   const { isPremium, isAdmin, isModerator } = useAuth();
   const canAccessPremium = isPremium || isAdmin || isModerator;
   const [, setLocation] = useLocation();
-
-  const [showHowItWorks, setShowHowItWorks] = useState(() => {
-    try {
-      return localStorage.getItem(LS_HOW_IT_WORKS_KEY) !== "true";
-    } catch {
-      return true;
-    }
-  });
 
   // Active leagues with counts (for filter pills)
   const { data: activeLeaguesData, isLoading: activeLeaguesLoading } = useQuery<{ leagues: ActiveLeagueItem[] }>({
@@ -226,41 +190,44 @@ export default function Home() {
     }
   };
 
-  const dismissHowItWorks = () => {
-    setShowHowItWorks(false);
-    try { localStorage.setItem(LS_HOW_IT_WORKS_KEY, "true"); } catch {}
-  };
-
   const countdown = useNextPredictionCountdown(leagueFilter);
   const { data: slateData, isLoading: slateLoading } = useSlate(leagueFilter);
   const matches = slateData?.matches ?? [];
   const isEmpty = !slateLoading && matches.length === 0;
 
+  // Hero is auto-picked from the slate; "the other plays" excludes it.
+  const heroForExclude = pickHeroForExclude(matches);
+  const otherPlays = heroForExclude
+    ? matches.filter(m => m.id !== heroForExclude.id).slice(0, 5)
+    : matches.slice(0, 5);
+
   return (
     <div className={cn("flex flex-col min-h-full", canAccessPremium && "premium-view")} data-testid="home-page-root">
       {/* Page heading — Machine status + ritual title */}
       <div className="border-b border-border bg-background">
-        <div className="max-w-7xl mx-auto px-4 pt-4 pb-3 flex items-start justify-between gap-3 flex-wrap">
-          <div className="space-y-2 min-w-0">
-            <MachineStatusBar />
-            <h1
-              className="font-serif text-3xl sm:text-4xl md:text-5xl font-black tracking-tight leading-[0.95]"
-              data-testid="text-page-title"
-            >
-              Today's Forecast
-            </h1>
-            <p className="font-mono text-[10px] sm:text-xs text-muted-foreground tracking-wide">
-              Auto-picked from the next 12–48 hours · Tap any match to drill in
-            </p>
+        <div className="max-w-7xl mx-auto px-4 pt-4 pb-3 space-y-3">
+          <MachineStatusBar matches={matches} />
+          <div className="flex items-start justify-between gap-3 flex-wrap">
+            <div className="space-y-1 min-w-0">
+              <h1
+                className="font-serif text-3xl sm:text-4xl md:text-5xl font-black tracking-tight leading-[0.95]"
+                data-testid="text-page-title"
+              >
+                Today&rsquo;s Forecast
+              </h1>
+              <p className="font-mono text-[10px] sm:text-xs text-muted-foreground tracking-wide">
+                Auto-picked from the next 12&ndash;48 hours · Tap any match to drill in
+              </p>
+            </div>
+            {!slateLoading && matches.length > 0 && (
+              <span
+                className="font-mono text-[10px] text-muted-foreground tabular-nums hidden sm:inline shrink-0 mt-2"
+                data-testid="text-slate-count"
+              >
+                {matches.length} {matches.length === 1 ? "play" : "plays"}
+              </span>
+            )}
           </div>
-          {!slateLoading && matches.length > 0 && (
-            <span
-              className="font-mono text-[10px] text-muted-foreground tabular-nums hidden sm:inline shrink-0 mt-2"
-              data-testid="text-slate-count"
-            >
-              {matches.length} {matches.length === 1 ? "play" : "plays"}
-            </span>
-          )}
         </div>
         <div className="max-w-7xl mx-auto pb-2">
           <SportFilterBar
@@ -273,11 +240,9 @@ export default function Home() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto w-full px-4 py-4 space-y-4">
-        {showHowItWorks && <HowItWorksBanner onDismiss={dismissHowItWorks} />}
-
+      <div className="max-w-7xl mx-auto w-full px-4 py-4">
         {slateLoading ? (
-          <>
+          <div className="space-y-4">
             <div className="border border-border bg-card p-6 animate-pulse space-y-3">
               <div className="h-3 w-40 bg-muted" />
               <div className="h-10 w-2/3 bg-muted" />
@@ -297,65 +262,66 @@ export default function Home() {
                 </div>
               ))}
             </div>
-          </>
-        ) : isEmpty ? (
-          <div className="text-center py-12 space-y-4">
-            <div className="text-xl font-mono font-bold" data-testid="text-no-predictions-title">
-              {leagueFilter === "ALL"
-                ? "No upcoming plays right now"
-                : `No ${getLeagueLabel(leagueFilter)} plays right now`}
-            </div>
-            <div className="text-muted-foreground font-mono text-sm space-y-1" data-testid="text-no-predictions-message">
-              <p>Predictions appear 12–48 hours before each match.</p>
-              <div className="flex items-center justify-center gap-2 pt-2 text-base">
-                <Clock className="h-4 w-4" />
-                <span data-testid="text-countdown">Next prediction in: {countdown}</span>
-              </div>
-            </div>
-            <div className="flex items-center justify-center gap-3 pt-2">
-              {leagueFilter !== "ALL" && (
-                <Button
-                  variant="default"
-                  className="font-mono"
-                  onClick={() => handleLeagueFilterChange("ALL")}
-                  data-testid="button-see-all-sports"
-                >
-                  See All Sports →
-                </Button>
-              )}
-              <Button
-                variant="outline"
-                className="font-mono"
-                onClick={() => setLocation("/compete?tab=arcade")}
-                data-testid="button-play-arcade-idle"
-              >
-                <Gamepad2 className="w-4 h-4 mr-2" />
-                Play Hoop Shot
-              </Button>
-            </div>
           </div>
+        ) : isEmpty ? (
+          <TerminalEmptyState
+            countdown={countdown}
+            scopeLabel={leagueFilter === "ALL" ? "UPCOMING" : getLeagueLabel(leagueFilter)}
+            onSeeAll={() => handleLeagueFilterChange("ALL")}
+            showSeeAll={leagueFilter !== "ALL"}
+          />
         ) : (
-          <>
-            {/* HERO — auto-picked highest-edge play */}
-            <HeroPickOfTheDay matches={matches} />
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-4">
+            {/* Main column: hero → confession → mood → other plays */}
+            <div className="space-y-4 min-w-0">
+              <HeroPickOfTheDay matches={matches} />
+              <MachineConfession />
+              <MachineMood matches={matches} />
+              <TerminalChassis
+                title="THE OTHER PLAYS"
+                meta={`${otherPlays.length} ${otherPlays.length === 1 ? "PLAY" : "PLAYS"}`}
+                testId="terminal-other-plays"
+              >
+                {otherPlays.length === 0 ? (
+                  <div className="font-mono text-[10px] tracking-widest text-muted-foreground">
+                    NO ADDITIONAL PLAYS ON THIS SLATE
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {otherPlays.map(m => (
+                      <TerminalPlayCard key={m.id} match={m} />
+                    ))}
+                  </div>
+                )}
+                {matches.length > otherPlays.length + 1 && (
+                  <div className="mt-3 flex justify-end">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="font-mono text-[10px] tracking-widest"
+                      onClick={() => setLocation("/predictions")}
+                      data-testid="button-see-full-slate"
+                    >
+                      VIEW FULL SLATE ({matches.length}) →
+                    </Button>
+                  </div>
+                )}
+              </TerminalChassis>
+            </div>
 
-            {/* The Machine speaks — mood + first-person confession */}
-            <MachineMood matches={matches} />
-
-            {/* Top edge plays leaderboard */}
-            <TopEdgePlays matches={matches} />
-
-            {/* Full slate — terminal chassis */}
-            <TerminalChassis
-              title="SCHEDULED PLAYS"
-              meta={`${matches.length} ${matches.length === 1 ? "MATCH" : "MATCHES"}`}
-              testId="terminal-slate"
+            {/* Right rail (desktop-only): market ticker + last 24h log */}
+            <aside
+              className="hidden lg:block space-y-4 lg:sticky lg:top-4 lg:self-start"
+              data-testid="home-right-rail"
             >
-              <SlateGrid matches={matches} />
-            </TerminalChassis>
-          </>
+              <MarketTicker matches={matches} />
+              <Last24HLog />
+            </aside>
+          </div>
         )}
       </div>
+
+      <HomeFooter />
     </div>
   );
 }

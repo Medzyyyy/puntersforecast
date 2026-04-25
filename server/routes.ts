@@ -3953,6 +3953,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           ht.name         AS home_team_name,
           awt.name        AS away_team_name,
           g.is_machine_correct,
+          g.post_mortem_analysis,
+          g.finalized_at,
           ol.home_moneyline,
           ol.away_moneyline,
           ol.draw_odds
