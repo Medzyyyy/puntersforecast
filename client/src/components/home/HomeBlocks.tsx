@@ -123,6 +123,13 @@ function isWithinHours(iso: string, hours: number): boolean {
   return Date.now() - t <= hours * 3600_000;
 }
 
+// "Yesterday" filter — prefers `finalized_at` (when grading actually closed
+// the row) and falls back to `start_time` so older rows without finalized_at
+// still flow through. 30h covers late finalizations and timezone drift.
+function isYesterdayRow(row: ResultRow, hours = 30): boolean {
+  return isWithinHours(row.finalized_at ?? row.start_time, hours);
+}
+
 // Stable session number: days elapsed since 2024-01-01 (UTC).
 function sessionNumber(): number {
   const epoch = Date.UTC(2024, 0, 1);
@@ -236,7 +243,7 @@ function useDerivedMood(matches: SlateMatch[]) {
       r =>
         r.is_machine_correct !== null &&
         (r.match_status === "FINAL" || r.match_status === "COMPLETED") &&
-        isWithinHours(r.start_time, 30),
+        isYesterdayRow(r, 30),
     );
   }, [results]);
 
@@ -661,7 +668,7 @@ export function MachineConfession() {
     r =>
       r.is_machine_correct !== null &&
       (r.match_status === "FINAL" || r.match_status === "COMPLETED") &&
-      isWithinHours(r.start_time, 30),
+      isYesterdayRow(r, 30),
   );
 
   // Spec: hide block (don't fake it) when no graded results yesterday.
@@ -1030,7 +1037,7 @@ export function Last24HLog() {
           r =>
             r.is_machine_correct !== null &&
             (r.match_status === "FINAL" || r.match_status === "COMPLETED") &&
-            isWithinHours(r.start_time, 30),
+            isYesterdayRow(r, 30),
         )
         .slice(0, 8),
     [data],
