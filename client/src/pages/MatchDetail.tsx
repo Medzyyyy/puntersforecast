@@ -1947,12 +1947,14 @@ export default function MatchDetail() {
           )}
 
           {/* ── PREMIUM ZONE ──────────────────────────────────
-               Premium status is conveyed page-wide by the `.premium-view`
-               class on the root wrapper (gold border tint + subtle glow), so
-               we no longer render an explicit "PREMIUM ACCESS" banner or an
-               INCLUDED-IN-YOUR-PACKAGE inventory list inside this zone. */}
+               Wrapped in a bright-gold border + soft gold glow so the whole
+               premium block reads as the high-value zone of the page without
+               needing an explicit "PREMIUM ACCESS" banner or feature list. */}
           {canSeePremium && (signalData || prediction || propTip || (spreadPred && !isFinal && !isMLB && !isAFL)) && (
-            <div className="border-2 border-border" data-testid="premium-zone">
+            <div
+              className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)]"
+              data-testid="premium-zone"
+            >
 
               {/* ── SPREAD PICK / PROJECTED MARGIN ──────── */}
               {spreadPred && !isFinal && !isMLB && !isAFL && (() => {
