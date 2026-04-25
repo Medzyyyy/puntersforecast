@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import {
   ArrowLeft, ChevronDown, ChevronUp, Flame, Wind, Activity,
   TrendingUp, AlertTriangle, Users, Zap, History, Target,
-  ChevronRight, BarChart2, Shield, RefreshCw, Info, Clock, Lock, Cpu
+  ChevronRight, BarChart2, Shield, RefreshCw, Info, Clock, Lock, Cpu, Check, X
 } from "lucide-react";
 import { format } from "date-fns";
 import { getEdgeThreshold } from "@shared/prop-thresholds";
@@ -1105,25 +1105,25 @@ function StickyMatchHero({
               YOU {userChoice === 'AGREE' ? 'AGREE w/ MACHINE' : 'FADE THE MACHINE'}
             </span>
           ) : isAuthenticated ? (
-            <div className="flex gap-1.5">
+            <div className="flex gap-2">
               <Button
-                size="sm"
-                variant="outline"
-                className="font-mono text-[10px] tracking-widest border-green-500/50 text-green-600 dark:text-green-400 hover:bg-green-500/10"
+                variant="default"
+                className="font-mono text-xs tracking-widest font-bold bg-green-600 border-green-600 text-white shadow-md shadow-green-500/30 px-4"
                 disabled={createPickMutation.isPending || isLive || isFinal}
                 onClick={() => createPickMutation.mutate('AGREE')}
                 data-testid="button-sticky-agree"
               >
+                <Check className="w-3.5 h-3.5" />
                 AGREE
               </Button>
               <Button
-                size="sm"
-                variant="outline"
-                className="font-mono text-[10px] tracking-widest border-destructive/50 text-destructive hover:bg-destructive/10"
+                variant="default"
+                className="font-mono text-xs tracking-widest font-bold bg-destructive border-destructive text-destructive-foreground shadow-md shadow-destructive/30 px-4"
                 disabled={createPickMutation.isPending || isLive || isFinal}
                 onClick={() => createPickMutation.mutate('DISAGREE')}
                 data-testid="button-sticky-disagree"
               >
+                <X className="w-3.5 h-3.5" />
                 FADE
               </Button>
             </div>
@@ -1139,25 +1139,25 @@ function StickyMatchHero({
               YOU {guestChoice === 'AGREE' ? 'AGREE w/ MACHINE' : 'FADE THE MACHINE'}
             </span>
           ) : (
-            <div className="flex gap-1.5">
+            <div className="flex gap-2">
               <Button
-                size="sm"
-                variant="outline"
-                className="font-mono text-[10px] tracking-widest border-green-500/50 text-green-600 dark:text-green-400 hover:bg-green-500/10"
+                variant="default"
+                className="font-mono text-xs tracking-widest font-bold bg-green-600 border-green-600 text-white shadow-md shadow-green-500/30 px-4"
                 disabled={guestVoteMutation.isPending || isLive || isFinal}
                 onClick={() => guestVoteMutation.mutate('AGREE')}
                 data-testid="button-sticky-guest-agree"
               >
+                <Check className="w-3.5 h-3.5" />
                 AGREE
               </Button>
               <Button
-                size="sm"
-                variant="outline"
-                className="font-mono text-[10px] tracking-widest border-destructive/50 text-destructive hover:bg-destructive/10"
+                variant="default"
+                className="font-mono text-xs tracking-widest font-bold bg-destructive border-destructive text-destructive-foreground shadow-md shadow-destructive/30 px-4"
                 disabled={guestVoteMutation.isPending || isLive || isFinal}
                 onClick={() => guestVoteMutation.mutate('DISAGREE')}
                 data-testid="button-sticky-guest-disagree"
               >
+                <X className="w-3.5 h-3.5" />
                 FADE
               </Button>
             </div>
