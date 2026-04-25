@@ -51,6 +51,7 @@ The platform features a retro monochrome, terminal-inspired design using monospa
 *   **Content Report System:** Authenticated users can flag content, with reports managed in the Moderator dashboard.
 *   **Staff Data Management System:** (Admin + Analyst access) for managing pre-match intel, completed games data, and audit logs across sports.
 *   **Player Impact Workflow System:** (Moderators + Admins) for managing player rosters, impact ratings, and injury information, with full audit trail.
+*   **Home Page Redesign (Task #207):** New "Today's Forecast" home page combining a serif (Playfair Display) ritual hero ("PICK OF THE DAY" auto-selected as the highest-edge match), a first-person Machine "mood" line derived from real signals (current streak, 7-day accuracy, average slate edge), and a terminal CRT-style chassis around the full slate. The site-wide TrackRecordStrip is hidden on `/` because the new home owns its own status bar. AI persona is always "THE MACHINE" — the model name and version (`v2.0`) are sourced from `shared/constants.ts`. New blocks live in `client/src/components/home/HomeBlocks.tsx`.
 
 ### External Dependencies
 

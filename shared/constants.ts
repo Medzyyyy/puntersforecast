@@ -1,0 +1,3 @@
+export const MACHINE_NAME = "THE MACHINE";
+export const MACHINE_VERSION = "v2.0";
+export const MACHINE_CALLSIGN = `${MACHINE_NAME} ${MACHINE_VERSION}`;

@@ -19,6 +19,7 @@ interface AccuracySummary {
 }
 
 const HIDDEN_PATHS = [
+  "/",
   "/verify-email",
   "/forgot-password",
   "/signup",
