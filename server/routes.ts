@@ -806,6 +806,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ? await storage.getUserPicksForMatches(slateUserId, matchIds)
         : new Map();
 
+      // Batch-fetch latest odds_log row per match (used for hero ODDS / BOOK
+      // strip and per-card ODDS row). Single LATERAL query is N+1-free.
+      const latestOddsByMatch = new Map<string, {
+        homeMoneyline: number | null;
+        awayMoneyline: number | null;
+        drawOdds: number | null;
+        bookmaker: string | null;
+      }>();
+      if (matchIds.length > 0) {
+        const { pool: slatePool } = await import('./db');
+        const oddsResult = await slatePool.query<{
+          match_id: string;
+          home_moneyline: number | null;
+          away_moneyline: number | null;
+          draw_odds: number | null;
+          bookmaker: string | null;
+        }>(
+          `SELECT m.id AS match_id, ol.home_moneyline, ol.away_moneyline, ol.draw_odds, ol.bookmaker
+           FROM matches m
+           LEFT JOIN LATERAL (
+             SELECT home_moneyline, away_moneyline, draw_odds, bookmaker
+             FROM odds_log
+             WHERE match_id = m.id
+             ORDER BY fetched_at DESC
+             LIMIT 1
+           ) ol ON true
+           WHERE m.id = ANY($1::varchar[])`,
+          [matchIds],
+        );
+        for (const row of oddsResult.rows) {
+          latestOddsByMatch.set(row.match_id, {
+            homeMoneyline: row.home_moneyline,
+            awayMoneyline: row.away_moneyline,
+            drawOdds: row.draw_odds,
+            bookmaker: row.bookmaker,
+          });
+        }
+      }
+
       const slateRows = await Promise.all(matchesVisible.map(async (match) => {
         const [prediction, communityStats] = await Promise.all([
           storage.getPredictionByMatchId(match.id),
@@ -817,6 +856,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const edgePct = prediction?.confidencePct != null
           ? prediction.confidencePct - (prediction.machinePick === 'DRAW' ? 33 : 50)
           : null;
+        const odds = latestOddsByMatch.get(match.id) ?? null;
         return {
           id: match.id,
           league: match.league,
@@ -829,6 +869,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           edgePct,
           userPickChoice: userPick?.choice ?? null,
           communityStats,
+          homeMoneyline: odds?.homeMoneyline ?? null,
+          awayMoneyline: odds?.awayMoneyline ?? null,
+          drawOdds: odds?.drawOdds ?? null,
+          bookmaker: odds?.bookmaker ?? null,
         };
       }));
 

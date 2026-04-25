@@ -117,6 +117,19 @@ function unitsForRow(row: ResultRow): number {
   return -1;
 }
 
+function pickedMoneyline(m: SlateMatch): number | null {
+  if (m.machinePick === "HOME") return m.homeMoneyline ?? null;
+  if (m.machinePick === "AWAY") return m.awayMoneyline ?? null;
+  if (m.machinePick === "DRAW") return m.drawOdds ?? null;
+  return null;
+}
+
+function formatAmericanOdds(n: number | null): string {
+  if (n === null || n === undefined || isNaN(n)) return "—";
+  if (n >= 100) return `+${Math.round(n)}`;
+  return `${Math.round(n)}`;
+}
+
 function isWithinHours(iso: string, hours: number): boolean {
   const t = new Date(iso).getTime();
   if (isNaN(t)) return false;
@@ -538,6 +551,31 @@ export function HeroPickOfTheDay({ matches }: { matches: SlateMatch[] }) {
               </span>
             </>
           )}
+          {pickedMoneyline(hero) !== null && (
+            <>
+              <span className="text-muted-foreground/40">·</span>
+              <span className="inline-flex items-baseline gap-1.5" data-testid="hero-odds">
+                <span className="text-muted-foreground tracking-widest">ODDS</span>
+                <span className="font-bold text-foreground text-sm">
+                  {formatAmericanOdds(pickedMoneyline(hero))}
+                </span>
+              </span>
+            </>
+          )}
+          {hero.bookmaker && (
+            <>
+              <span className="text-muted-foreground/40 hidden sm:inline">·</span>
+              <span
+                className="inline-flex items-baseline gap-1.5 hidden sm:inline-flex"
+                data-testid="hero-book"
+              >
+                <span className="text-muted-foreground tracking-widest">BOOK</span>
+                <span className="font-bold text-foreground text-sm uppercase tracking-wide">
+                  {hero.bookmaker}
+                </span>
+              </span>
+            </>
+          )}
           {hero.communityStats && hero.communityStats.totalCount > 0 && (
             <>
               <span className="text-muted-foreground/40 hidden sm:inline">·</span>
@@ -814,6 +852,18 @@ export function TerminalPlayCard({ match }: { match: SlateMatch }) {
           </span>
           <span className="text-muted-foreground tracking-widest">CONF</span>
           <ConfidenceBar pct={match.confidencePct} />
+          <span className="text-muted-foreground tracking-widest">ODDS</span>
+          <span
+            className="tabular-nums font-bold text-foreground"
+            data-testid={`terminal-odds-${match.id}`}
+          >
+            {formatAmericanOdds(pickedMoneyline(match))}
+            {match.bookmaker && (
+              <span className="ml-1.5 text-muted-foreground font-normal text-[9px] tracking-wide uppercase">
+                @ {match.bookmaker}
+              </span>
+            )}
+          </span>
           <span className="text-muted-foreground tracking-widest">EDGE</span>
           <span className="tabular-nums">
             {match.edgePct === null ? (

@@ -24,6 +24,11 @@ export interface SlateMatch {
     agreePercent: number;
     disagreePercent: number;
   } | null;
+  // Latest odds snapshot for the hero meta strip and ODDS row on terminal cards.
+  homeMoneyline?: number | null;
+  awayMoneyline?: number | null;
+  drawOdds?: number | null;
+  bookmaker?: string | null;
 }
 
 function formatStartTime(iso: string): string {
