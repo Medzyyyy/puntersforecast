@@ -125,7 +125,7 @@ export default function Subscribe() {
         description: "Please log in to subscribe to Pro Punter.",
         variant: "destructive",
       });
-      setLocation('/auth/login');
+      window.location.href = '/api/login';
       return;
     }
 
@@ -179,11 +179,13 @@ export default function Subscribe() {
             </CardDescription>
           </CardHeader>
           <CardFooter>
-            <Link href="/auth/login">
-              <Button className="font-mono w-full" data-testid="button-login">
-                LOGIN
-              </Button>
-            </Link>
+            <Button
+              className="font-mono w-full"
+              data-testid="button-login"
+              onClick={() => { window.location.href = '/api/login'; }}
+            >
+              LOGIN
+            </Button>
           </CardFooter>
         </Card>
       </div>
