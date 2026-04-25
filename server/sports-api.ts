@@ -1653,6 +1653,40 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
       return;
     }
 
+    // Guard: a real game cannot end before its minimum reasonable duration.
+    // ESPN (and other feeds) occasionally toggle status=FINAL mid-game with
+    // partial/stale scores — e.g. at the end of a quarter or half.  If we
+    // grade in that window, we lock in wrong results that never get re-checked
+    // (the existingGrading guard above prevents re-grading once written).
+    // Solution: if the match transition to FINAL arrived too soon after kickoff,
+    // defer grading and reset status to LIVE so the next sync poll re-evaluates
+    // when the real final lands.
+    const MIN_GAME_DURATION_MINUTES: Record<string, number> = {
+      NBA: 100,        // ~2h regulation incl. halftime + breaks
+      NHL: 110,        // 3 periods + intermissions
+      MLB: 100,        // typical 9-inning game
+      NFL: 150,        // ~3h
+      AFL: 100,        // 4 quarters
+      NRL: 80,         // 2 halves + halftime
+      EPL: 85,         // 90 min + injury, minus a small buffer
+      LA_LIGA: 85,
+      BUNDESLIGA: 85,
+      UCL: 85,
+      MLS: 85,
+    };
+    const minDuration = MIN_GAME_DURATION_MINUTES[match.league];
+    if (minDuration) {
+      const elapsedMinutes = (Date.now() - new Date(match.startTime).getTime()) / 60000;
+      if (elapsedMinutes < minDuration) {
+        console.log(
+          `[AUTO-GRADE] Skipping ${match.league} match ${matchId} — only ${elapsedMinutes.toFixed(0)}min since kickoff (min ${minDuration}). ` +
+          `Feed flipped to FINAL prematurely; resetting status to LIVE so next sync re-evaluates.`,
+        );
+        await storage.updateMatch(matchId, { status: 'LIVE' });
+        return;
+      }
+    }
+
     // Determine winner from scores
     let officialResult: "HOME" | "AWAY" | "DRAW";
     if (match.scoreHome > match.scoreAway) {
