@@ -11,7 +11,7 @@ export function HomeFooter() {
   const totalGraded = stats?.totalGraded ?? 0;
   const totalLosses = Math.max(0, totalGraded - totalCorrect);
   const overallAcc = accuracy?.overall?.accuracy ?? null;
-  const clv = accuracy?.clvOverall ?? null;
+  const clv = accuracy?.clv?.overall ?? null;
 
   return (
     <footer

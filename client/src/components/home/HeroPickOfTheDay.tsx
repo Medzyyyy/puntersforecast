@@ -60,8 +60,8 @@ export function HeroPickOfTheDay({ matches }: { matches: SlateMatch[] }) {
   const bullets = (detail?.prediction.rationaleBullets ?? []).filter(Boolean).slice(0, 2);
   const fallbackReason =
     hero.edgePct !== null && hero.edgePct > 0
-      ? `Model price diverges from market by ${hero.edgePct}%. Confidence at ${hero.confidencePct ?? "—"}% — the strongest spot on today's board.`
-      : `Model converged on ${pickTeam} with ${hero.confidencePct ?? "—"}% confidence — the highest-conviction read on today's slate.`;
+      ? `I'm taking ${pickTeam}. My number diverges from the market by ${hero.edgePct}% — strongest spot I see on today's board.`
+      : `I'm taking ${pickTeam} at ${hero.confidencePct ?? "—"}% confidence — the highest-conviction read I have on today's slate.`;
 
   return (
     <section

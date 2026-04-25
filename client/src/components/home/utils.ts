@@ -11,7 +11,9 @@ export interface MachineStats {
 export interface AccuracySummary {
   recent7Days: { totalGraded: number; totalCorrect: number; accuracy: number };
   overall: { totalGraded: number; totalCorrect: number; accuracy: number };
-  clvOverall?: { graded: number; beatClosePct: number; meanClv: number } | null;
+  clv?: {
+    overall?: { graded: number; beatClosePct: number; meanClv: number } | null;
+  } | null;
 }
 
 export interface ResultRow {
