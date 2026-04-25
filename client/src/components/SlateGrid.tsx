@@ -24,11 +24,6 @@ export interface SlateMatch {
     agreePercent: number;
     disagreePercent: number;
   } | null;
-  homeMoneyline?: number | null;
-  awayMoneyline?: number | null;
-  drawOdds?: number | null;
-  bookmaker?: string | null;
-  isPremiumLocked?: boolean;
 }
 
 function formatStartTime(iso: string): string {

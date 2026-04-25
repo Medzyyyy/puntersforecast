@@ -77,7 +77,7 @@
   --chart-5: 0 0% 72%;
 
   --font-sans: JetBrains Mono, IBM Plex Mono, monospace;
-  --font-serif: "Playfair Display", Georgia, "Times New Roman", serif;
+  --font-serif: JetBrains Mono, IBM Plex Mono, monospace;
   --font-mono: JetBrains Mono, IBM Plex Mono, monospace;
   --radius: 0rem;
   

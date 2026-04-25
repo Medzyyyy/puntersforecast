@@ -784,7 +784,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const now = new Date();
       const rawMatches = await storage.getActiveMatchesForHero(now, league);
-      const matchesVisible = rawMatches.filter(m => ALLOWED_LEAGUES.has(m.league));
+      const matchesVisible = (slateCanPremium
+        ? rawMatches
+        : rawMatches.filter(m => !isPremiumLeague(m.league)))
+        .filter(m => ALLOWED_LEAGUES.has(m.league));
 
       if (matchesVisible.length === 0) {
         return res.json({ matches: [] });
@@ -803,45 +806,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ? await storage.getUserPicksForMatches(slateUserId, matchIds)
         : new Map();
 
-      // Batch-fetch latest odds_log row per match (used for hero ODDS / BOOK
-      // strip and per-card ODDS row). Single LATERAL query is N+1-free.
-      const latestOddsByMatch = new Map<string, {
-        homeMoneyline: number | null;
-        awayMoneyline: number | null;
-        drawOdds: number | null;
-        bookmaker: string | null;
-      }>();
-      if (matchIds.length > 0) {
-        const { pool: slatePool } = await import('./db');
-        const oddsResult = await slatePool.query<{
-          match_id: string;
-          home_moneyline: number | null;
-          away_moneyline: number | null;
-          draw_odds: number | null;
-          bookmaker: string | null;
-        }>(
-          `SELECT m.id AS match_id, ol.home_moneyline, ol.away_moneyline, ol.draw_odds, ol.bookmaker
-           FROM matches m
-           LEFT JOIN LATERAL (
-             SELECT home_moneyline, away_moneyline, draw_odds, bookmaker
-             FROM odds_log
-             WHERE match_id = m.id
-             ORDER BY fetched_at DESC
-             LIMIT 1
-           ) ol ON true
-           WHERE m.id = ANY($1::varchar[])`,
-          [matchIds],
-        );
-        for (const row of oddsResult.rows) {
-          latestOddsByMatch.set(row.match_id, {
-            homeMoneyline: row.home_moneyline,
-            awayMoneyline: row.away_moneyline,
-            drawOdds: row.draw_odds,
-            bookmaker: row.bookmaker,
-          });
-        }
-      }
-
       const slateRows = await Promise.all(matchesVisible.map(async (match) => {
         const [prediction, communityStats] = await Promise.all([
           storage.getPredictionByMatchId(match.id),
@@ -853,8 +817,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const edgePct = prediction?.confidencePct != null
           ? prediction.confidencePct - (prediction.machinePick === 'DRAW' ? 33 : 50)
           : null;
-        const odds = latestOddsByMatch.get(match.id) ?? null;
-        const isPremiumLocked = !slateCanPremium && isPremiumLeague(match.league);
         return {
           id: match.id,
           league: match.league,
@@ -862,16 +824,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           homeTeam: teamsById.get(match.homeTeamId)?.name || '',
           awayTeam: teamsById.get(match.awayTeamId)?.name || '',
           startTime: match.startTime,
-          machinePick: isPremiumLocked ? null : (prediction?.machinePick ?? null),
-          confidencePct: isPremiumLocked ? null : (prediction?.confidencePct ?? null),
-          edgePct: isPremiumLocked ? null : edgePct,
+          machinePick: prediction?.machinePick ?? null,
+          confidencePct: prediction?.confidencePct ?? null,
+          edgePct,
           userPickChoice: userPick?.choice ?? null,
-          communityStats: isPremiumLocked ? null : communityStats,
-          homeMoneyline: isPremiumLocked ? null : (odds?.homeMoneyline ?? null),
-          awayMoneyline: isPremiumLocked ? null : (odds?.awayMoneyline ?? null),
-          drawOdds: isPremiumLocked ? null : (odds?.drawOdds ?? null),
-          bookmaker: isPremiumLocked ? null : (odds?.bookmaker ?? null),
-          isPremiumLocked,
+          communityStats,
         };
       }));
 
@@ -3996,8 +3953,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
           ht.name         AS home_team_name,
           awt.name        AS away_team_name,
           g.is_machine_correct,
-          g.post_mortem_analysis,
-          g.finalized_at,
           ol.home_moneyline,
           ol.away_moneyline,
           ol.draw_odds
