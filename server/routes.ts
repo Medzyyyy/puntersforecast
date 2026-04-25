@@ -784,10 +784,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const now = new Date();
       const rawMatches = await storage.getActiveMatchesForHero(now, league);
-      const matchesVisible = (slateCanPremium
-        ? rawMatches
-        : rawMatches.filter(m => !isPremiumLeague(m.league)))
-        .filter(m => ALLOWED_LEAGUES.has(m.league));
+      const matchesVisible = rawMatches.filter(m => ALLOWED_LEAGUES.has(m.league));
 
       if (matchesVisible.length === 0) {
         return res.json({ matches: [] });
@@ -857,6 +854,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           ? prediction.confidencePct - (prediction.machinePick === 'DRAW' ? 33 : 50)
           : null;
         const odds = latestOddsByMatch.get(match.id) ?? null;
+        const isPremiumLocked = !slateCanPremium && isPremiumLeague(match.league);
         return {
           id: match.id,
           league: match.league,
@@ -864,15 +862,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
           homeTeam: teamsById.get(match.homeTeamId)?.name || '',
           awayTeam: teamsById.get(match.awayTeamId)?.name || '',
           startTime: match.startTime,
-          machinePick: prediction?.machinePick ?? null,
-          confidencePct: prediction?.confidencePct ?? null,
-          edgePct,
+          machinePick: isPremiumLocked ? null : (prediction?.machinePick ?? null),
+          confidencePct: isPremiumLocked ? null : (prediction?.confidencePct ?? null),
+          edgePct: isPremiumLocked ? null : edgePct,
           userPickChoice: userPick?.choice ?? null,
-          communityStats,
-          homeMoneyline: odds?.homeMoneyline ?? null,
-          awayMoneyline: odds?.awayMoneyline ?? null,
-          drawOdds: odds?.drawOdds ?? null,
-          bookmaker: odds?.bookmaker ?? null,
+          communityStats: isPremiumLocked ? null : communityStats,
+          homeMoneyline: isPremiumLocked ? null : (odds?.homeMoneyline ?? null),
+          awayMoneyline: isPremiumLocked ? null : (odds?.awayMoneyline ?? null),
+          drawOdds: isPremiumLocked ? null : (odds?.drawOdds ?? null),
+          bookmaker: isPremiumLocked ? null : (odds?.bookmaker ?? null),
+          isPremiumLocked,
         };
       }));
 

@@ -8,19 +8,16 @@ import { useNextPredictionCountdown } from "@/hooks/useNextPredictionCountdown";
 import { cn } from "@/lib/utils";
 import { isPremiumLeague, PREMIUM_LEAGUE_DISPLAY } from "@/lib/premiumLeagues";
 import { useSlate } from "@/components/SlateGrid";
-import {
-  MachineStatusBar,
-  MachineMood,
-  HeroPickOfTheDay,
-  MachineConfession,
-  TerminalPlayCard,
-  TerminalChassis,
-  TerminalEmptyState,
-  MarketTicker,
-  Last24HLog,
-  HomeFooter,
-  PremiumPlaysLockedTease,
-} from "@/components/home/HomeBlocks";
+import { MachineStatusBar } from "@/components/home/MachineStatusBar";
+import { MachineMood } from "@/components/home/MachineMood";
+import { HeroPickOfTheDay } from "@/components/home/HeroPickOfTheDay";
+import { MachineConfession } from "@/components/home/MachineConfession";
+import { TerminalPlayCard } from "@/components/home/TerminalPlayCard";
+import { TerminalChassis } from "@/components/home/TerminalChassis";
+import { TerminalEmptyState } from "@/components/home/TerminalEmptyState";
+import { MarketTicker } from "@/components/home/MarketTicker";
+import { Last24HLog } from "@/components/home/Last24HLog";
+import { HomeFooter } from "@/components/home/HomeFooter";
 import type { SlateMatch } from "@/components/SlateGrid";
 
 type LeagueFilter = string;
@@ -278,7 +275,6 @@ export default function Home() {
               <HeroPickOfTheDay matches={matches} />
               <MachineConfession />
               <MachineMood matches={matches} />
-              <PremiumPlaysLockedTease />
               <TerminalChassis
                 title="THE OTHER PLAYS"
                 meta={`${otherPlays.length} ${otherPlays.length === 1 ? "PLAY" : "PLAYS"}`}
