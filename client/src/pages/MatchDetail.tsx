@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import {
   ArrowLeft, ChevronDown, ChevronUp, Flame, Wind, Activity,
   TrendingUp, AlertTriangle, Users, Zap, History, Target,
-  ChevronRight, BarChart2, Shield, Crown, RefreshCw, Info, Clock, Lock, Cpu
+  ChevronRight, BarChart2, Shield, RefreshCw, Info, Clock, Lock, Cpu
 } from "lucide-react";
 import { format } from "date-fns";
 import { getEdgeThreshold } from "@shared/prop-thresholds";
@@ -455,48 +455,19 @@ function StructuredAnalysis({ text, testId, homeTeam, awayTeam, homeScore, awayS
           );
         }
 
+        // INJURY section intentionally hidden here — the dedicated INJURY REPORT
+        // card further down the page renders the same data with richer per-team
+        // formatting, tier badges, and proper home/away separation.
         if (section.type === 'injuries') {
-          const nonEmpty = section.lines.filter(l => l && !/no significant/i.test(l) && !/none/i.test(l));
-          if (nonEmpty.length === 0) return null;
-          testIdPlaced = true;
-          return (
-            <div key={si}>
-              <div className="px-4 py-2 bg-red-500/10 border-b border-border flex items-center gap-2">
-                <AlertTriangle className="w-3 h-3 text-red-500" />
-                <span className="font-mono text-[9px] tracking-[0.25em] text-red-500 font-bold">INJURY ALERT</span>
-              </div>
-              <div className="divide-y divide-border">
-                {nonEmpty.map((line, i) => (
-                  <div key={i} className="px-4 py-3 flex items-start gap-3 bg-red-500/5">
-                    <AlertTriangle className="w-3 h-3 text-red-500/50 shrink-0 mt-0.5" />
-                    <p className="font-mono text-xs leading-relaxed">{line}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          );
+          return null;
         }
 
+        // EDGE section intentionally hidden here — the dedicated THE MACHINE'S EDGE
+        // block above (in the Verdict card) already prepends this prose as the
+        // "MACHINE READ" entry, so re-rendering it again as a separate section
+        // produces a visible duplicate further down the page.
         if (section.type === 'edge') {
-          const sentences = section.lines.filter(l => l && !/^projected score/i.test(l));
-          if (sentences.length === 0) return null;
-          testIdPlaced = true;
-          return (
-            <div key={si}>
-              <div className="px-4 py-2 bg-muted/20 border-b border-border flex items-center gap-2">
-                <Zap className="w-3 h-3 text-muted-foreground" />
-                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">THE MACHINE'S EDGE</span>
-              </div>
-              <div className="divide-y divide-border">
-                {sentences.map((line, i) => (
-                  <div key={i} className="px-4 py-3 flex items-start gap-3">
-                    <div className="w-1.5 h-1.5 bg-foreground/30 shrink-0 mt-2" />
-                    <p className="font-mono text-xs leading-relaxed">{line}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          );
+          return null;
         }
 
         if (section.type === 'score') {
@@ -1975,48 +1946,13 @@ export default function MatchDetail() {
             </div>
           )}
 
-          {/* ── PREMIUM ACCESS ZONE ───────────────────────── */}
+          {/* ── PREMIUM ZONE ──────────────────────────────────
+               Premium status is conveyed page-wide by the `.premium-view`
+               class on the root wrapper (gold border tint + subtle glow), so
+               we no longer render an explicit "PREMIUM ACCESS" banner or an
+               INCLUDED-IN-YOUR-PACKAGE inventory list inside this zone. */}
           {canSeePremium && (signalData || prediction || propTip || (spreadPred && !isFinal && !isMLB && !isAFL)) && (
-            <div className="border-2 border-yellow-400/70 bg-yellow-400/[0.03]" data-testid="premium-zone">
-
-              {/* Zone header */}
-              <div className="px-4 py-2.5 border-b-2 border-yellow-400/40 bg-yellow-400/[0.05] flex items-center gap-2">
-                <Crown className="w-3 h-3 text-yellow-500 dark:text-yellow-400" />
-                <span className="font-mono text-[9px] tracking-[0.3em] text-yellow-600 dark:text-yellow-400 font-bold">PREMIUM ACCESS</span>
-              </div>
-
-              {/* ── WHAT'S INCLUDED — premium feature inventory ── */}
-              <div className="px-4 py-3 border-b border-yellow-400/20 bg-yellow-400/[0.02]" data-testid="premium-included">
-                <div className="font-mono text-[9px] text-yellow-600 dark:text-yellow-400 tracking-[0.25em] font-bold mb-2">INCLUDED IN YOUR PACKAGE</div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5">
-                  {[
-                    { label: 'Betting Signal (edge + Kelly)', present: !!signalData, anchor: 'betting-signal-section' },
-                    { label: 'Model Analytics (win prob, Elo)', present: !!prediction, anchor: 'model-analytics-section' },
-                    { label: 'Projected Score', present: !!(prediction && prediction.projectedHomeScore !== null && prediction.projectedAwayScore !== null), anchor: 'model-analytics-section' },
-                    { label: 'Spread Pick & Margin', present: !!(spreadPred && !isFinal), anchor: 'spread-pick-section' },
-                    { label: 'Player Prop Tip', present: !!propTip, anchor: 'prop-tip-section' },
-                    { label: 'Player Prop Signals', present: !!(playerPropsData?.hasData && playerPropsData.activeSignals.length > 0), anchor: 'player-prop-signals-section' },
-                    ...(match.league === 'MLB' ? [{ label: 'MLB Statcast (Baseball Savant)', present: !!(mlbEnrichment?.savant?.home || mlbEnrichment?.savant?.away), anchor: 'mlb-deep-dive-section' }] : []),
-                    ...(match.league === 'AFL' ? [{ label: 'AFL Model Spread', present: !!spreadPred, anchor: 'afl-deep-dive-section' }] : []),
-                  ].map((item, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => {
-                        const el = document.querySelector(`[data-testid="${item.anchor}"]`);
-                        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                      }}
-                      disabled={!item.present}
-                      className={`flex items-center gap-2 text-left font-mono text-[10px] py-0.5 ${item.present ? 'text-foreground hover-elevate cursor-pointer' : 'text-muted-foreground/40 cursor-default'}`}
-                      data-testid={`included-item-${i}`}
-                    >
-                      <span className={`inline-block w-1.5 h-1.5 rounded-full ${item.present ? 'bg-yellow-500 dark:bg-yellow-400' : 'bg-muted-foreground/30'}`} />
-                      <span className="tracking-wide">{item.label}</span>
-                      {!item.present && <span className="text-[8.5px] text-muted-foreground/40 ml-auto">unavailable for this match</span>}
-                    </button>
-                  ))}
-                </div>
-              </div>
+            <div className="border-2 border-border" data-testid="premium-zone">
 
               {/* ── SPREAD PICK / PROJECTED MARGIN ──────── */}
               {spreadPred && !isFinal && !isMLB && !isAFL && (() => {
