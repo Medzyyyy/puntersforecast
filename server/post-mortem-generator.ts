@@ -376,8 +376,27 @@ function detectNamedButDNP(
     // rosters with zeroed lines for inactive players. We accept the player
     // as "appeared" when minutes start with a non-zero digit OR any counting
     // stat across the supported sports is > 0.
+    // Parse minutes numerically across the formats real APIs return:
+    //   "32:15" / "32:15:00" (NBA / soccer clock)  → 32
+    //   "32"  / "32.5"     (plain integer / decimal) → 32
+    //   "0:00" / "" / null / "DNP" / "—"           → 0 / NaN
+    // A player counts as "minutes-positive" only when total parsed minutes > 0.
     const minutesStr = p.minutes != null ? String(p.minutes).trim() : "";
-    const minutesPositive = /^[1-9]/.test(minutesStr);
+    const parsedMinutes = (() => {
+      if (!minutesStr) return 0;
+      if (minutesStr.includes(":")) {
+        const parts = minutesStr.split(":").map((n) => Number(n));
+        const mins = parts[0];
+        const secs = parts[1];
+        if (Number.isFinite(mins)) {
+          return mins + (Number.isFinite(secs) ? secs / 60 : 0);
+        }
+        return 0;
+      }
+      const n = Number(minutesStr);
+      return Number.isFinite(n) ? n : 0;
+    })();
+    const minutesPositive = parsedMinutes > 0;
     const countingStatPositive =
       (p.points ?? 0) > 0 ||
       (p.rebounds ?? 0) > 0 ||
