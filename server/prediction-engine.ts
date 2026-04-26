@@ -3972,29 +3972,39 @@ Return ONLY the rewritten analysis text — no JSON, no commentary, no markdown 
         // so future predictions for the same team are reminded of the slip.
         // Residual violations (still bad after retry+strip) are tagged so the
         // memory makes the severity clear.
+        //
+        // Team scoping is mandatory for this factor type: when we cannot
+        // resolve the candidate to a single side (unknown name with no
+        // surname match), we write ONE row per side so both teams in this
+        // match get the reminder. Null teamId is never persisted here.
         const residualKeys = new Set(violations.map(v => v.playerName.toLowerCase()));
         for (const v of initialViolations) {
-          try {
-            const normKey = v.playerName
-              .normalize("NFD")
-              .replace(/[\u0300-\u036f]/g, "")
-              .toLowerCase();
-            const attributedTeam = knownPlayers.get(normKey) ?? null;
-            const wasResidual = residualKeys.has(v.playerName.toLowerCase());
-            const severityNote = wasResidual
-              ? "Even the stricter retry could not place this name on the live roster — the engine had to strip it."
-              : "Caught by the validator and fixed on the first retry.";
-            await storage.createAnalyticsLearning({
-              matchId: match.id,
-              teamId: attributedTeam?.teamId ?? null,
-              league: match.league,
-              factorType: "player_attribution",
-              adjustment: 0,
-              confidence: 1.0,
-              pattern: `Pre-match named "${v.playerName}" — ${v.note ?? v.kind}. ${severityNote} Stick to the live roster + injury list when describing who plays for ${homeTeam.name} or ${awayTeam.name}.`,
-            });
-          } catch (learnErr) {
-            console.error(`[VALIDATOR] failed to persist learning for ${v.playerName}:`, learnErr);
+          const normKey = v.playerName
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase();
+          const attributedTeam = knownPlayers.get(normKey) ?? null;
+          const wasResidual = residualKeys.has(v.playerName.toLowerCase());
+          const severityNote = wasResidual
+            ? "Even the stricter retry could not place this name on the live roster — the engine had to strip it."
+            : "Caught by the validator and fixed on the first retry.";
+          const teamIdsForLearning = attributedTeam?.teamId
+            ? [attributedTeam.teamId]
+            : [homeTeam.id, awayTeam.id];
+          for (const tid of teamIdsForLearning) {
+            try {
+              await storage.createAnalyticsLearning({
+                matchId: match.id,
+                teamId: tid,
+                league: match.league,
+                factorType: "player_attribution",
+                adjustment: 0,
+                confidence: 1.0,
+                pattern: `Pre-match named "${v.playerName}" — ${v.note ?? v.kind}. ${severityNote} Stick to the live roster + injury list when describing who plays for ${homeTeam.name} or ${awayTeam.name}.`,
+              });
+            } catch (learnErr) {
+              console.error(`[VALIDATOR] failed to persist learning for ${v.playerName} (team=${tid}):`, learnErr);
+            }
           }
         }
       }

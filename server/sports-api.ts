@@ -1910,21 +1910,29 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
     });
 
     // Persist player_attribution learning rows so future predictions for these
-    // teams are reminded that pre-match named someone who didn't play.
+    // teams are reminded that pre-match named someone who didn't play. When
+    // we cannot resolve the offending name to a single side, write ONE row
+    // per side so both teams in this match get the reminder. Null teamId
+    // is never persisted for this factor type.
     if (wrongPlayerAttributions && homeTeam && awayTeam) {
       for (const finding of wrongPlayerAttributions) {
-        try {
-          await storage.createAnalyticsLearning({
-            matchId,
-            teamId: finding.attributedTeamId ?? null,
-            league: match.league,
-            factorType: "player_attribution",
-            adjustment: 0,
-            confidence: 1.0,
-            pattern: `Pre-match named "${finding.playerName}" but the player did not appear in the box score for ${homeTeam.name} vs ${awayTeam.name}. Stick to the live roster + injury list when describing who plays.`,
-          });
-        } catch (err) {
-          console.error("[AUTO-GRADE] Failed to persist player_attribution learning:", err);
+        const teamIdsForLearning = finding.attributedTeamId
+          ? [finding.attributedTeamId]
+          : [homeTeam.id, awayTeam.id];
+        for (const tid of teamIdsForLearning) {
+          try {
+            await storage.createAnalyticsLearning({
+              matchId,
+              teamId: tid,
+              league: match.league,
+              factorType: "player_attribution",
+              adjustment: 0,
+              confidence: 1.0,
+              pattern: `Pre-match named "${finding.playerName}" but the player did not appear in the box score for ${homeTeam.name} vs ${awayTeam.name}. Stick to the live roster + injury list when describing who plays.`,
+            });
+          } catch (err) {
+            console.error(`[AUTO-GRADE] Failed to persist player_attribution learning (team=${tid}):`, err);
+          }
         }
       }
     }
