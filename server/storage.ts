@@ -1278,6 +1278,36 @@ export class DatabaseStorage implements IStorage {
     return newLearning;
   }
 
+  // Idempotent insert keyed on (matchId, teamId, factorType, pattern). Used by
+  // the player-name hallucination guard so that re-grading the same match never
+  // duplicates identical "player_attribution" learning rows.
+  async createAnalyticsLearningIfNew(
+    learningData: InsertAnalyticsLearning,
+  ): Promise<AnalyticsLearning | null> {
+    const matchClauses = [
+      eq(analyticsLearnings.factorType, learningData.factorType),
+      eq(analyticsLearnings.pattern, learningData.pattern),
+    ];
+    matchClauses.push(
+      learningData.matchId
+        ? eq(analyticsLearnings.matchId, learningData.matchId)
+        : isNull(analyticsLearnings.matchId),
+    );
+    matchClauses.push(
+      learningData.teamId
+        ? eq(analyticsLearnings.teamId, learningData.teamId)
+        : isNull(analyticsLearnings.teamId),
+    );
+    const [existing] = await db
+      .select()
+      .from(analyticsLearnings)
+      .where(and(...matchClauses))
+      .limit(1);
+    if (existing) return null;
+    const [newLearning] = await db.insert(analyticsLearnings).values(learningData).returning();
+    return newLearning;
+  }
+
   async getRelevantLearnings(homeTeamId: string, awayTeamId: string, league: string): Promise<AnalyticsLearning[]> {
     // Get learnings that are:
     // 1. Specific to home team OR

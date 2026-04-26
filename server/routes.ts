@@ -8440,7 +8440,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
             : [homeTeam.id, awayTeam.id];
           for (const tid of teamIdsForLearning) {
             try {
-              await storage.createAnalyticsLearning({
+              // Idempotent insert: re-grading the same match never creates
+              // duplicate "player_attribution" rows for the same finding.
+              await storage.createAnalyticsLearningIfNew({
                 matchId,
                 teamId: tid,
                 league: match.league,

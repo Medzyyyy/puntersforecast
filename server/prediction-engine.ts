@@ -3995,7 +3995,9 @@ Return ONLY the rewritten analysis text — no JSON, no commentary, no markdown 
             : [homeTeam.id, awayTeam.id];
           for (const tid of teamIdsForLearning) {
             try {
-              await storage.createAnalyticsLearning({
+              // Idempotent insert: re-running the validator on the same
+              // match/team/pattern is a no-op so we never accumulate dupes.
+              await storage.createAnalyticsLearningIfNew({
                 matchId: match.id,
                 teamId: tid,
                 league: match.league,
