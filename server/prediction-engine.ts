@@ -49,6 +49,7 @@ import {
   buildKnownPlayerMap,
   validateNames,
   stripViolations,
+  extractCandidateNames,
   type PlayerViolation,
 } from "./services/player-name-validator";
 
@@ -3864,15 +3865,51 @@ Respond in this exact JSON format:
       const awayPlayerCount = Array.from(knownPlayers.values()).filter(p => p.teamId === awayTeam.id).length;
       const rosterComplete = homePlayerCount >= 3 && awayPlayerCount >= 3;
       if (!rosterComplete) {
-        console.log(`[VALIDATOR] match=${match.id} skipped — incomplete roster (home=${homePlayerCount}, away=${awayPlayerCount})`);
+        console.log(`[VALIDATOR] match=${match.id} entering strict mode — incomplete roster (home=${homePlayerCount}, away=${awayPlayerCount}); every detected name will be flagged`);
       }
 
-      const initialViolations = rosterComplete
+      // Run validation unconditionally — the validator is the hard backstop.
+      // When the roster universe is incomplete, we cannot tell *which* names
+      // are legitimate, so we strictly flag every detected name candidate as
+      // unknown and let the retry/strip path enforce generic-only prose.
+      const dynamicTeamStop = new Set<string>();
+      for (const teamName of [homeTeam.name, awayTeam.name]) {
+        if (!teamName) continue;
+        for (const tok of teamName.split(/\s+/)) {
+          const norm = tok
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase();
+          if (norm && norm.length >= 2) dynamicTeamStop.add(norm);
+        }
+      }
+      const initialViolations: PlayerViolation[] = rosterComplete
         ? validateNames(finalAnalysis, knownPlayers, homeTeam.name, awayTeam.name)
-        : [];
+        : extractCandidateNames(finalAnalysis)
+            .filter((c) => {
+              const tokens = c
+                .toLowerCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .split(/\s+/);
+              if (tokens.every((t) => dynamicTeamStop.has(t))) return false;
+              const last = tokens[tokens.length - 1];
+              if (!last || last.length < 3) return false;
+              if (dynamicTeamStop.has(last)) return false;
+              return true;
+            })
+            .map((playerName) => ({
+              playerName,
+              kind: "unknown" as const,
+              note: "Roster data incomplete — falling back to generic-only prose so no specific player name can ship without verification.",
+            }));
       let violations = initialViolations.slice();
 
-      if (initialViolations.length > 0 && rosterComplete) {
+      if (!rosterComplete && initialViolations.length > 0) {
+        console.log(`[VALIDATOR] match=${match.id} strict-mode hit (incomplete roster) — flagging ${initialViolations.length} name(s) for generic rewrite`);
+      }
+
+      if (initialViolations.length > 0) {
         const offending = initialViolations.map(v => `${v.playerName} (${v.kind})`).join(", ");
         console.log(`[VALIDATOR] match=${match.id} hit — offending=${offending} — attempting one stricter retry`);
 
