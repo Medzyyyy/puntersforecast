@@ -3858,9 +3858,11 @@ Respond in this exact JSON format:
       });
 
       // Roster-completeness gate: require BOTH teams to have contributed at
-      // least 3 known players. If either roster failed to fetch / parse, we
-      // skip enforcement entirely so we never strip valid names against an
-      // incomplete player universe.
+      // least 3 known players. When the roster universe is INCOMPLETE we do
+      // NOT skip — instead we flip the validator into STRICT mode below and
+      // flag every detected player name as unknown so the retry/strip path
+      // forces generic-only prose. This guarantees the validator is a hard
+      // backstop in all data conditions.
       const homePlayerCount = Array.from(knownPlayers.values()).filter(p => p.teamId === homeTeam.id).length;
       const awayPlayerCount = Array.from(knownPlayers.values()).filter(p => p.teamId === awayTeam.id).length;
       const rosterComplete = homePlayerCount >= 3 && awayPlayerCount >= 3;
