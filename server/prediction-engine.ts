@@ -3885,26 +3885,33 @@ Respond in this exact JSON format:
           if (norm && norm.length >= 2) dynamicTeamStop.add(norm);
         }
       }
+      // Strict-mode validator used both for the initial check AND for the
+      // retry output when roster data is incomplete. By centralizing the
+      // logic we guarantee that retry text is held to the same generic-only
+      // bar — no surname-only references can slip through.
+      const strictValidate = (text: string): PlayerViolation[] =>
+        extractCandidateNames(text)
+          .filter((c) => {
+            const tokens = c
+              .toLowerCase()
+              .normalize("NFD")
+              .replace(/[\u0300-\u036f]/g, "")
+              .split(/\s+/);
+            if (tokens.every((t) => dynamicTeamStop.has(t))) return false;
+            const last = tokens[tokens.length - 1];
+            if (!last || last.length < 3) return false;
+            if (dynamicTeamStop.has(last)) return false;
+            return true;
+          })
+          .map((playerName) => ({
+            playerName,
+            kind: "unknown" as const,
+            note: "Roster data incomplete — falling back to generic-only prose so no specific player name can ship without verification.",
+          }));
+
       const initialViolations: PlayerViolation[] = rosterComplete
         ? validateNames(finalAnalysis, knownPlayers, homeTeam.name, awayTeam.name)
-        : extractCandidateNames(finalAnalysis)
-            .filter((c) => {
-              const tokens = c
-                .toLowerCase()
-                .normalize("NFD")
-                .replace(/[\u0300-\u036f]/g, "")
-                .split(/\s+/);
-              if (tokens.every((t) => dynamicTeamStop.has(t))) return false;
-              const last = tokens[tokens.length - 1];
-              if (!last || last.length < 3) return false;
-              if (dynamicTeamStop.has(last)) return false;
-              return true;
-            })
-            .map((playerName) => ({
-              playerName,
-              kind: "unknown" as const,
-              note: "Roster data incomplete — falling back to generic-only prose so no specific player name can ship without verification.",
-            }));
+        : strictValidate(finalAnalysis);
       let violations = initialViolations.slice();
 
       if (!rosterComplete && initialViolations.length > 0) {
@@ -3950,7 +3957,13 @@ Return ONLY the rewritten analysis text — no JSON, no commentary, no markdown 
 
           const retryText = (retry.choices[0]?.message?.content ?? "").trim();
           if (retryText.length > 0) {
-            const retryViolations = validateNames(retryText, knownPlayers, homeTeam.name, awayTeam.name);
+            // Re-validate the retry output with the SAME bar as the initial
+            // pass — strict-mode if the roster universe is incomplete, full
+            // roster validation otherwise. This prevents surname-only or
+            // freshly invented names from sneaking past the second pass.
+            const retryViolations = rosterComplete
+              ? validateNames(retryText, knownPlayers, homeTeam.name, awayTeam.name)
+              : strictValidate(retryText);
             if (retryViolations.length === 0) {
               console.log(`[VALIDATOR] match=${match.id} retry passed — using rewritten analysis`);
               finalAnalysis = retryText;
