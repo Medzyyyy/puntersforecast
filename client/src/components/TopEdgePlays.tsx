@@ -19,23 +19,18 @@ export function TopEdgePlays({ matches, limit = 3 }: TopEdgePlaysProps) {
 
   return (
     <section
-      className="border border-border bg-card"
+      className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)] bg-card"
       data-testid="top-edge-plays"
       aria-labelledby="top-edge-plays-heading"
     >
-      <header className="flex items-center justify-between gap-2 px-3 py-2 border-b border-border">
-        <div className="flex items-center gap-2 min-w-0">
-          <Flame className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-          <h2
-            id="top-edge-plays-heading"
-            className="font-mono text-[10px] tracking-[0.2em] font-black truncate"
-          >
-            TOP EDGE PLAYS
-          </h2>
-        </div>
-        <span className="font-mono text-[9px] text-muted-foreground tabular-nums shrink-0">
-          {ranked.length} of {matches.length}
-        </span>
+      <header className="flex items-center gap-2 px-3 py-2 border-b border-border">
+        <Flame className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+        <h2
+          id="top-edge-plays-heading"
+          className="font-mono text-[10px] tracking-[0.2em] font-black truncate"
+        >
+          TOP EDGE PLAYS
+        </h2>
       </header>
       <ol className="divide-y divide-border">
         {ranked.map((m, idx) => {
