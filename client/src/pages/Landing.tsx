@@ -75,7 +75,7 @@ export default function Landing() {
         </div>
 
         {/* ── LIVE STATS ─────────────────────────────────── */}
-        <div className="border-2 border-border mb-3" data-testid="stats-panel">
+        <div className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)] mb-3" data-testid="stats-panel">
           <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
             <Target className="w-3 h-3 text-muted-foreground" />
             <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">
@@ -168,7 +168,7 @@ export default function Landing() {
 
         {/* ── BY SPORT ───────────────────────────────────── */}
         {sports.length > 0 && (
-          <div className="border-2 border-border mb-3" data-testid="by-sport-panel">
+          <div className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)] mb-3" data-testid="by-sport-panel">
             <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
               <TrendingUp className="w-3 h-3 text-muted-foreground" />
               <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">
@@ -224,7 +224,7 @@ export default function Landing() {
         )}
 
         {/* ── HOW IT WORKS ───────────────────────────────── */}
-        <div className="border-2 border-border mb-3" data-testid="how-it-works-panel">
+        <div className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)] mb-3" data-testid="how-it-works-panel">
           <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
             <Trophy className="w-3 h-3 text-muted-foreground" />
             <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">
