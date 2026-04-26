@@ -1491,7 +1491,7 @@ export default function MatchDetail() {
 
           {/* ── THE MACHINE'S VERDICT ─────────────────────── */}
           {prediction && (
-            <div className="border-2 border-border" data-testid="machine-verdict">
+            <div className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)]" data-testid="machine-verdict">
 
               {/* Verdict header */}
               <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center justify-between gap-3 flex-wrap">
@@ -1766,7 +1766,7 @@ export default function MatchDetail() {
           {effectiveShowAnalysis && <>
 
           {/* ── TEAM COMPARISON ──────────────────────────── */}
-          <div className="border-2 border-border" data-testid="team-comparison">
+          <div className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)]" data-testid="team-comparison">
             <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
               <BarChart2 className="w-3 h-3 text-muted-foreground" />
               <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">TEAM COMPARISON</span>
@@ -1918,7 +1918,7 @@ export default function MatchDetail() {
 
           {/* ── KEY PLAYERS ──────────────────────────────── */}
           {hasKeyPlayers && (
-            <div className="border-2 border-border" data-testid="key-players-section">
+            <div className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)]" data-testid="key-players-section">
               <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
                 <Users className="w-3 h-3 text-muted-foreground" />
                 <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">PLAYERS THE MACHINE IS WATCHING</span>
@@ -2615,7 +2615,7 @@ export default function MatchDetail() {
 
           {/* ── HEAD-TO-HEAD ──────────────────────────────── */}
           {headToHead && headToHead.matches?.length > 0 && (
-            <div className="border-2 border-border" data-testid="head-to-head">
+            <div className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)]" data-testid="head-to-head">
               <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
                 <History className="w-3 h-3 text-muted-foreground" />
                 <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">HEAD-TO-HEAD</span>
@@ -2685,7 +2685,7 @@ export default function MatchDetail() {
               (mlbEnrichment.savant.home || mlbEnrichment.savant.away);
             if (!hasMlbContent) return null;
             return (
-              <div className="border-2 border-border" data-testid="mlb-deep-dive-section">
+              <div className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)]" data-testid="mlb-deep-dive-section">
                 <div className="px-4 py-3 border-b-2 border-border bg-muted/30">
                   <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">MLB DEEP DIVE</span>
                 </div>
@@ -2868,7 +2868,7 @@ export default function MatchDetail() {
             const consensusConfidence = aflEnrichment.consensusHomeConfidence;
             const tipTeam = aflEnrichment.consensusTipTeam;
             return (
-              <div className="border-2 border-border" data-testid="afl-deep-dive-section">
+              <div className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)]" data-testid="afl-deep-dive-section">
                 <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center justify-between flex-wrap gap-1.5">
                   <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">AFL DEEP DIVE</span>
                   {aflEnrichment.roundName && (
@@ -3052,7 +3052,7 @@ export default function MatchDetail() {
 
           {/* ── INJURY REPORT ─────────────────────────────── */}
           {(injuries.home.length > 0 || injuries.away.length > 0) && (
-            <div className="border-2 border-border" data-testid="injury-report">
+            <div className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)]" data-testid="injury-report">
               <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
                 <AlertTriangle className="w-3 h-3 text-red-500" />
                 <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">INJURY REPORT</span>
@@ -3118,7 +3118,7 @@ export default function MatchDetail() {
 
           {/* ── FULL ANALYSIS ─────────────────────────────── */}
           {prediction?.fullAnalysis ? (
-            <div className="border-2 border-border">
+            <div className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)]">
               <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
                 <Activity className="w-3 h-3 text-muted-foreground" />
                 <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">FULL ANALYSIS</span>
@@ -3151,7 +3151,7 @@ export default function MatchDetail() {
           {/* Visible to guests too, once they've voted (guestChoice) — so the */}
           {/* consensus reveal is consistent regardless of auth state. */}
           {community && (isFinal || isLive || !!data.userPick || !!guestChoice) && (
-            <div className="border-2 border-border" data-testid="community-consensus">
+            <div className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)]" data-testid="community-consensus">
               <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
                 <Shield className="w-3 h-3 text-muted-foreground" />
                 <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">COMMUNITY CONSENSUS</span>
