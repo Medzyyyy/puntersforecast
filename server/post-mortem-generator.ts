@@ -345,6 +345,7 @@ function detectNamedButDNP(
   players: Awaited<ReturnType<typeof fetchPlayerGameStats>>,
   homeTeam: Team,
   awayTeam: Team,
+  injuries: Array<{ playerName?: string | null; teamName?: string | null }> = [],
 ): WrongPlayerAttribution[] {
   if (!predictionText || players.length === 0) return [];
 
@@ -458,14 +459,28 @@ function detectNamedButDNP(
     // Surname-only match still passes (handles "LeBron" → "LeBron James")
     if (surnamesAppeared.has(lastToken)) continue;
 
-    // Best-effort attribution: only attribute when the surname maps to a
-    // single team in the box score. If two players from opposite sides share
-    // the surname (real-world collision), leave it null so the learning row
-    // is league-scoped instead of leaking to the wrong team.
-    const teamBucket = surnameToTeams.get(lastToken);
-    const attributedTeamId = teamBucket && teamBucket.size === 1
-      ? Array.from(teamBucket)[0]
-      : null;
+    // Best-effort attribution: prefer box-score surnames (only when they map
+    // to a single team — opposite-side collisions stay null). When the box
+    // score yields nothing, fall back to the pre-match injury list, which
+    // also carries a teamName per entry. If both fail or are ambiguous,
+    // leave null so the learning row is league-scoped instead of leaking
+    // to the wrong team.
+    const boxBucket = surnameToTeams.get(lastToken);
+    let attributedTeamId: string | null = null;
+    if (boxBucket && boxBucket.size === 1) {
+      attributedTeamId = Array.from(boxBucket)[0];
+    } else if (!boxBucket || boxBucket.size === 0) {
+      const injTeams = new Set<string>();
+      for (const inj of injuries) {
+        if (!inj.playerName || !inj.teamName) continue;
+        const injTokens = normaliseName(inj.playerName).split(" ");
+        const injSurname = injTokens[injTokens.length - 1];
+        if (injSurname !== lastToken) continue;
+        if (inj.teamName === homeTeam.name) injTeams.add(homeTeam.id);
+        else if (inj.teamName === awayTeam.name) injTeams.add(awayTeam.id);
+      }
+      if (injTeams.size === 1) attributedTeamId = Array.from(injTeams)[0];
+    }
 
     findings.push({
       playerName: candidate,
@@ -511,6 +526,7 @@ export async function generatePostMortemAnalysis(context: PostMortemContext): Pr
     playerStatsRows,
     homeTeam,
     awayTeam,
+    injuryData,
   );
 
   if (wrongPlayerAttributions.length > 0) {
