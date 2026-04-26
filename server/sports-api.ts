@@ -1855,7 +1855,8 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
 
     // Generate post-mortem for ALL matches (correct AND incorrect) to learn from both successes and failures
     let postMortemAnalysis: string | undefined;
-    let wrongPlayerAttributions: any[] | undefined;
+    type WrongPlayerAttribution = import("./post-mortem-generator").WrongPlayerAttribution;
+    let wrongPlayerAttributions: WrongPlayerAttribution[] | undefined;
     if (homeTeam && awayTeam) {
       try {
         const { generatePostMortemAnalysis } = await import("./post-mortem-generator");

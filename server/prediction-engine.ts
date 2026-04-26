@@ -2942,10 +2942,10 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   try {
     const allLearnings = await storage.getRelevantLearnings(homeTeam.id, awayTeam.id, match.league);
     const attrRows = allLearnings
-      .filter((l: any) => l.factorType === "player_attribution" && l.pattern)
+      .filter((l) => l.factorType === "player_attribution" && Boolean(l.pattern))
       .slice(0, 5);
     if (attrRows.length > 0) {
-      const lines = attrRows.map((l: any) => `  - ${l.pattern}`).join("\n");
+      const lines = attrRows.map((l) => `  - ${l.pattern}`).join("\n");
       playerAttributionInfo = `\nPRIOR PLAYER-ATTRIBUTION MISTAKES (do not repeat these — only name players that appear in the LIVE ROSTERS / INJURY REPORT below):\n${lines}\n`;
     }
   } catch (err) {

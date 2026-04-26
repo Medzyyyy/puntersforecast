@@ -370,8 +370,35 @@ function detectNamedButDNP(
   const surnameToTeams = new Map<string, Set<string>>();
   for (const p of players) {
     if (!p.playerName) continue;
-    const minsLooksReal = p.minutes == null || /^[1-9]/.test(String(p.minutes).trim());
-    if (!minsLooksReal) continue;
+
+    // Require explicit positive evidence the player actually featured. A
+    // player_game_stats row alone is not enough — APIs sometimes pre-seed
+    // rosters with zeroed lines for inactive players. We accept the player
+    // as "appeared" when minutes start with a non-zero digit OR any counting
+    // stat across the supported sports is > 0.
+    const minutesStr = p.minutes != null ? String(p.minutes).trim() : "";
+    const minutesPositive = /^[1-9]/.test(minutesStr);
+    const countingStatPositive =
+      (p.points ?? 0) > 0 ||
+      (p.rebounds ?? 0) > 0 ||
+      (p.assists ?? 0) > 0 ||
+      (p.steals ?? 0) > 0 ||
+      (p.blocks ?? 0) > 0 ||
+      (p.fieldGoalsAttempted ?? 0) > 0 ||
+      (p.threePointersAttempted ?? 0) > 0 ||
+      (p.freeThrowsAttempted ?? 0) > 0 ||
+      (p.goals ?? 0) > 0 ||
+      (p.shots ?? 0) > 0 ||
+      (p.shotsOnTarget ?? 0) > 0 ||
+      (p.passes ?? 0) > 0 ||
+      (p.tackles ?? 0) > 0 ||
+      (p.saves ?? 0) > 0 ||
+      (p.disposals ?? 0) > 0 ||
+      (p.kicks ?? 0) > 0 ||
+      (p.handballs ?? 0) > 0 ||
+      (p.marks ?? 0) > 0;
+    if (!minutesPositive && !countingStatPositive) continue;
+
     const key = normaliseName(p.playerName);
     appeared.add(key);
     const tokens = key.split(" ");

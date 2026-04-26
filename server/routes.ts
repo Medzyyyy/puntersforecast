@@ -8397,7 +8397,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const awayTeam = await storage.getTeam(match.awayTeamId);
 
       let postMortemAnalysis: string | undefined;
-      let wrongPlayerAttributions: any[] | undefined;
+      type WrongPlayerAttribution = import("./post-mortem-generator").WrongPlayerAttribution;
+      let wrongPlayerAttributions: WrongPlayerAttribution[] | undefined;
       if (homeTeam && awayTeam) {
         try {
           const { generatePostMortemAnalysis } = await import("./post-mortem-generator");
