@@ -334,10 +334,15 @@ export function validateNames(
 export function stripViolations(text: string, violations: PlayerViolation[]): string {
   let out = text;
   for (const v of violations) {
-    // Word-boundary replace, all occurrences. Escape regex metachars.
+    // Replace all occurrences with a robust boundary that handles names
+    // ending in punctuation (e.g. "Trae Young Jr.") or apostrophes
+    // ("De'Aaron Fox"). We require a word-char boundary on the LEFT and
+    // either whitespace, punctuation, or end-of-string on the RIGHT —
+    // a plain `\b` on the right fails when the name ends with a
+    // non-word character like `.`.
     const escaped = v.playerName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const re = new RegExp(`\\b${escaped}\\b`, "g");
-    out = out.replace(re, "a key player");
+    const re = new RegExp(`(^|\\W)${escaped}(?=$|\\W)`, "g");
+    out = out.replace(re, (_match, lead) => `${lead}a key player`);
   }
   return out;
 }

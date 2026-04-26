@@ -283,6 +283,9 @@ export interface IStorage {
   getGradingByMatchId(matchId: string): Promise<Grading | undefined>;
   
   createAnalyticsLearning(learning: InsertAnalyticsLearning): Promise<AnalyticsLearning>;
+  // Idempotent variant: no-op when an identical (matchId, teamId, factorType,
+  // pattern) row already exists. Used by the player-name hallucination guard.
+  createAnalyticsLearningIfNew(learning: InsertAnalyticsLearning): Promise<AnalyticsLearning | null>;
   getRelevantLearnings(homeTeamId: string, awayTeamId: string, league: string): Promise<AnalyticsLearning[]>;
   
   createTeamPerformanceMemory(memory: InsertTeamPerformanceMemory): Promise<TeamPerformanceMemory>;
