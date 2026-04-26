@@ -3322,7 +3322,7 @@ MATCH DETAILS:
 
 ${oddsInfo}
 
-${teamStatsInfo}${rosterInfo}${newsInfo}${injuryInfo}
+${teamStatsInfo}${rosterInfo}${newsInfo}${injuryInfo}${playerAttributionInfo}
 
 TASK: Generate a prediction with the following structure:
 
@@ -3867,12 +3867,13 @@ Respond in this exact JSON format:
         console.log(`[VALIDATOR] match=${match.id} skipped — incomplete roster (home=${homePlayerCount}, away=${awayPlayerCount})`);
       }
 
-      let violations = rosterComplete
+      const initialViolations = rosterComplete
         ? validateNames(finalAnalysis, knownPlayers, homeTeam.name, awayTeam.name)
         : [];
+      let violations = initialViolations.slice();
 
-      if (violations.length > 0 && rosterComplete) {
-        const offending = violations.map(v => `${v.playerName} (${v.kind})`).join(", ");
+      if (initialViolations.length > 0 && rosterComplete) {
+        const offending = initialViolations.map(v => `${v.playerName} (${v.kind})`).join(", ");
         console.log(`[VALIDATOR] match=${match.id} hit — offending=${offending} — attempting one stricter retry`);
 
         // Build an extremely focused retry: rewrite the analysis without the
@@ -3929,15 +3930,23 @@ Return ONLY the rewritten analysis text — no JSON, no commentary, no markdown 
           finalAnalysis = stripViolations(finalAnalysis, violations);
         }
 
-        // Persist a player_attribution learning row per residual violation so
-        // future predictions for the same team are reminded of the slip.
-        for (const v of violations) {
+        // Persist a player_attribution learning row for EVERY violation the
+        // first generation produced — even ones the retry caught and fixed —
+        // so future predictions for the same team are reminded of the slip.
+        // Residual violations (still bad after retry+strip) are tagged so the
+        // memory makes the severity clear.
+        const residualKeys = new Set(violations.map(v => v.playerName.toLowerCase()));
+        for (const v of initialViolations) {
           try {
             const normKey = v.playerName
               .normalize("NFD")
               .replace(/[\u0300-\u036f]/g, "")
               .toLowerCase();
             const attributedTeam = knownPlayers.get(normKey) ?? null;
+            const wasResidual = residualKeys.has(v.playerName.toLowerCase());
+            const severityNote = wasResidual
+              ? "Even the stricter retry could not place this name on the live roster — the engine had to strip it."
+              : "Caught by the validator and fixed on the first retry.";
             await storage.createAnalyticsLearning({
               matchId: match.id,
               teamId: attributedTeam?.teamId ?? null,
@@ -3945,7 +3954,7 @@ Return ONLY the rewritten analysis text — no JSON, no commentary, no markdown 
               factorType: "player_attribution",
               adjustment: 0,
               confidence: 1.0,
-              pattern: `Pre-match named "${v.playerName}" — ${v.note ?? v.kind}. Stick to the live roster + injury list when describing who plays for ${homeTeam.name} or ${awayTeam.name}.`,
+              pattern: `Pre-match named "${v.playerName}" — ${v.note ?? v.kind}. ${severityNote} Stick to the live roster + injury list when describing who plays for ${homeTeam.name} or ${awayTeam.name}.`,
             });
           } catch (learnErr) {
             console.error(`[VALIDATOR] failed to persist learning for ${v.playerName}:`, learnErr);

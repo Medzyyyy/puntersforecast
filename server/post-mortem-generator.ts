@@ -348,11 +348,26 @@ function detectNamedButDNP(
 ): WrongPlayerAttribution[] {
   if (!predictionText || players.length === 0) return [];
 
+  // Per-call dynamic team-word stopwords so phrases like "Houston Rockets",
+  // "Los Angeles Lakers", "Western Conference" are never treated as a
+  // candidate player and silently flagged as named_but_dnp.
+  const teamStop = new Set<string>();
+  for (const teamName of [homeTeam.name, awayTeam.name]) {
+    if (!teamName) continue;
+    for (const tok of teamName.split(/\s+/)) {
+      const norm = normaliseName(tok);
+      if (norm && norm.length >= 2) teamStop.add(norm);
+    }
+  }
+
   // Build set of normalised names that ACTUALLY appeared in the box score
-  // (with a positive minutes / appearance signal). If we don't have minutes,
+  // and a per-team surname index for attribution. If we don't have minutes,
   // any presence in playerGameStats counts as "appeared".
   const appeared = new Set<string>();
   const surnamesAppeared = new Set<string>();
+  // Track every team a given surname maps to so we can be conservative
+  // when two players on opposing sides share the same surname.
+  const surnameToTeams = new Map<string, Set<string>>();
   for (const p of players) {
     if (!p.playerName) continue;
     const minsLooksReal = p.minutes == null || /^[1-9]/.test(String(p.minutes).trim());
@@ -360,7 +375,18 @@ function detectNamedButDNP(
     const key = normaliseName(p.playerName);
     appeared.add(key);
     const tokens = key.split(" ");
-    if (tokens.length > 1) surnamesAppeared.add(tokens[tokens.length - 1]);
+    if (tokens.length > 1) {
+      const surname = tokens[tokens.length - 1];
+      surnamesAppeared.add(surname);
+      if (p.teamId) {
+        let bucket = surnameToTeams.get(surname);
+        if (!bucket) {
+          bucket = new Set<string>();
+          surnameToTeams.set(surname, bucket);
+        }
+        bucket.add(p.teamId);
+      }
+    }
   }
 
   if (appeared.size === 0) return [];
@@ -374,21 +400,32 @@ function detectNamedButDNP(
     seen.add(key);
 
     if (appeared.has(key)) continue;
-    // Surname-only match still passes (handles "LeBron" → "LeBron James")
-    const tokens = key.split(" ");
-    const lastToken = tokens[tokens.length - 1];
-    if (lastToken.length >= 3 && surnamesAppeared.has(lastToken)) continue;
 
-    // Best-effort attribution: which team's roster does this candidate live on?
-    // We don't have the original prompt's roster here, so we only mark the
-    // attributedTeamId when the candidate's surname matches some prior box-score
-    // history for one team. Otherwise leave it null and let the learning row
-    // be league-scoped.
+    const candTokens = key.split(" ");
+    // Skip if every token is a team-name / city / league word.
+    if (candTokens.every((t) => teamStop.has(t))) continue;
+
+    const lastToken = candTokens[candTokens.length - 1];
+    if (!lastToken || lastToken.length < 3) continue;
+    // Skip if the last token is itself a team-word (e.g. "Phoenix Suns").
+    if (teamStop.has(lastToken)) continue;
+    // Surname-only match still passes (handles "LeBron" → "LeBron James")
+    if (surnamesAppeared.has(lastToken)) continue;
+
+    // Best-effort attribution: only attribute when the surname maps to a
+    // single team in the box score. If two players from opposite sides share
+    // the surname (real-world collision), leave it null so the learning row
+    // is league-scoped instead of leaking to the wrong team.
+    const teamBucket = surnameToTeams.get(lastToken);
+    const attributedTeamId = teamBucket && teamBucket.size === 1
+      ? Array.from(teamBucket)[0]
+      : null;
+
     findings.push({
       playerName: candidate,
       kind: "named_but_dnp",
       note: `Named in pre-match write-up but did not appear in the actual box score for ${homeTeam.name} vs ${awayTeam.name}.`,
-      attributedTeamId: null,
+      attributedTeamId,
     });
   }
 
