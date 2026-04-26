@@ -45,6 +45,12 @@ import { calculateProjectedScores as calculateSpreadPredictionScores } from "./s
 import { getPlayerPropSignals, computePropEdgeAdjustment, dedupeSignals, type PropSignalsResult } from "./services/ml/player-prop-patterns";
 import { getAFLGameTips, getAFLStandings, findStanding, getAFLH2H } from "./services/squiggle-api";
 import { getSBRSignalsForMatch, formatSBRSignalsForPrompt } from "./services/sbr";
+import {
+  buildKnownPlayerMap,
+  validateNames,
+  stripViolations,
+  type PlayerViolation,
+} from "./services/player-name-validator";
 
 interface ProjectedScores {
   homeScore: number;
@@ -2928,6 +2934,24 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
         .join('\n')}\nLine Movement: ${lineMovement}`
     : '⚠️ BETTING ODDS: NOT AVAILABLE - Do not invent or estimate odds';
 
+  // Player-attribution memory: surface previous "named-but-DNP / wrong-team"
+  // mistakes the engine made for these teams so the LLM is reminded to stick
+  // strictly to the LIVE ROSTERS block below. Pulled from analytics_learnings
+  // rows persisted by the validator (pre-match) and post-mortem (post-game).
+  let playerAttributionInfo = "";
+  try {
+    const allLearnings = await storage.getRelevantLearnings(homeTeam.id, awayTeam.id, match.league);
+    const attrRows = allLearnings
+      .filter((l: any) => l.factorType === "player_attribution" && l.pattern)
+      .slice(0, 5);
+    if (attrRows.length > 0) {
+      const lines = attrRows.map((l: any) => `  - ${l.pattern}`).join("\n");
+      playerAttributionInfo = `\nPRIOR PLAYER-ATTRIBUTION MISTAKES (do not repeat these — only name players that appear in the LIVE ROSTERS / INJURY REPORT below):\n${lines}\n`;
+    }
+  } catch (err) {
+    console.error("[PROMPT] Failed to load player_attribution learnings:", err);
+  }
+
   const rosterInfo = (homeRoster || awayRoster)
     ? `\nLIVE ROSTERS (fetched from ESPN at generation time — this IS the source of truth, do NOT override with prior knowledge):
 
@@ -3815,6 +3839,124 @@ Respond in this exact JSON format:
       const correctScoreLine = `Projected Score: ${projectedScores.awayTeamName} ${Math.round(projectedScores.awayScore)} - ${Math.round(projectedScores.homeScore)} ${projectedScores.homeTeamName}`;
       finalAnalysis = finalAnalysis.trimEnd() + `\n${correctScoreLine}`;
       console.log(`[PREDICTION ENGINE] 📊 Added missing projected score: "${correctScoreLine}"`);
+    }
+
+    // ── HARD PLAYER-NAME VALIDATOR ─────────────────────────────────────────────
+    // Backstop behind the Stage A prompt. Scans the analysis for capitalised
+    // player-name patterns and verifies them against the same roster + injury
+    // data we just fed to the LLM. Logs match id, offending name, and resolution.
+    try {
+      const knownPlayers = buildKnownPlayerMap({
+        homeTeamId: homeTeam.id,
+        homeTeamName: homeTeam.name,
+        awayTeamId: awayTeam.id,
+        awayTeamName: awayTeam.name,
+        homeRoster: homeRoster as string,
+        awayRoster: awayRoster as string,
+        injuries: injuryData,
+      });
+
+      // Roster-completeness gate: require BOTH teams to have contributed at
+      // least 3 known players. If either roster failed to fetch / parse, we
+      // skip enforcement entirely so we never strip valid names against an
+      // incomplete player universe.
+      const homePlayerCount = Array.from(knownPlayers.values()).filter(p => p.teamId === homeTeam.id).length;
+      const awayPlayerCount = Array.from(knownPlayers.values()).filter(p => p.teamId === awayTeam.id).length;
+      const rosterComplete = homePlayerCount >= 3 && awayPlayerCount >= 3;
+      if (!rosterComplete) {
+        console.log(`[VALIDATOR] match=${match.id} skipped — incomplete roster (home=${homePlayerCount}, away=${awayPlayerCount})`);
+      }
+
+      let violations = rosterComplete
+        ? validateNames(finalAnalysis, knownPlayers, homeTeam.name, awayTeam.name)
+        : [];
+
+      if (violations.length > 0 && rosterComplete) {
+        const offending = violations.map(v => `${v.playerName} (${v.kind})`).join(", ");
+        console.log(`[VALIDATOR] match=${match.id} hit — offending=${offending} — attempting one stricter retry`);
+
+        // Build an extremely focused retry: rewrite the analysis without the
+        // offending names, keeping the structure and verdict intact.
+        const validNamesList = Array.from(knownPlayers.values())
+          .map(k => `${k.name} — ${k.teamName}`)
+          .join("\n");
+        const retryUserMessage = `You wrote this analysis but it contains player names that are NOT on either team's current roster, OR are attributed to the wrong team:
+
+OFFENDING NAMES: ${violations.map(v => `"${v.playerName}" (${v.note ?? v.kind})`).join("; ")}
+
+VALID PLAYERS FOR THIS GAME (only use names from this list, attributed to the correct team):
+${validNamesList || "(no roster data available — do not name any specific players)"}
+
+Rewrite the analysis below. Keep the same length, same VERDICT line, same structure, and the same predicted winner. Replace every offending name with either a correct player from the list above OR a generic phrase like "their lead scorer" / "a key starter". Do not introduce any new player names.
+
+ORIGINAL ANALYSIS:
+${finalAnalysis}
+
+Return ONLY the rewritten analysis text — no JSON, no commentary, no markdown fences.`;
+
+        try {
+          const retry = await groq.chat.completions.create({
+            model: "llama-3.3-70b-versatile",
+            messages: [
+              {
+                role: "system",
+                content: "You are The Machine. You ONLY name players that exist in the provided VALID PLAYERS list, and ONLY attribute them to the team listed beside their name. Never invent names from memory.",
+              },
+              { role: "user", content: retryUserMessage },
+            ],
+            temperature: 0.3,
+            max_tokens: 1800,
+          });
+
+          const retryText = (retry.choices[0]?.message?.content ?? "").trim();
+          if (retryText.length > 0) {
+            const retryViolations = validateNames(retryText, knownPlayers, homeTeam.name, awayTeam.name);
+            if (retryViolations.length === 0) {
+              console.log(`[VALIDATOR] match=${match.id} retry passed — using rewritten analysis`);
+              finalAnalysis = retryText;
+              violations = [];
+            } else {
+              console.log(`[VALIDATOR] match=${match.id} retry still failed — stripping ${retryViolations.length} name(s) from retry output`);
+              finalAnalysis = stripViolations(retryText, retryViolations);
+              violations = retryViolations;
+            }
+          } else {
+            console.log(`[VALIDATOR] match=${match.id} retry returned empty — stripping originals`);
+            finalAnalysis = stripViolations(finalAnalysis, violations);
+          }
+        } catch (retryErr) {
+          console.error(`[VALIDATOR] match=${match.id} retry call failed:`, retryErr);
+          finalAnalysis = stripViolations(finalAnalysis, violations);
+        }
+
+        // Persist a player_attribution learning row per residual violation so
+        // future predictions for the same team are reminded of the slip.
+        for (const v of violations) {
+          try {
+            const normKey = v.playerName
+              .normalize("NFD")
+              .replace(/[\u0300-\u036f]/g, "")
+              .toLowerCase();
+            const attributedTeam = knownPlayers.get(normKey) ?? null;
+            await storage.createAnalyticsLearning({
+              matchId: match.id,
+              teamId: attributedTeam?.teamId ?? null,
+              league: match.league,
+              factorType: "player_attribution",
+              adjustment: 0,
+              confidence: 1.0,
+              pattern: `Pre-match named "${v.playerName}" — ${v.note ?? v.kind}. Stick to the live roster + injury list when describing who plays for ${homeTeam.name} or ${awayTeam.name}.`,
+            });
+          } catch (learnErr) {
+            console.error(`[VALIDATOR] failed to persist learning for ${v.playerName}:`, learnErr);
+          }
+        }
+      } else if (violations.length > 0) {
+        // No roster context to validate against — log but don't act.
+        console.log(`[VALIDATOR] match=${match.id} candidates flagged but no roster context loaded; skipping (count=${violations.length})`);
+      }
+    } catch (validatorErr) {
+      console.error(`[VALIDATOR] match=${match.id} unexpected validator failure:`, validatorErr);
     }
 
     return {

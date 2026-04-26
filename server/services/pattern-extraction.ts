@@ -1,7 +1,7 @@
 import type { Team, Match } from "@shared/schema";
 
 export interface ExtractedPattern {
-  factorType: "defense" | "offense" | "injuries" | "rest" | "home" | "h2h" | "form";
+  factorType: "defense" | "offense" | "injuries" | "rest" | "home" | "h2h" | "form" | "player_attribution";
   adjustment: number; // -0.1 to +0.1 (e.g., 0.05 = +5% weight increase)
   pattern: string; // The extracted pattern description
   teamId?: string; // If team-specific

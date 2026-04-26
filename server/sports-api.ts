@@ -1855,10 +1855,11 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
 
     // Generate post-mortem for ALL matches (correct AND incorrect) to learn from both successes and failures
     let postMortemAnalysis: string | undefined;
+    let wrongPlayerAttributions: any[] | undefined;
     if (homeTeam && awayTeam) {
       try {
         const { generatePostMortemAnalysis } = await import("./post-mortem-generator");
-        postMortemAnalysis = await generatePostMortemAnalysis({
+        const result = await generatePostMortemAnalysis({
           match,
           prediction,
           homeTeam,
@@ -1866,6 +1867,10 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
           actualWinner: officialResult,
           isMachineCorrect, // Pass this to customize analysis type
         });
+        postMortemAnalysis = result.text;
+        wrongPlayerAttributions = result.wrongPlayerAttributions.length > 0
+          ? result.wrongPlayerAttributions
+          : undefined;
       } catch (error) {
         console.error("[AUTO-GRADE] Failed to generate post-mortem:", error);
         postMortemAnalysis = "The Machine's analysis system encountered an error while processing this result.";
@@ -1899,8 +1904,29 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
       matchId,
       isMachineCorrect,
       postMortemAnalysis,
+      wrongPlayerAttributions,
       finalizedAt: new Date(),
     });
+
+    // Persist player_attribution learning rows so future predictions for these
+    // teams are reminded that pre-match named someone who didn't play.
+    if (wrongPlayerAttributions && homeTeam && awayTeam) {
+      for (const finding of wrongPlayerAttributions) {
+        try {
+          await storage.createAnalyticsLearning({
+            matchId,
+            teamId: finding.attributedTeamId ?? null,
+            league: match.league,
+            factorType: "player_attribution",
+            adjustment: 0,
+            confidence: 1.0,
+            pattern: `Pre-match named "${finding.playerName}" but the player did not appear in the box score for ${homeTeam.name} vs ${awayTeam.name}. Stick to the live roster + injury list when describing who plays.`,
+          });
+        } catch (err) {
+          console.error("[AUTO-GRADE] Failed to persist player_attribution learning:", err);
+        }
+      }
+    }
 
     // Log prediction outcome for ML metrics tracking
     try {

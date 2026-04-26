@@ -8397,10 +8397,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const awayTeam = await storage.getTeam(match.awayTeamId);
 
       let postMortemAnalysis: string | undefined;
+      let wrongPlayerAttributions: any[] | undefined;
       if (homeTeam && awayTeam) {
         try {
           const { generatePostMortemAnalysis } = await import("./post-mortem-generator");
-          postMortemAnalysis = await generatePostMortemAnalysis({
+          const result = await generatePostMortemAnalysis({
             match,
             prediction,
             homeTeam,
@@ -8408,6 +8409,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
             actualWinner: officialResult as "HOME" | "AWAY" | "DRAW",
             isMachineCorrect,
           });
+          postMortemAnalysis = result.text;
+          wrongPlayerAttributions = result.wrongPlayerAttributions.length > 0
+            ? result.wrongPlayerAttributions
+            : undefined;
         } catch (error) {
           console.error("[POST-MORTEM] Failed to generate analysis:", error);
           postMortemAnalysis = `The Machine's analysis system encountered an error while processing this ${isMachineCorrect ? 'correct' : 'incorrect'} prediction. A detailed analysis could not be generated at this time.`;
@@ -8418,8 +8423,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
         matchId,
         isMachineCorrect,
         postMortemAnalysis,
+        wrongPlayerAttributions,
         finalizedAt: new Date(),
       });
+
+      // Persist player_attribution learning rows so future predictions for these
+      // teams are reminded that pre-match named someone who didn't play.
+      if (wrongPlayerAttributions && homeTeam && awayTeam) {
+        for (const finding of wrongPlayerAttributions) {
+          try {
+            await storage.createAnalyticsLearning({
+              matchId,
+              teamId: finding.attributedTeamId ?? null,
+              league: match.league,
+              factorType: "player_attribution",
+              adjustment: 0,
+              confidence: 1.0,
+              pattern: `Pre-match named "${finding.playerName}" but the player did not appear in the box score for ${homeTeam.name} vs ${awayTeam.name}. Stick to the live roster + injury list when describing who plays.`,
+            });
+          } catch (err) {
+            console.error("[POST-MORTEM] Failed to persist player_attribution learning:", err);
+          }
+        }
+      }
 
       // Log prediction outcome for ML metrics tracking
       try {

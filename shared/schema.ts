@@ -667,6 +667,10 @@ export const grading = pgTable("grading", {
   matchId: varchar("match_id").notNull().unique().references(() => matches.id),
   isMachineCorrect: boolean("is_machine_correct").notNull(),
   postMortemAnalysis: text("post_mortem_analysis"),
+  // Players named in pre-match analysis but missing from the actual box score, plus
+  // any pre-generation wrong-team / unknown-name violations the validator caught.
+  // Shape: Array<{ playerName: string, kind: "named_but_dnp" | "wrong_team" | "unknown", note?: string }>
+  wrongPlayerAttributions: jsonb("wrong_player_attributions"),
   finalizedAt: timestamp("finalized_at").notNull(),
 });
 

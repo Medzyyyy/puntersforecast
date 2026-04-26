@@ -5,6 +5,20 @@ import { db } from "./db";
 import { eq } from "drizzle-orm";
 import { searchGameRecap } from "./services/brave-search-api";
 import { getNBAInjuries, formatInjuriesForAI } from "./services/injuries";
+import { extractCandidateNames } from "./services/player-name-validator";
+
+export interface WrongPlayerAttribution {
+  playerName: string;
+  kind: "named_but_dnp" | "wrong_team" | "unknown";
+  note?: string;
+  /** TeamId of the team the pre-match prediction implied this player belonged to. Best-effort. */
+  attributedTeamId?: string | null;
+}
+
+export interface PostMortemResult {
+  text: string;
+  wrongPlayerAttributions: WrongPlayerAttribution[];
+}
 
 const groq = new OpenAI({
   apiKey: process.env.GROQ_API_KEY || "",
@@ -137,12 +151,19 @@ function buildScoringProfileBlock(
 
 // ── Player box score block ─────────────────────────────────────────────────────
 
-async function buildPlayerBlock(match: Match, homeTeam: Team, awayTeam: Team): Promise<string> {
-  const players = await db
+async function fetchPlayerGameStats(matchId: string) {
+  return db
     .select()
     .from(playerGameStats)
-    .where(eq(playerGameStats.matchId, match.id));
+    .where(eq(playerGameStats.matchId, matchId));
+}
 
+function buildPlayerBlockFromRows(
+  players: Awaited<ReturnType<typeof fetchPlayerGameStats>>,
+  match: Match,
+  homeTeam: Team,
+  awayTeam: Team,
+): string {
   if (players.length === 0) return "";
 
   const homePlayers = players.filter(p => p.teamId === homeTeam.id);
@@ -307,9 +328,82 @@ function buildWeatherBlock(
   return block;
 }
 
+// ── Named-but-DNP detection ───────────────────────────────────────────────────
+
+function normaliseName(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9 .'-]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function detectNamedButDNP(
+  predictionText: string,
+  players: Awaited<ReturnType<typeof fetchPlayerGameStats>>,
+  homeTeam: Team,
+  awayTeam: Team,
+): WrongPlayerAttribution[] {
+  if (!predictionText || players.length === 0) return [];
+
+  // Build set of normalised names that ACTUALLY appeared in the box score
+  // (with a positive minutes / appearance signal). If we don't have minutes,
+  // any presence in playerGameStats counts as "appeared".
+  const appeared = new Set<string>();
+  const surnamesAppeared = new Set<string>();
+  for (const p of players) {
+    if (!p.playerName) continue;
+    const minsLooksReal = p.minutes == null || /^[1-9]/.test(String(p.minutes).trim());
+    if (!minsLooksReal) continue;
+    const key = normaliseName(p.playerName);
+    appeared.add(key);
+    const tokens = key.split(" ");
+    if (tokens.length > 1) surnamesAppeared.add(tokens[tokens.length - 1]);
+  }
+
+  if (appeared.size === 0) return [];
+
+  const findings: WrongPlayerAttribution[] = [];
+  const seen = new Set<string>();
+
+  for (const candidate of extractCandidateNames(predictionText)) {
+    const key = normaliseName(candidate);
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    if (appeared.has(key)) continue;
+    // Surname-only match still passes (handles "LeBron" → "LeBron James")
+    const tokens = key.split(" ");
+    const lastToken = tokens[tokens.length - 1];
+    if (lastToken.length >= 3 && surnamesAppeared.has(lastToken)) continue;
+
+    // Best-effort attribution: which team's roster does this candidate live on?
+    // We don't have the original prompt's roster here, so we only mark the
+    // attributedTeamId when the candidate's surname matches some prior box-score
+    // history for one team. Otherwise leave it null and let the learning row
+    // be league-scoped.
+    findings.push({
+      playerName: candidate,
+      kind: "named_but_dnp",
+      note: `Named in pre-match write-up but did not appear in the actual box score for ${homeTeam.name} vs ${awayTeam.name}.`,
+      attributedTeamId: null,
+    });
+  }
+
+  return findings;
+}
+
+function buildAttributionIssuesBlock(findings: WrongPlayerAttribution[]): string {
+  if (findings.length === 0) return "";
+  const lines = findings.map(f => `  - ${f.playerName}: ${f.note ?? f.kind}`);
+  return `\nPRE-MATCH ATTRIBUTION ISSUES (you named these players but they didn't appear in the actual box score — explicitly acknowledge this in the autopsy):\n${lines.join("\n")}`;
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 
-export async function generatePostMortemAnalysis(context: PostMortemContext): Promise<string> {
+export async function generatePostMortemAnalysis(context: PostMortemContext): Promise<PostMortemResult> {
   const { match, prediction, homeTeam, awayTeam, actualWinner, isMachineCorrect } = context;
   const homeTeamName = homeTeam.name;
   const awayTeamName = awayTeam.name;
@@ -320,13 +414,26 @@ export async function generatePostMortemAnalysis(context: PostMortemContext): Pr
   const gameDate = match.startTime.toISOString().split("T")[0];
 
   // Fetch all data in parallel — patterns fetched once and reused for scoring blocks + weather
-  const [injuryData, gameRecaps, homePatternRows, awayPatternRows, playerBlock] = await Promise.all([
+  const [injuryData, gameRecaps, homePatternRows, awayPatternRows, playerStatsRows] = await Promise.all([
     match.league === "NBA" ? getNBAInjuries(match.startTime) : Promise.resolve([]),
     searchGameRecap(homeTeamName, awayTeamName, sportName, gameDate),
     db.select().from(teamBettingPatterns).where(eq(teamBettingPatterns.teamId, homeTeam.id)).limit(1),
     db.select().from(teamBettingPatterns).where(eq(teamBettingPatterns.teamId, awayTeam.id)).limit(1),
-    buildPlayerBlock(match, homeTeam, awayTeam),
+    fetchPlayerGameStats(match.id),
   ]);
+
+  const playerBlock = buildPlayerBlockFromRows(playerStatsRows, match, homeTeam, awayTeam);
+  const wrongPlayerAttributions = detectNamedButDNP(
+    prediction.fullAnalysis ?? "",
+    playerStatsRows,
+    homeTeam,
+    awayTeam,
+  );
+
+  if (wrongPlayerAttributions.length > 0) {
+    console.log(`[POST-MORTEM] Detected ${wrongPlayerAttributions.length} named-but-DNP player(s) for ${homeTeamName} vs ${awayTeamName}: ${wrongPlayerAttributions.map(f => f.playerName).join(", ")}`);
+  }
+  const attributionBlock = buildAttributionIssuesBlock(wrongPlayerAttributions);
 
   const homePattern = homePatternRows[0];
   const awayPattern = awayPatternRows[0];
@@ -384,7 +491,7 @@ ${hasPlatformData ? `
 PLATFORM DATA (use this as your primary reference — these are real numbers from the database):
 ${platformData}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━` : ""}
-${newsInfo}${injuryInfo}
+${newsInfo}${injuryInfo}${attributionBlock}
 
 ${leagueLens}
 
@@ -429,9 +536,12 @@ Anthony Davis dominated the paint with 34 and 14, exploiting a Phoenix frontcour
     const analysis = completion.choices[0]?.message?.content?.trim() || "Analysis unavailable";
     console.log(`[POST-MORTEM] Generated analysis (${analysis.length} chars): ${analysis.substring(0, 100)}...`);
 
-    return analysis;
+    return { text: analysis, wrongPlayerAttributions };
   } catch (error) {
     console.error("[POST-MORTEM] Error generating analysis:", error);
-    return "Unable to generate post-mortem analysis at this time.";
+    return {
+      text: "Unable to generate post-mortem analysis at this time.",
+      wrongPlayerAttributions,
+    };
   }
 }
