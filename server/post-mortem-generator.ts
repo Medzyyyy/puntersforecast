@@ -365,7 +365,14 @@ function detectNamedButDNP(
   // and a per-team surname index for attribution. If we don't have minutes,
   // any presence in playerGameStats counts as "appeared".
   const appeared = new Set<string>();
-  const surnamesAppeared = new Set<string>();
+  // Map of surname → set of first names that appeared with that surname.
+  // We use this for nickname-tolerant matching: "Steph Curry" should NOT
+  // be flagged when "Stephen Curry" appeared, but "Mike Johnson" SHOULD be
+  // flagged when only "Bob Johnson" appeared. We accept the surname match
+  // only when the LLM's first name is a prefix of an appearing first name
+  // (or vice versa, min 3 chars). This closes the recall gap of broad
+  // surname-only acceptance while still tolerating common nicknames.
+  const surnameToFirstNames = new Map<string, Set<string>>();
   // Track every team a given surname maps to so we can be conservative
   // when two players on opposing sides share the same surname.
   const surnameToTeams = new Map<string, Set<string>>();
@@ -477,7 +484,13 @@ function detectNamedButDNP(
     const tokens = key.split(" ");
     if (tokens.length > 1) {
       const surname = tokens[tokens.length - 1];
-      surnamesAppeared.add(surname);
+      const firstName = tokens[0];
+      let firstNameBucket = surnameToFirstNames.get(surname);
+      if (!firstNameBucket) {
+        firstNameBucket = new Set<string>();
+        surnameToFirstNames.set(surname, firstNameBucket);
+      }
+      if (firstName) firstNameBucket.add(firstName);
       if (p.teamId) {
         let bucket = surnameToTeams.get(surname);
         if (!bucket) {
@@ -509,8 +522,31 @@ function detectNamedButDNP(
     if (!lastToken || lastToken.length < 3) continue;
     // Skip if the last token is itself a team-word (e.g. "Phoenix Suns").
     if (teamStop.has(lastToken)) continue;
-    // Surname-only match still passes (handles "LeBron" → "LeBron James")
-    if (surnamesAppeared.has(lastToken)) continue;
+
+    // Nickname-tolerant surname acceptance: only skip when an appeared
+    // first name shares a prefix (≥3 chars) with the candidate's first
+    // name. So "Steph Curry" passes against an appeared "Stephen Curry",
+    // but "Mike Johnson" is still flagged when only "Bob Johnson" played.
+    // If the candidate is a single token (no first name in extract), we
+    // keep the legacy permissive behaviour.
+    const firstNameBucket = surnameToFirstNames.get(lastToken);
+    if (firstNameBucket && firstNameBucket.size > 0) {
+      const candFirst = candTokens.length > 1 ? candTokens[0] : "";
+      if (!candFirst) continue; // single-token reference, can't disambiguate
+      let nicknameMatch = false;
+      for (const appearedFirst of firstNameBucket) {
+        if (!appearedFirst) continue;
+        const minLen = Math.min(appearedFirst.length, candFirst.length);
+        if (
+          minLen >= 3 &&
+          (appearedFirst.startsWith(candFirst) || candFirst.startsWith(appearedFirst))
+        ) {
+          nicknameMatch = true;
+          break;
+        }
+      }
+      if (nicknameMatch) continue;
+    }
 
     // Best-effort attribution: prefer box-score surnames (only when they map
     // to a single team — opposite-side collisions stay null). When the box
