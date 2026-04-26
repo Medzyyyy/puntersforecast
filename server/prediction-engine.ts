@@ -2928,21 +2928,23 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
         .join('\n')}\nLine Movement: ${lineMovement}`
     : '⚠️ BETTING ODDS: NOT AVAILABLE - Do not invent or estimate odds';
 
-  const rosterInfo = match.league === 'NBA' && (homeRoster || awayRoster)
-    ? `\nCURRENT TEAM ROSTERS (2024-2025 SEASON):
+  const rosterInfo = (homeRoster || awayRoster)
+    ? `\nLIVE ROSTERS (fetched from ESPN at generation time — this IS the source of truth, do NOT override with prior knowledge):
 
-HOME TEAM (${homeTeam.name}) CURRENT ROSTER:
-${homeRoster || 'Roster data unavailable'}
+HOME TEAM (${homeTeam.name}) ACTIVE ROSTER:
+${homeRoster || 'Roster data unavailable for this team'}
 
-AWAY TEAM (${awayTeam.name}) CURRENT ROSTER:
-${awayRoster || 'Roster data unavailable'}
+AWAY TEAM (${awayTeam.name}) ACTIVE ROSTER:
+${awayRoster || 'Roster data unavailable for this team'}
 
-⚠️ CRITICAL ROSTER ACCURACY: 
-- Use ONLY the player names listed above from the CURRENT 2024-2025 roster
-- Do NOT reference players from previous seasons who have transferred teams
-- If a player is not listed above, they are NOT on the current roster
-- These are verified current rosters - DO NOT make assumptions about player locations`
-    : '';
+⚠️⚠️⚠️ HARD CONSTRAINT — PLAYER NAMING (violations cause the prediction to be rejected):
+1. You may ONLY name a player if their name appears in the rosters above OR in the INJURY REPORT below.
+2. Your training data about which player is on which team is OUTDATED and OFTEN WRONG. Trust the live data above, not your memory.
+3. If you want to reference a player but they are NOT in the lists above, do NOT name them — refer generically (e.g., "their starting forward", "their leading scorer", "their ace pitcher").
+4. Players appear on at most ONE roster above. Never assign a player to a team they are not listed under.
+5. If both rosters say "unavailable", do NOT name any specific player — keep the analysis at the team / scheme / matchup level.`
+    : `\n⚠️⚠️⚠️ HARD CONSTRAINT — NO PLAYER NAMES:
+Live roster data was unavailable for this match. You MUST NOT name any specific player. Refer to players generically only (e.g., "their starting QB", "their ace pitcher", "their leading scorer"). Naming any specific player will cause the prediction to be rejected.`;
   
   // Format ESPN team info (standings, records)
   const espnTeamStatsInfo = (espnHomeTeamInfo || espnAwayTeamInfo) ? `
@@ -3310,7 +3312,7 @@ TASK: Generate a prediction with the following structure:
 3. FULL ANALYSIS: Write a STRUCTURED analysis in this EXACT format (copy this structure precisely):
 
    VERDICT: [One blunt, memorable sentence about THIS specific game. HARD RULES — every verdict MUST satisfy ALL of:
-   A. Name a SPECIFIC player by name (use the PLAYER IMPACT block above for the actual numbers).
+   A. Name a SPECIFIC player by name (use the PLAYER IMPACT block above for the actual numbers). The player name MUST appear in the LIVE ROSTERS or INJURY REPORT above — if not, do NOT name them, refer generically. Never assign a player to a team they are not listed on.
    B. Cite at least ONE concrete number — PPG, recent form, a percentage, an injury impact, a recent stat line. No adjectives standing in for stats.
    C. State the on-court / on-pitch MECHANISM that decides the game (matchup, defensive scheme, lineup gap, pitcher hand, venue split). Not "advantage", not "factor".
    D. Sound like a sharp human analyst, not an AI summary.
@@ -3368,7 +3370,7 @@ TASK: Generate a prediction with the following structure:
 
    🔑 The Edge:
    [MANDATORY STRUCTURE — follow this exactly:
-   Sentence 1: Open with ONE concrete number or player name from the analytics/injury data above. Not a general statement — a specific fact. Examples: "Jalen Williams is out and OKC's bench scores 14 fewer points without him." or "Brooklyn's eFG% of 48.3% ranks 27th in the league."
+   Sentence 1: Open with ONE concrete number or player name from the analytics/injury data above. Not a general statement — a specific fact. Any player named MUST appear in the LIVE ROSTERS or INJURY REPORT above — never invent or misattribute a player. Examples: "Jalen Williams is out and OKC's bench scores 14 fewer points without him." or "Brooklyn's eFG% of 48.3% ranks 27th in the league."
    Sentence 2: Describe the specific on-court mechanism — HOW does this lead to the outcome? Name positions, matchups, or systems. Examples: "Without Williams as a ball-handler, OKC's half-court offence collapses into Gilgeous-Alexander iso, which Brooklyn's switching defence was built to stop." or "Brooklyn has to switch everything, and that means Nicolas Claxton — a non-shooter — ends up on the perimeter."
    Sentence 3: Describe the decisive moment or quarter where this plays out. Examples: "The damage comes in the fourth, when Brooklyn can't generate clean looks and fouls their way out of it." or "By the third quarter, the injury mismatch turns into a 12-point run."
 
@@ -3413,6 +3415,11 @@ TASK: Generate a prediction with the following structure:
    - NEVER fabricate specific odds, exact player stats not provided, or records
    - If a number is NOT available, describe it qualitatively: "superior defensive efficiency" not "DRTG 108.5"
    - NEVER use "dominate", "comprehensive win", or "walk all over" unless the injury data shows the opponent is missing 10+ PPG — if the analytics show a modest edge, describe a modest edge
+
+   FINAL VERIFICATION CHECKLIST — before you submit, you MUST run this check on every player name you wrote:
+   1. For EACH player name appearing anywhere in your VERDICT, Key Metrics, Injuries, Edge, X-Factor, or Rationale sections, locate that exact name in the LIVE ROSTERS or INJURY REPORT above. If you cannot find it, REWRITE that sentence to remove the name (use a generic reference like "their starting forward" or "their leading scorer").
+   2. For EACH player name, verify they are listed under the team you are attributing them to. If you put a player on the wrong team, REWRITE.
+   3. Your training data is OUTDATED. The live data above is the only valid source for which player is on which team — never override it from memory.
 
 4. RATIONALE: Provide exactly 4 sharp bullet points — each one a decisive reason. Under 100 characters each. Write them like a sharp analyst, not a stat sheet.
 
