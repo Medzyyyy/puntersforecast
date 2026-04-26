@@ -1254,7 +1254,10 @@ export class DatabaseStorage implements IStorage {
     // ON CONFLICT DO NOTHING prevents the duplicate-key crash that occurs when two
     // concurrent sync paths (e.g. updateLiveScores + sport-specific sync) both call
     // autoGradeMatch before either write completes.  If the insert is skipped we
-    // return the row that already exists.
+    // return the row that already exists — but we ALSO patch in late-arriving
+    // wrongPlayerAttributions when the existing row has none yet, so re-grading
+    // a previously-graded match never silently drops the player-attribution
+    // findings produced by the post-mortem detector.
     const [newGrading] = await db
       .insert(grading)
       .values(gradingData)
@@ -1266,6 +1269,22 @@ export class DatabaseStorage implements IStorage {
         .from(grading)
         .where(eq(grading.matchId, gradingData.matchId))
         .limit(1);
+      const existingAttrs = (existing as { wrongPlayerAttributions?: unknown } | undefined)
+        ?.wrongPlayerAttributions;
+      const incomingAttrs = (gradingData as { wrongPlayerAttributions?: unknown[] | null })
+        ?.wrongPlayerAttributions;
+      const existingIsEmpty =
+        !existingAttrs ||
+        (Array.isArray(existingAttrs) && existingAttrs.length === 0);
+      const incomingHasFindings = Array.isArray(incomingAttrs) && incomingAttrs.length > 0;
+      if (existing && existingIsEmpty && incomingHasFindings) {
+        const [patched] = await db
+          .update(grading)
+          .set({ wrongPlayerAttributions: incomingAttrs })
+          .where(eq(grading.matchId, gradingData.matchId))
+          .returning();
+        if (patched) return patched;
+      }
       return existing;
     }
     return newGrading;
