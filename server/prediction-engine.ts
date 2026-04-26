@@ -3997,9 +3997,6 @@ Return ONLY the rewritten analysis text — no JSON, no commentary, no markdown 
             console.error(`[VALIDATOR] failed to persist learning for ${v.playerName}:`, learnErr);
           }
         }
-      } else if (violations.length > 0) {
-        // No roster context to validate against — log but don't act.
-        console.log(`[VALIDATOR] match=${match.id} candidates flagged but no roster context loaded; skipping (count=${violations.length})`);
       }
     } catch (validatorErr) {
       console.error(`[VALIDATOR] match=${match.id} unexpected validator failure:`, validatorErr);
