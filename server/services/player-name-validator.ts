@@ -262,31 +262,24 @@ export function validateNames(
     if (!hit) {
       // Skip if EVERY token in the candidate is a known team-name / city /
       // league word (e.g. "Golden State Warriors", "Western Conference",
-      // "Los Angeles"). This is the single biggest false-positive class so
-      // we treat it as a hard skip even before the surname-tolerance check.
+      // "Los Angeles"). This is the single biggest false-positive class.
       const candTokens = key.split(" ");
       const everyTokenIsTeamWord = candTokens.every((t) => dynamicStop.has(t));
       if (everyTokenIsTeamWord) continue;
 
-      // Be tolerant of nicknames / partial matches — only flag if NO known
-      // player shares the same surname token (last token).
+      // Skip if the last token is itself a team-word (handles "Phoenix
+      // Suns", "Knicks Garden" etc. that slip past the every-token check
+      // when paired with a city word).
       const tokens = candidate.split(/\s+/);
       const lastToken = normalise(tokens[tokens.length - 1]);
       if (lastToken.length < 3) continue;
-      // Skip if the last token is a team-word (handles "Phoenix Suns",
-      // "Knicks Garden" etc.).
       if (dynamicStop.has(lastToken)) continue;
-      let surnameMatch = false;
-      const knownValues = Array.from(known.values());
-      for (let i = 0; i < knownValues.length; i++) {
-        const knownTokens = knownValues[i].name.split(/\s+/);
-        const knownSurname = normalise(knownTokens[knownTokens.length - 1] ?? "");
-        if (knownSurname && knownSurname === lastToken) {
-          surnameMatch = true;
-          break;
-        }
-      }
-      if (surnameMatch) continue;
+
+      // HARD VERIFICATION: a candidate is a violation unless the FULL
+      // normalised name matches a roster/injury/box-score entry exactly.
+      // We deliberately do NOT accept surname-only matches here — that
+      // permissive fallback let hallucinations like "Mike Johnson" sneak
+      // through any time some other Johnson was on either roster.
       violations.push({
         playerName: candidate,
         kind: "unknown",

@@ -398,26 +398,79 @@ function detectNamedButDNP(
       return Number.isFinite(n) ? n : 0;
     })();
     const minutesPositive = parsedMinutes > 0;
+    // Parse MLB innings_pitched ("6.1" / "6.2" — quirky baseball notation
+    // where the decimal is partial innings, not a true decimal). Any
+    // positive value is enough to count the pitcher as having appeared.
+    const inningsPitchedStr =
+      (p as { inningsPitched?: string | null }).inningsPitched != null
+        ? String((p as { inningsPitched?: string | null }).inningsPitched).trim()
+        : "";
+    const inningsPitched = inningsPitchedStr ? Number(inningsPitchedStr) : 0;
+    const inningsPositive = Number.isFinite(inningsPitched) && inningsPitched > 0;
+    // Sport-aware "appeared" predicate. We accept ANY participation signal
+    // across NBA / EPL / AFL / NFL / MLB so that a player who clearly took
+    // the field but posted zeros in the narrow NBA-style stats is not
+    // wrongly flagged as DNP.
     const countingStatPositive =
+      // NBA box score
       (p.points ?? 0) > 0 ||
       (p.rebounds ?? 0) > 0 ||
       (p.assists ?? 0) > 0 ||
       (p.steals ?? 0) > 0 ||
       (p.blocks ?? 0) > 0 ||
+      (p.turnovers ?? 0) > 0 ||
+      (p.fouls ?? 0) > 0 ||
       (p.fieldGoalsAttempted ?? 0) > 0 ||
       (p.threePointersAttempted ?? 0) > 0 ||
       (p.freeThrowsAttempted ?? 0) > 0 ||
+      // Soccer / EPL
       (p.goals ?? 0) > 0 ||
       (p.shots ?? 0) > 0 ||
       (p.shotsOnTarget ?? 0) > 0 ||
       (p.passes ?? 0) > 0 ||
       (p.tackles ?? 0) > 0 ||
+      (p.interceptions ?? 0) > 0 ||
+      (p.foulsCommitted ?? 0) > 0 ||
+      (p.yellowCards ?? 0) > 0 ||
+      (p.redCards ?? 0) > 0 ||
       (p.saves ?? 0) > 0 ||
+      // AFL
       (p.disposals ?? 0) > 0 ||
       (p.kicks ?? 0) > 0 ||
       (p.handballs ?? 0) > 0 ||
-      (p.marks ?? 0) > 0;
-    if (!minutesPositive && !countingStatPositive) continue;
+      (p.marks ?? 0) > 0 ||
+      (p.behinds ?? 0) > 0 ||
+      (p.hitOuts ?? 0) > 0 ||
+      // NFL — any pass / rush / receive participation counts as "played",
+      // including zero-yard attempts.
+      (p.passingYards ?? 0) > 0 ||
+      (p.passAttempts ?? 0) > 0 ||
+      (p.passCompletions ?? 0) > 0 ||
+      (p.passingTouchdowns ?? 0) > 0 ||
+      (p.interceptionsThrown ?? 0) > 0 ||
+      (p.rushingYards ?? 0) > 0 ||
+      (p.rushingAttempts ?? 0) > 0 ||
+      (p.rushingTouchdowns ?? 0) > 0 ||
+      (p.receivingYards ?? 0) > 0 ||
+      (p.receivingTouchdowns ?? 0) > 0 ||
+      (p.receptions ?? 0) > 0 ||
+      (p.targets ?? 0) > 0 ||
+      // MLB batting — at-bat / walk / run / RBI / strikeout all imply
+      // the batter took the plate.
+      (p.atBats ?? 0) > 0 ||
+      (p.hits ?? 0) > 0 ||
+      (p.runs ?? 0) > 0 ||
+      (p.rbi ?? 0) > 0 ||
+      (p.homeRuns ?? 0) > 0 ||
+      (p.walks ?? 0) > 0 ||
+      (p.strikeoutsBatter ?? 0) > 0 ||
+      (p.stolenBases ?? 0) > 0 ||
+      // MLB pitching
+      (p.earnedRuns ?? 0) > 0 ||
+      (p.strikeoutsPitcher ?? 0) > 0 ||
+      (p.walksPitcher ?? 0) > 0 ||
+      (p.hitsAllowed ?? 0) > 0;
+    if (!minutesPositive && !inningsPositive && !countingStatPositive) continue;
 
     const key = normaliseName(p.playerName);
     appeared.add(key);
