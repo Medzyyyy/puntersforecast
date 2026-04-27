@@ -1,14 +1,7 @@
-import { useEffect, useState } from "react";
 import { Link } from "wouter";
-import { Sparkles, X } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
-import {
-  MAY_PROMO_END,
-  MAY_PROMO_TIER,
-  isMayPromoActive,
-} from "@shared/promo";
-
-const STORAGE_KEY = "may2026-promo-banner-dismissed-v1";
+import { MAY_PROMO_END, isMayPromoActive } from "@shared/promo";
 
 const PROMO_END_LABEL = MAY_PROMO_END.toLocaleDateString(undefined, {
   month: "long",
@@ -17,31 +10,16 @@ const PROMO_END_LABEL = MAY_PROMO_END.toLocaleDateString(undefined, {
 
 export default function AnnouncementBanner() {
   const { user, isAuthenticated, isLoading } = useAuth();
-  const [dismissed, setDismissed] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    setDismissed(window.localStorage.getItem(STORAGE_KEY) === "1");
-  }, []);
 
   if (isLoading) return null;
   if (!isMayPromoActive()) return null;
 
-  const onPromo =
-    isAuthenticated &&
-    user?.subscriptionTier === MAY_PROMO_TIER &&
-    user?.subscriptionStatus === "active";
-
-  const hasPaidSub =
-    isAuthenticated &&
-    user?.subscriptionStatus === "active" &&
-    user.subscriptionTier &&
-    user.subscriptionTier !== MAY_PROMO_TIER;
-
-  if (hasPaidSub) return null;
+  // Once a user is verified, hide the banner entirely — they've already
+  // unlocked the promo (or have a paid sub) and don't need to see it.
+  if (isAuthenticated && user?.emailVerified) return null;
 
   let message: React.ReactNode;
-  let cta: React.ReactNode = null;
+  let cta: React.ReactNode;
 
   if (!isAuthenticated) {
     message = (
@@ -59,7 +37,7 @@ export default function AnnouncementBanner() {
         Sign up
       </Link>
     );
-  } else if (user && !user.emailVerified) {
+  } else {
     message = (
       <>
         Verify your email to unlock free Pro Punter access through{" "}
@@ -75,13 +53,6 @@ export default function AnnouncementBanner() {
         Verify now
       </Link>
     );
-  } else if (onPromo) {
-    if (dismissed) return null;
-    message = (
-      <>You've got Pro Punter free until {PROMO_END_LABEL}. Enjoy.</>
-    );
-  } else {
-    return null;
   }
 
   return (
@@ -96,22 +67,7 @@ export default function AnnouncementBanner() {
         <Sparkles className="w-3 h-3 text-yellow-700 dark:text-yellow-300 shrink-0" />
         <span className="text-foreground whitespace-nowrap">{message}</span>
       </div>
-      <div className="flex items-center gap-3 shrink-0">
-        {cta}
-        {onPromo && (
-          <button
-            onClick={() => {
-              window.localStorage.setItem(STORAGE_KEY, "1");
-              setDismissed(true);
-            }}
-            className="text-muted-foreground hover:text-foreground"
-            aria-label="Dismiss"
-            data-testid="button-dismiss-may-promo"
-          >
-            <X className="w-3 h-3" />
-          </button>
-        )}
-      </div>
+      <div className="flex items-center gap-3 shrink-0">{cta}</div>
     </div>
   );
 }
