@@ -31,7 +31,10 @@ export function useAuth() {
     retry: false,
   });
 
-  const isPremium = user?.subscriptionStatus === 'active' || user?.subscriptionStatus === 'trialing';
+  const subActive = user?.subscriptionStatus === 'active' || user?.subscriptionStatus === 'trialing';
+  const subNotExpired = !user?.subscriptionExpiresAt
+    || new Date(user.subscriptionExpiresAt).getTime() > Date.now();
+  const isPremium = subActive && subNotExpired;
   const isAdmin = user?.role === "admin" || user?.role === "superadmin";
   const isModerator = user?.role === "moderator";
   const isSuperAdmin = user?.role === "superadmin";

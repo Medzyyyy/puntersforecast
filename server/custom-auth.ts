@@ -3,6 +3,7 @@ import { Router } from "express";
 import crypto from "crypto";
 import { storage } from "./storage";
 import { generateUniqueUsername } from "./username-generator";
+import { grantMayPromoIfEligible } from "./utils/promo";
 import {
   sendPasswordResetEmail,
   sendVerificationEmail,
@@ -348,13 +349,24 @@ router.get("/user", async (req, res) => {
       : user.isModerator ? "moderator"
       : "user";
 
+    // Lazy-grant the May 2026 free Pro Punter promo for any verified user who
+    // qualifies. Idempotent — no-op once granted, no-op for paid subscribers,
+    // no-op after the promo ends.
+    let effectiveUser = user;
+    try {
+      const promoUser = await grantMayPromoIfEligible(user, storage);
+      if (promoUser) effectiveUser = promoUser;
+    } catch (promoErr) {
+      console.error('[AUTH] May promo lazy-grant failed:', promoErr);
+    }
+
     // Paying API customers (data/pro key tier) get the consumer Pro Punter
     // subscription bundled in. Synthesise an active subscription on the
     // response so every existing client check (useAuth.isPremium,
     // PremiumGuard, etc.) just works without extra wiring.
-    let effectiveSubscriptionStatus = user.subscriptionStatus;
-    let effectiveSubscriptionTier = user.subscriptionTier;
-    let effectiveSubscriptionExpiresAt = user.subscriptionExpiresAt;
+    let effectiveSubscriptionStatus = effectiveUser.subscriptionStatus;
+    let effectiveSubscriptionTier = effectiveUser.subscriptionTier;
+    let effectiveSubscriptionExpiresAt = effectiveUser.subscriptionExpiresAt;
     let proViaApiKey = false;
     if (effectiveSubscriptionStatus !== 'active' && effectiveSubscriptionStatus !== 'trialing') {
       try {
@@ -437,6 +449,15 @@ router.post("/verify-email", async (req, res) => {
       emailVerificationCode: null,
       emailVerificationCodeExpiresAt: null,
     });
+
+    // Grant the May 2026 free Pro Punter promo (no-op if user is on a paid sub
+    // or the promo has ended).
+    try {
+      const verifiedUser = await storage.getUser(userId);
+      await grantMayPromoIfEligible(verifiedUser, storage);
+    } catch (promoErr) {
+      console.error('[AUTH] May promo grant on verify failed:', promoErr);
+    }
 
     // Send one-time welcome email (non-blocking)
     if (!user.welcomeEmailSent) {

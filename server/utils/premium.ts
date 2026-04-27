@@ -19,14 +19,25 @@ export async function userHasPaidApiKey(userId: string | undefined | null, stora
 }
 
 /**
+ * Returns true if the user has an active or trialing subscription that has
+ * not yet expired. A null/missing expiry counts as a lifetime subscription.
+ */
+export function hasActiveSubscription(user: User | null | undefined): boolean {
+  if (!user) return false;
+  const status = user.subscriptionStatus;
+  if (status !== 'active' && status !== 'trialing') return false;
+  if (!user.subscriptionExpiresAt) return true;
+  return new Date(user.subscriptionExpiresAt).getTime() > Date.now();
+}
+
+/**
  * Check if a user can access premium league data.
  * Only premium subscribers, admins, super admins, and moderators can see premium leagues.
  * Guests and free users see nothing related to premium leagues.
  */
 export function canAccessPremiumLeagues(user: User | null | undefined): boolean {
   if (!user) return false;
-  const hasPremium = user.subscriptionStatus === 'active' || user.subscriptionStatus === 'trialing';
-  return hasPremium || !!user.isAdmin || !!user.isSuperAdmin || !!user.isModerator;
+  return hasActiveSubscription(user) || !!user.isAdmin || !!user.isSuperAdmin || !!user.isModerator;
 }
 
 export { isPremiumLeague };
