@@ -1560,6 +1560,23 @@ export default function MatchDetail() {
                         .join(' ')
                         .trim();
                       if (!sentences) return null;
+                      // Safety net for FINAL matches whose stored fullAnalysis
+                      // was over-stripped by an earlier version of the
+                      // player-name validator (peppered with "a key player" /
+                      // "a key starter" / "a key defender"). Final analyses
+                      // can't be regenerated, so the placeholder slop is
+                      // permanent — better to hide the row and let the
+                      // structured signals below carry the EDGE detail.
+                      // For pre-match / live matches we keep the prose so a
+                      // fresh prediction (post-fix) can replace it on next
+                      // generation, even if it temporarily reads thin.
+                      if (isFinal) {
+                        const placeholderHits = (sentences.match(/\ba key (?:player|starter|defender|forward|guard|center|hitter|pitcher)\b/gi) ?? []).length;
+                        const wordCount = sentences.split(/\s+/).filter(Boolean).length;
+                        if (placeholderHits >= 2 || (placeholderHits >= 1 && wordCount < 25)) {
+                          return null;
+                        }
+                      }
                       return {
                         type: 'machine-prose',
                         label: 'MACHINE READ',

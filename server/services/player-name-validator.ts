@@ -75,6 +75,16 @@ const STOPWORDS = new Set<string>([
   // Common sports verbs / nouns that get capitalised at sentence start
   "The", "Their", "This", "That", "These", "Those", "He", "She",
   "His", "Her", "They", "Them",
+  // Section/metric labels that appear in our prediction prompts and
+  // would otherwise be flagged as fake players
+  "Edge", "Read", "Outlook", "Verdict", "Pick", "Rating", "Form",
+  "Metric", "Metrics", "Comparison", "Breakdown", "Summary",
+  "Home", "Away", "Field", "Court", "Pitch", "Advantage", "Disadvantage",
+  "Pace", "Offense", "Defense", "Offensive", "Defensive", "Efficiency",
+  "Streak", "Run", "Record", "Stats", "Statistic", "Statistics",
+  "Hot", "Cold", "Trend", "Trends", "Spread", "Total", "Over", "Under",
+  "Prop", "Tip", "Signal", "Signals", "Edge:", "Read:",
+  "Lineup", "Bench", "Starting", "Reserve", "Roster",
 ]);
 
 /**
@@ -205,17 +215,36 @@ const NAME_PATTERN = /\b([A-Z][A-Za-z'’.-]+(?:\s+(?:de|van|der|del|da|di|le|la
 export function extractCandidateNames(text: string): string[] {
   if (!text) return [];
   const out = new Set<string>();
-  let m: RegExpExecArray | null;
-  NAME_PATTERN.lastIndex = 0;
-  while ((m = NAME_PATTERN.exec(text)) !== null) {
-    const candidate = m[1].trim();
-    if (!candidate.includes(" ")) continue; // require at least 2 tokens
-    const tokens = candidate.split(/\s+/);
-    // Skip if every token is a stopword (e.g. "Western Conference")
-    if (tokens.every((t) => STOPWORDS.has(t))) continue;
-    // Skip pure ALL-CAPS runs (likely headers like "PRE-MATCH ATTRIBUTION ISSUES")
-    if (tokens.every((t) => t === t.toUpperCase() && t.length > 1)) continue;
-    out.add(candidate);
+  // Process line-by-line so we can skip structural metric/key-value rows.
+  // Bullet rows like "- Cavaliers ELO Rating: 1499" or "• Pace: 105.2"
+  // contain capitalised phrases that look like names (e.g. "Cavaliers ELO
+  // Rating") but are actually section labels. Validating them flags real
+  // labels as fake players, which the retry then rewrites to "a key player"
+  // — turning the analysis into generic AI slop. Narrative prose and
+  // injury lines like "Toronto Raptors: Donovan Mitchell (Out), …" are
+  // never bulleted, so we keep those for validation.
+  for (const rawLine of text.split(/\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    // Skip ONLY metric-style bullets: "- Label: value" / "• Stat: 123".
+    // A trailing colon-with-value pattern reliably distinguishes label rows
+    // from narrative bullets that may legitimately mention players (e.g.
+    // "- Curry exploited the switch on the wing"). Narrative bullets without
+    // a colon still get validated so post-mortem analysis can attribute
+    // named-but-DNP players correctly.
+    if (/^[-•*]\s+[^:\n]{1,80}:\s+\S/.test(trimmed)) continue;
+    let m: RegExpExecArray | null;
+    NAME_PATTERN.lastIndex = 0;
+    while ((m = NAME_PATTERN.exec(rawLine)) !== null) {
+      const candidate = m[1].trim();
+      if (!candidate.includes(" ")) continue; // require at least 2 tokens
+      const tokens = candidate.split(/\s+/);
+      // Skip if every token is a stopword (e.g. "Western Conference")
+      if (tokens.every((t) => STOPWORDS.has(t))) continue;
+      // Skip pure ALL-CAPS runs (likely headers like "PRE-MATCH ATTRIBUTION ISSUES")
+      if (tokens.every((t) => t === t.toUpperCase() && t.length > 1)) continue;
+      out.add(candidate);
+    }
   }
   return Array.from(out);
 }
