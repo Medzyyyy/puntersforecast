@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Home, Trophy, MessageSquare, LogIn, BarChart3, ClipboardList, Code2, FileText, Crown, Lightbulb, CheckCircle2 } from "lucide-react";
+import { Home, Trophy, MessageSquare, LogIn, BarChart3, ClipboardList, Code2, Crown, Lightbulb, CheckCircle2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -136,20 +136,6 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
           >
             <Lightbulb className="h-5 w-5" />
             <span>Bulletin</span>
-          </Button>
-        </Link>
-        <Link href="/whitepaper">
-          <Button
-            variant="ghost"
-            className={cn(
-              "w-full justify-start gap-3",
-              location === "/whitepaper" && "bg-accent"
-            )}
-            onClick={onNavigate}
-            data-testid="link-whitepaper"
-          >
-            <FileText className="h-5 w-5" />
-            <span>How It Works</span>
           </Button>
         </Link>
         {isAuthenticated && (

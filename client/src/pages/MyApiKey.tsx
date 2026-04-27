@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Check, Copy, Eye, EyeOff, Key, Zap, ExternalLink, ChevronDown, Database, Sparkles } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, Key, Zap, ExternalLink, ChevronDown, Database, Sparkles, FileText } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -631,7 +631,7 @@ export default function MyApiKey() {
               </div>
             ))}
           </div>
-          <div className="mt-4">
+          <div className="mt-4 flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -640,6 +640,15 @@ export default function MyApiKey() {
             >
               Full API Docs
               <ExternalLink className="h-3 w-3 ml-1.5" />
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setLocation("/whitepaper")}
+              data-testid="link-how-it-works"
+            >
+              <FileText className="h-3 w-3 mr-1.5" />
+              How It Works
             </Button>
           </div>
         </CardContent>
