@@ -1539,157 +1539,165 @@ export default function MatchDetail() {
                 )}
               </div>
 
-              {/* ── THE MACHINE'S EDGE — structured breakdown */}
-              <div className="border-t-2 border-border">
-                <div className="px-4 py-3 bg-muted/20 border-b border-border flex items-center gap-2">
-                  <Zap className="w-3 h-3 text-muted-foreground" />
-                  <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">THE MACHINE'S EDGE</span>
-                </div>
-                <div className="divide-y divide-border">
-                  {(() => {
-                    // Prepend the AI's prose Edge sentence (from prediction.fullAnalysis)
-                    // when available — this is much richer than the structured signals,
-                    // which often skip Key Absences when player_impact ratings are stale.
-                    const proseEdge = (() => {
-                      if (!prediction?.fullAnalysis) return null;
-                      const sections = parseFullAnalysis(prediction.fullAnalysis);
-                      const edgeSection = sections.find(s => s.type === 'edge');
-                      if (!edgeSection) return null;
-                      const sentences = edgeSection.lines
-                        .filter(l => l && !/^projected score/i.test(l))
-                        .join(' ')
-                        .trim();
-                      if (!sentences) return null;
-                      // Safety net for FINAL matches whose stored fullAnalysis
-                      // was over-stripped by an earlier version of the
-                      // player-name validator (peppered with "a key player" /
-                      // "a key starter" / "a key defender"). Final analyses
-                      // can't be regenerated, so the placeholder slop is
-                      // permanent — better to hide the row and let the
-                      // structured signals below carry the EDGE detail.
-                      // For pre-match / live matches we keep the prose so a
-                      // fresh prediction (post-fix) can replace it on next
-                      // generation, even if it temporarily reads thin.
-                      if (isFinal) {
-                        const placeholderHits = (sentences.match(/\ba key (?:player|starter|defender|forward|guard|center|hitter|pitcher)\b/gi) ?? []).length;
-                        const wordCount = sentences.split(/\s+/).filter(Boolean).length;
-                        if (placeholderHits >= 2 || (placeholderHits >= 1 && wordCount < 25)) {
-                          return null;
-                        }
-                      }
-                      return {
-                        type: 'machine-prose',
-                        label: 'MACHINE READ',
-                        description: sentences,
-                        side: 'neutral' as const,
-                      };
-                    })();
-
-                    // HOT PROP — surface the player prop tip even when confidence is modest
-                    const hotProp = (() => {
-                      if (!propTip) return null;
-                      const dir = propTip.pick.toUpperCase() === 'OVER' ? '↑ OVER' : '↓ UNDER';
-                      const conf = propTip.confidence != null ? ` · ${Math.round(propTip.confidence)}% conf` : '';
-                      const recent = propTip.playerRecentAvg != null ? ` · L10 avg ${propTip.playerRecentAvg.toFixed(1)}` : '';
-                      return {
-                        type: 'hot-prop',
-                        label: 'HOT PROP',
-                        description: `${propTip.playerName} ${dir} ${propTip.line} ${marketLabel(propTip.market)}${recent}${conf}`,
-                        side: 'neutral' as const,
-                      };
-                    })();
-
-                    // KEY OUT — surface OUT/DOUBTFUL players regardless of player_impact rating.
-                    // This catches stars (Doncic, Reaves, Durant…) that the server-side absence
-                    // signal misses because of stale/missing player_impact ratings.
-                    // Strict default: only OUT/DOUBTFUL count as sidelined.
-                    // QUESTIONABLE/GTD/DAY-TO-DAY are only included for explicitly HIGH-tier players.
-                    const isOutOrDoubtful = (s: string) => /^(out|doubtful)\b/i.test(s);
-                    const isAtRisk = (s: string) => /^(questionable|gtd|day-?to-?day)\b/i.test(s);
-                    const pickOuts = (list: Array<{ playerName: string; status: string; tier?: string }>) => {
-                      const definite = list.filter(inj => isOutOrDoubtful(inj.status));
-                      const highAtRisk = list.filter(inj => isAtRisk(inj.status) && inj.tier === 'HIGH');
-                      const merged = [...definite, ...highAtRisk];
-                      // Prefer HIGH-tier when several definite outs exist, but fall back to all
-                      // when tier metadata is missing — the injury report is already curated.
-                      const high = merged.filter(inj => inj.tier === 'HIGH');
-                      return (high.length > 0 ? high : merged).slice(0, 2).map(inj => inj.playerName);
-                    };
-                    const sidelinedKeyOuts: Array<{ side: 'home' | 'away'; teamLabel: string; players: string[] }> = [];
-                    const homeOuts = pickOuts(injuries?.home ?? []);
-                    if (homeOuts.length > 0) {
-                      sidelinedKeyOuts.push({ side: 'away', teamLabel: match.homeTeam.split(' ').pop() ?? match.homeTeam, players: homeOuts });
+              {/* ── THE MACHINE'S EDGE — paragraph + signals subsection.
+                  Logged-in users (and premium) only. Guests fall straight to
+                  WHY THE MACHINE PICKED THIS below. */}
+              {isAuthenticated && (() => {
+                // AI prose paragraph from prediction.fullAnalysis Edge section.
+                const proseEdge = (() => {
+                  if (!prediction?.fullAnalysis) return null;
+                  const sections = parseFullAnalysis(prediction.fullAnalysis);
+                  const edgeSection = sections.find(s => s.type === 'edge');
+                  if (!edgeSection) return null;
+                  const sentences = edgeSection.lines
+                    .filter(l => l && !/^projected score/i.test(l))
+                    .join(' ')
+                    .trim();
+                  if (!sentences) return null;
+                  // Safety net for FINAL matches whose stored fullAnalysis was
+                  // over-stripped by an earlier version of the player-name
+                  // validator (peppered with "a key player" / "a key starter" /
+                  // "a key defender"). Final analyses can't be regenerated, so
+                  // the placeholder slop is permanent — drop the paragraph and
+                  // let SIGNALS below carry the EDGE detail. For pre-match /
+                  // live matches we keep the prose so a fresh prediction
+                  // (post-fix) can replace it on next generation.
+                  if (isFinal) {
+                    const placeholderHits = (sentences.match(/\ba key (?:player|starter|defender|forward|guard|center|hitter|pitcher)\b/gi) ?? []).length;
+                    const wordCount = sentences.split(/\s+/).filter(Boolean).length;
+                    if (placeholderHits >= 2 || (placeholderHits >= 1 && wordCount < 25)) {
+                      return null;
                     }
-                    const awayOuts = pickOuts(injuries?.away ?? []);
-                    if (awayOuts.length > 0) {
-                      sidelinedKeyOuts.push({ side: 'home', teamLabel: match.awayTeam.split(' ').pop() ?? match.awayTeam, players: awayOuts });
-                    }
-                    const keyOutParts = sidelinedKeyOuts.map(o => ({
-                      type: 'absence',
-                      label: 'KEY OUT',
-                      description: `${o.teamLabel}: ${o.players.join(', ')} sidelined`,
-                      side: o.side,
-                    }));
+                  }
+                  return sentences;
+                })();
 
-                    const baseParts = edgeParts && edgeParts.length > 0
-                      ? edgeParts
-                      : [{ type: 'neutral', label: 'MATCH OUTLOOK', description: edge, side: 'neutral' as const }];
+                // HOT PROP — surface the player prop tip even when confidence is modest
+                const hotProp = (() => {
+                  if (!propTip) return null;
+                  const dir = propTip.pick.toUpperCase() === 'OVER' ? '↑ OVER' : '↓ UNDER';
+                  const conf = propTip.confidence != null ? ` · ${Math.round(propTip.confidence)}% conf` : '';
+                  const recent = propTip.playerRecentAvg != null ? ` · L10 avg ${propTip.playerRecentAvg.toFixed(1)}` : '';
+                  return {
+                    type: 'hot-prop',
+                    label: 'HOT PROP',
+                    description: `${propTip.playerName} ${dir} ${propTip.line} ${marketLabel(propTip.market)}${recent}${conf}`,
+                    side: 'neutral' as const,
+                  };
+                })();
 
-                    // Per-player dedup: keep client KEY OUT entries unless the server already
-                    // surfaced that exact player in its absence parts. This preserves additional
-                    // sidelined names that the server's strict rating gate dropped.
-                    const serverAbsentNames = new Set(
-                      baseParts
-                        .filter(p => p.type === 'absence')
-                        .map(p => (p.description.split(/[\s—()★]/)[0] || '').toLowerCase())
-                    );
-                    const clientKeyOuts = keyOutParts.filter(p => {
-                      const playerNames = p.description.split(':').slice(1).join(':').split(',').map(s => s.trim().split(/\s+sidelined/i)[0].trim().toLowerCase());
-                      return !playerNames.some(name => serverAbsentNames.has(name.split(/\s+/)[0]));
-                    });
+                // KEY OUT — surface OUT/DOUBTFUL players regardless of player_impact rating.
+                // Strict default: only OUT/DOUBTFUL count as sidelined.
+                // QUESTIONABLE/GTD/DAY-TO-DAY are only included for explicitly HIGH-tier players.
+                const isOutOrDoubtful = (s: string) => /^(out|doubtful)\b/i.test(s);
+                const isAtRisk = (s: string) => /^(questionable|gtd|day-?to-?day)\b/i.test(s);
+                const pickOuts = (list: Array<{ playerName: string; status: string; tier?: string }>) => {
+                  const definite = list.filter(inj => isOutOrDoubtful(inj.status));
+                  const highAtRisk = list.filter(inj => isAtRisk(inj.status) && inj.tier === 'HIGH');
+                  const merged = [...definite, ...highAtRisk];
+                  const high = merged.filter(inj => inj.tier === 'HIGH');
+                  return (high.length > 0 ? high : merged).slice(0, 2).map(inj => inj.playerName);
+                };
+                const sidelinedKeyOuts: Array<{ side: 'home' | 'away'; teamLabel: string; players: string[] }> = [];
+                const homeOuts = pickOuts(injuries?.home ?? []);
+                if (homeOuts.length > 0) {
+                  sidelinedKeyOuts.push({ side: 'away', teamLabel: match.homeTeam.split(' ').pop() ?? match.homeTeam, players: homeOuts });
+                }
+                const awayOuts = pickOuts(injuries?.away ?? []);
+                if (awayOuts.length > 0) {
+                  sidelinedKeyOuts.push({ side: 'home', teamLabel: match.awayTeam.split(' ').pop() ?? match.awayTeam, players: awayOuts });
+                }
+                const keyOutParts = sidelinedKeyOuts.map(o => ({
+                  type: 'absence',
+                  label: 'KEY OUT',
+                  description: `${o.teamLabel}: ${o.players.join(', ')} sidelined`,
+                  side: o.side,
+                }));
 
-                    const finalParts = [
-                      ...(proseEdge ? [proseEdge] : []),
-                      ...(hotProp ? [hotProp] : []),
-                      ...clientKeyOuts,
-                      ...baseParts,
-                    ];
-                    return finalParts.map((part, i) => {
-                    const sideColor =
-                      part.side === 'home' ? 'text-team-home' :
-                      part.side === 'away' ? 'text-team-away' :
-                      'text-muted-foreground';
-                    const sideDot =
-                      part.side === 'home' ? 'bg-team-home' :
-                      part.side === 'away' ? 'bg-team-away' :
-                      'bg-muted-foreground/40';
-                    return (
-                      <div key={i} className="px-4 py-3 flex items-start gap-3">
-                        <div className={`mt-0.5 text-muted-foreground`}>
-                          <EdgeIcon type={part.type} />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                            <span className="font-mono text-[9px] tracking-widest text-muted-foreground">{part.label}</span>
-                            {part.side !== 'neutral' && (
-                              <div className="flex items-center gap-1">
-                                <div className={`w-1.5 h-1.5 ${sideDot}`} />
-                                <span className={`font-mono text-[9px] font-bold ${sideColor}`}>
-                                  {part.side === 'home' ? match.homeTeam.split(' ').pop() : match.awayTeam.split(' ').pop()}
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                          <p className="font-mono text-xs leading-relaxed" data-testid={i === 0 ? 'text-the-edge' : undefined}>
-                            {part.description}
-                          </p>
-                        </div>
+                const baseParts = edgeParts && edgeParts.length > 0
+                  ? edgeParts
+                  : (edge?.trim() ? [{ type: 'neutral', label: 'MATCH OUTLOOK', description: edge, side: 'neutral' as const }] : []);
+
+                // Per-player dedup: keep client KEY OUT entries unless the server already
+                // surfaced that exact player in its absence parts.
+                const serverAbsentNames = new Set(
+                  baseParts
+                    .filter(p => p.type === 'absence')
+                    .map(p => (p.description.split(/[\s—()★]/)[0] || '').toLowerCase())
+                );
+                const clientKeyOuts = keyOutParts.filter(p => {
+                  const playerNames = p.description.split(':').slice(1).join(':').split(',').map(s => s.trim().split(/\s+sidelined/i)[0].trim().toLowerCase());
+                  return !playerNames.some(name => serverAbsentNames.has(name.split(/\s+/)[0]));
+                });
+
+                const signalRows = [
+                  ...(hotProp ? [hotProp] : []),
+                  ...clientKeyOuts,
+                  ...baseParts,
+                ];
+
+                if (!proseEdge && signalRows.length === 0) return null;
+
+                return (
+                  <div className="border-t-2 border-border" data-testid="section-machine-edge">
+                    <div className="px-4 py-3 bg-muted/20 border-b border-border flex items-center gap-2">
+                      <Zap className="w-3 h-3 text-muted-foreground" />
+                      <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">THE MACHINE'S EDGE</span>
+                    </div>
+
+                    {proseEdge && (
+                      <div className="px-4 py-4" data-testid="container-edge-prose">
+                        <p className="font-mono text-[13px] leading-relaxed text-foreground/90" data-testid="text-the-edge">
+                          {colorizeTeamMentions(proseEdge, match.homeTeam, match.awayTeam)}
+                        </p>
                       </div>
-                    );
-                    });
-                  })()}
-                </div>
-              </div>
+                    )}
+
+                    {signalRows.length > 0 && (
+                      <>
+                        <div className={`px-4 py-2 bg-muted/10 ${proseEdge ? 'border-t border-border' : ''} border-b border-border`}>
+                          <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground/70 font-bold">SIGNALS</span>
+                        </div>
+                        <div className="divide-y divide-border" data-testid="container-edge-signals">
+                          {signalRows.map((part, i) => {
+                            const sideColor =
+                              part.side === 'home' ? 'text-team-home' :
+                              part.side === 'away' ? 'text-team-away' :
+                              'text-muted-foreground';
+                            const sideDot =
+                              part.side === 'home' ? 'bg-team-home' :
+                              part.side === 'away' ? 'bg-team-away' :
+                              'bg-muted-foreground/40';
+                            return (
+                              <div key={i} className="px-4 py-3 flex items-start gap-3" data-testid={`row-edge-signal-${i}`}>
+                                <div className="mt-0.5 text-muted-foreground">
+                                  <EdgeIcon type={part.type} />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-2 mb-0.5 flex-wrap">
+                                    <span className="font-mono text-[9px] tracking-widest text-muted-foreground">{part.label}</span>
+                                    {part.side !== 'neutral' && (
+                                      <div className="flex items-center gap-1">
+                                        <div className={`w-1.5 h-1.5 ${sideDot}`} />
+                                        <span className={`font-mono text-[9px] font-bold ${sideColor}`}>
+                                          {part.side === 'home' ? match.homeTeam.split(' ').pop() : match.awayTeam.split(' ').pop()}
+                                        </span>
+                                      </div>
+                                    )}
+                                  </div>
+                                  <p className="font-mono text-xs leading-relaxed">
+                                    {part.description}
+                                  </p>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
 
 
               {/* ── KEY FACTORS */}
