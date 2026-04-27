@@ -281,6 +281,10 @@ export interface IStorage {
   
   createGrading(grading: InsertGrading): Promise<Grading>;
   getGradingByMatchId(matchId: string): Promise<Grading | undefined>;
+  // Used by score-correction reconciliation when scores update after a match
+  // was already graded — re-derives winner, machine-correct flag, and
+  // post-mortem narrative against the corrected scores.
+  updateGrading(id: string, updates: Partial<InsertGrading>): Promise<Grading | undefined>;
   
   createAnalyticsLearning(learning: InsertAnalyticsLearning): Promise<AnalyticsLearning>;
   // Idempotent variant: no-op when an identical (matchId, teamId, factorType,
@@ -1293,6 +1297,15 @@ export class DatabaseStorage implements IStorage {
   async getGradingByMatchId(matchId: string): Promise<Grading | undefined> {
     const [gradingResult] = await db.select().from(grading).where(eq(grading.matchId, matchId));
     return gradingResult;
+  }
+
+  async updateGrading(id: string, updates: Partial<InsertGrading>): Promise<Grading | undefined> {
+    const [updated] = await db
+      .update(grading)
+      .set(updates)
+      .where(eq(grading.id, id))
+      .returning();
+    return updated;
   }
 
   async createAnalyticsLearning(learningData: InsertAnalyticsLearning): Promise<AnalyticsLearning> {

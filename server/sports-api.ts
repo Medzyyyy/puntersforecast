@@ -1628,6 +1628,136 @@ export async function fetchEPLPlayByPlay(matchId: string): Promise<any[]> {
   }
 }
 
+// Score-correction reconciliation: when a match's recorded scores no longer
+// agree with the cached `officialResult` (most commonly because the feed
+// flipped status to FINAL with stale or partial scores and the real numbers
+// landed on a later sync), re-derive the winner, fix the match row, and
+// regenerate the grading + post-mortem so the engine never serves a result
+// that contradicts its own scoreboard.
+async function reconcileGradingIfStale(
+  matchId: string,
+  match: Awaited<ReturnType<typeof storage.getMatch>> & object,
+  existingGrading: NonNullable<Awaited<ReturnType<typeof storage.getGradingByMatchId>>>,
+): Promise<void> {
+  const home = match.scoreHome ?? 0;
+  const away = match.scoreAway ?? 0;
+
+  // Skip until real numbers arrive.
+  if (home === 0 && away === 0) {
+    return;
+  }
+
+  let derived: "HOME" | "AWAY" | "DRAW";
+  if (home > away) derived = "HOME";
+  else if (away > home) derived = "AWAY";
+  else derived = "DRAW";
+
+  // Sports that genuinely can't end in a draw — NBA always plays OT, NHL
+  // resolves via OT/shootout, MLB plays extra innings until a winner. If
+  // the derived result is DRAW for one of these, scores are still partial
+  // (e.g. tied at the end of regulation while OT loads), so refuse to
+  // reconcile and wait for the next sync. NFL and AFL can legitimately
+  // tie, so we let those reconcile to DRAW.
+  const noDrawLeagues = ["MLB", "NBA", "NHL"];
+  if (noDrawLeagues.includes(match.league) && derived === "DRAW") {
+    return;
+  }
+
+  if (match.officialResult === derived) {
+    return;
+  }
+
+  console.log(
+    `[RECONCILE] Match ${matchId}: stored officialResult=${match.officialResult ?? "null"} ` +
+    `but scores ${home}-${away} → ${derived}. Self-healing grading + post-mortem.`,
+  );
+
+  await storage.updateMatch(matchId, { officialResult: derived });
+
+  const prediction = await storage.getPredictionByMatchId(matchId);
+  if (!prediction) {
+    console.log(`[RECONCILE] No prediction for ${matchId} — match fixed, no grading to update.`);
+    return;
+  }
+
+  const isMachineCorrect =
+    (prediction.machinePick === "HOME" && derived === "HOME") ||
+    (prediction.machinePick === "AWAY" && derived === "AWAY") ||
+    (prediction.machinePick === "DRAW" && derived === "DRAW");
+
+  const homeTeam = await storage.getTeam(match.homeTeamId);
+  const awayTeam = await storage.getTeam(match.awayTeamId);
+
+  type WrongPlayerAttribution = import("./post-mortem-generator").WrongPlayerAttribution;
+  let postMortemAnalysis: string | undefined;
+  let wrongPlayerAttributions: WrongPlayerAttribution[] | undefined;
+  if (homeTeam && awayTeam) {
+    try {
+      const { generatePostMortemAnalysis } = await import("./post-mortem-generator");
+      const result = await generatePostMortemAnalysis({
+        match: { ...match, officialResult: derived },
+        prediction,
+        homeTeam,
+        awayTeam,
+        actualWinner: derived,
+        isMachineCorrect,
+      });
+      postMortemAnalysis = result.text;
+      wrongPlayerAttributions = result.wrongPlayerAttributions.length > 0
+        ? result.wrongPlayerAttributions
+        : undefined;
+    } catch (error) {
+      console.error("[RECONCILE] Failed to regenerate post-mortem:", error);
+    }
+  }
+
+  const updated = await storage.updateGrading(existingGrading.id, {
+    isMachineCorrect,
+    postMortemAnalysis,
+    wrongPlayerAttributions,
+    finalizedAt: new Date(),
+  });
+
+  if (!updated) {
+    console.error(
+      `[RECONCILE] updateGrading returned no row for grading ${existingGrading.id} ` +
+      `(match ${matchId}). Match.officialResult was already corrected, but the ` +
+      `grading row update did not take effect — re-grade may be needed.`,
+    );
+    return;
+  }
+
+  // Re-persist player_attribution learnings against the corrected winner.
+  // The helper is idempotent on (matchId, teamId, factorType, pattern), so
+  // re-running is safe and won't duplicate existing rows.
+  if (wrongPlayerAttributions && homeTeam && awayTeam) {
+    for (const finding of wrongPlayerAttributions) {
+      const teamIdsForLearning = finding.attributedTeamId
+        ? [finding.attributedTeamId]
+        : [homeTeam.id, awayTeam.id];
+      for (const tid of teamIdsForLearning) {
+        try {
+          await storage.createAnalyticsLearningIfNew({
+            matchId,
+            teamId: tid,
+            league: match.league,
+            factorType: "player_attribution",
+            adjustment: 0,
+            confidence: 1.0,
+            pattern: `Pre-match named "${finding.playerName}" but the player did not appear in the box score for ${homeTeam.name} vs ${awayTeam.name}. Stick to the live roster + injury list when describing who plays.`,
+          });
+        } catch (err) {
+          console.error(`[RECONCILE] Failed to persist player_attribution learning (team=${tid}):`, err);
+        }
+      }
+    }
+  }
+
+  console.log(
+    `[RECONCILE] Match ${matchId} healed: officialResult=${derived}, isMachineCorrect=${isMachineCorrect}.`,
+  );
+}
+
 // Automatic grading function for completed matches
 export async function autoGradeMatch(matchId: string): Promise<void> {
   try {
@@ -1637,10 +1767,14 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
       return;
     }
 
-    // Check if already graded
+    // Check if already graded — but if the recorded scores now imply a
+    // different winner than what's stored on the match (e.g. ESPN flipped
+    // home/away mid-sync, or the feed marked status=FINAL with stale scores
+    // and the real numbers landed on the next poll), self-heal the grading
+    // and post-mortem so they reflect the corrected score.
     const existingGrading = await storage.getGradingByMatchId(matchId);
     if (existingGrading) {
-      console.log(`[AUTO-GRADE] Match ${matchId} already graded`);
+      await reconcileGradingIfStale(matchId, match, existingGrading);
       return;
     }
 
