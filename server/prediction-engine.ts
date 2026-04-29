@@ -35,6 +35,7 @@ import {
   type ESPNGameSummary
 } from "./services/espn-news";
 import { calculateWinProbability } from "./analytics-engine";
+import { calibrateProjectedScores } from "./services/score-calibration";
 import { db } from "./db";
 import { teamPerformanceMemory, playerGameStats, teams, matches, teamScoreBias, teamBettingPatterns, type TeamBettingPatterns } from "@shared/schema";
 import { eq, and, desc, sql, or } from "drizzle-orm";
@@ -2914,6 +2915,39 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     };
     
     console.log(`[PREDICTION ENGINE] 📊 Projected scores: ${homeTeam.name} ${projectedScores.homeScore} - ${awayTeam.name} ${projectedScores.awayScore} (quality: ${projectedScores.dataQuality}${projectedScores.headToHeadAdjusted ? ', H2H adjusted' : ''})`);
+  }
+
+  // SCORE / WIN-PROBABILITY CALIBRATION
+  // The spread service can produce a near-tie projection (e.g. 113-112) while
+  // the AI engine reports 67% home-win confidence — leaving the displayed
+  // margin visually contradicting the verdict. Re-balance the projected score
+  // so its implied margin matches the calibrated win probability while
+  // preserving the projected total.
+  try {
+    const calibrated = calibrateProjectedScores(
+      projectedScores.homeScore,
+      projectedScores.awayScore,
+      analyticsResult.homeWinProbability,
+      match.league,
+    );
+    if (calibrated.applied) {
+      console.log(
+        `[CALIBRATION] ${homeTeam.name} vs ${awayTeam.name}: raw margin ${calibrated.rawMargin.toFixed(1)} → calibrated margin ${calibrated.finalMargin.toFixed(1)} ` +
+        `(homeWinProb=${analyticsResult.homeWinProbability.toFixed(1)}%, target=${calibrated.calibratedMargin.toFixed(1)}) — ` +
+        `score: ${homeTeam.name} ${projectedScores.homeScore}→${calibrated.homeScore}, ${awayTeam.name} ${projectedScores.awayScore}→${calibrated.awayScore}`
+      );
+      projectedScores = {
+        ...projectedScores,
+        homeScore: calibrated.homeScore,
+        awayScore: calibrated.awayScore,
+      };
+    } else {
+      console.log(
+        `[CALIBRATION] ${homeTeam.name} vs ${awayTeam.name}: raw margin ${calibrated.rawMargin.toFixed(1)} already aligned with winProb ${analyticsResult.homeWinProbability.toFixed(1)}% — no shift`
+      );
+    }
+  } catch (calibErr) {
+    console.warn('[CALIBRATION] Non-fatal: could not calibrate projected scores:', calibErr);
   }
 
   // NBA SCORE BIAS — Note: the spread prediction service (calculateSpreadPredictionScores /
