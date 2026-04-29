@@ -1,9 +1,9 @@
 import { storage } from "./storage";
 import type { InsertMatch, InsertTeam } from "@shared/schema";
-import { communityCounter, predictions } from "@shared/schema";
+import { communityCounter, predictions, matches as matchesTable } from "@shared/schema";
 import { notifyMatchEnded } from "./notifications";
 import { db } from "./db";
-import { eq } from "drizzle-orm";
+import { eq, and, gt, sql } from "drizzle-orm";
 
 const ESPN_BASE_URL = "https://site.api.espn.com/apis/site/v2/sports";
 
@@ -183,7 +183,79 @@ export async function syncNBAMatches(dates?: string[]): Promise<number> {
   }
 
   console.log(`[SYNC] Successfully synced ${synced} NBA matches`);
+
+  // Series-end cleanup: NBA playoff series are best-of-7. Once one team reaches
+  // 4 wins, the remaining "if-necessary" games (G5/6/7) are no longer played.
+  // ESPN drops them from the scoreboard but our additive sync keeps the stale
+  // SCHEDULED rows around — they then surface as "phantom" upcoming games with
+  // generated predictions. Mark those future games CANCELLED so the hero feed
+  // and upcoming list (both filter on status='SCHEDULED') stop showing them.
+  try {
+    const cancelled = await cancelCompletedNbaSeriesGames();
+    if (cancelled > 0) {
+      console.log(`[SYNC] Cancelled ${cancelled} phantom NBA games from completed playoff series`);
+    }
+  } catch (err) {
+    console.error('[SYNC] Series-end cleanup failed:', err);
+  }
+
   return synced;
+}
+
+/**
+ * Detects NBA playoff series that have ended (one team has 4+ head-to-head
+ * wins in the last 21 days) and marks any future SCHEDULED games between the
+ * same two teams (within the next 14 days) as CANCELLED.
+ *
+ * Heuristic justification: NBA regular-season teams never play each other 4+
+ * times within a 21-day window, so reaching 4 H2H wins in that window is a
+ * reliable playoff-series-clinch signal. The 14-day forward window covers all
+ * remaining if-necessary games (G5/6/7) without touching unrelated future
+ * meetings in the next regular season.
+ */
+async function cancelCompletedNbaSeriesGames(): Promise<number> {
+  const completed = await db.execute(sql`
+    WITH recent_h2h AS (
+      SELECT
+        LEAST(home_team_id, away_team_id) AS team_a,
+        GREATEST(home_team_id, away_team_id) AS team_b,
+        CASE WHEN score_home > score_away THEN home_team_id ELSE away_team_id END AS winner_id
+      FROM matches
+      WHERE league = 'NBA'
+        AND status = 'FINAL'
+        AND start_time >= NOW() - INTERVAL '21 days'
+        AND score_home <> score_away
+    ),
+    series_winners AS (
+      SELECT team_a, team_b, winner_id, COUNT(*) AS wins
+      FROM recent_h2h
+      GROUP BY team_a, team_b, winner_id
+      HAVING COUNT(*) >= 4
+    )
+    SELECT team_a, team_b FROM series_winners
+  `);
+  const rows = (completed as any).rows ?? completed;
+  if (!Array.isArray(rows) || rows.length === 0) return 0;
+
+  let totalCancelled = 0;
+  for (const row of rows) {
+    const teamA = (row as any).team_a as string;
+    const teamB = (row as any).team_b as string;
+    const result = await db.execute(sql`
+      UPDATE matches
+      SET status = 'CANCELLED'
+      WHERE league = 'NBA'
+        AND status = 'SCHEDULED'
+        AND start_time > NOW()
+        AND start_time <= NOW() + INTERVAL '14 days'
+        AND (
+          (home_team_id = ${teamA} AND away_team_id = ${teamB})
+          OR (home_team_id = ${teamB} AND away_team_id = ${teamA})
+        )
+    `);
+    totalCancelled += (result as any).rowCount ?? 0;
+  }
+  return totalCancelled;
 }
 
 /**

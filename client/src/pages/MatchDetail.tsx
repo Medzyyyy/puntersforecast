@@ -1554,20 +1554,18 @@ export default function MatchDetail() {
                     .join(' ')
                     .trim();
                   if (!sentences) return null;
-                  // Safety net for FINAL matches whose stored fullAnalysis was
+                  // Safety net for predictions whose stored fullAnalysis was
                   // over-stripped by an earlier version of the player-name
-                  // validator (peppered with "a key player" / "a key starter" /
-                  // "a key defender"). Final analyses can't be regenerated, so
-                  // the placeholder slop is permanent — drop the paragraph and
-                  // let SIGNALS below carry the EDGE detail. For pre-match /
-                  // live matches we keep the prose so a fresh prediction
-                  // (post-fix) can replace it on next generation.
-                  if (isFinal) {
-                    const placeholderHits = (sentences.match(/\ba key (?:player|starter|defender|forward|guard|center|hitter|pitcher)\b/gi) ?? []).length;
-                    const wordCount = sentences.split(/\s+/).filter(Boolean).length;
-                    if (placeholderHits >= 2 || (placeholderHits >= 1 && wordCount < 25)) {
-                      return null;
-                    }
+                  // validator (peppered with "a key player" / "a key starter"
+                  // / "a key defender"). Applies to ALL match states — for
+                  // FINALs the prose is permanent, and for upcoming/live
+                  // matches we don't want users reading slop while waiting
+                  // for the next regeneration. SIGNALS below still carries
+                  // the EDGE detail.
+                  const placeholderHits = (sentences.match(/\ba key (?:player|starter|defender|forward|guard|center|hitter|pitcher)\b/gi) ?? []).length;
+                  const wordCount = sentences.split(/\s+/).filter(Boolean).length;
+                  if (placeholderHits >= 2 || (placeholderHits >= 1 && wordCount < 25)) {
+                    return null;
                   }
                   return sentences;
                 })();
