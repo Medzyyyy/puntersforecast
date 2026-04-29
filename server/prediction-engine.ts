@@ -36,6 +36,7 @@ import {
 } from "./services/espn-news";
 import { calculateWinProbability } from "./analytics-engine";
 import { calibrateProjectedScores } from "./services/score-calibration";
+import { detectSeasonContext, type SeasonContext } from "./services/season-context";
 import { db } from "./db";
 import { teamPerformanceMemory, playerGameStats, teams, matches, teamScoreBias, teamBettingPatterns, type TeamBettingPatterns } from "@shared/schema";
 import { eq, and, desc, sql, or } from "drizzle-orm";
@@ -2917,6 +2918,49 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     console.log(`[PREDICTION ENGINE] 📊 Projected scores: ${homeTeam.name} ${projectedScores.homeScore} - ${awayTeam.name} ${projectedScores.awayScore} (quality: ${projectedScores.dataQuality}${projectedScores.headToHeadAdjusted ? ', H2H adjusted' : ''})`);
   }
 
+  // SEASON CONTEXT — detect playoffs / preseason / cup so calibration sigma
+  // and projected pace can be tuned, and so the LLM gets explicit context
+  // (e.g. "Game 4 of NBA Eastern Conference First Round, Lakers lead 2-1").
+  let seasonContext: SeasonContext = {
+    stage: "unknown",
+    isPlayoff: false,
+    isPreseason: false,
+    sigmaMultiplier: 1.0,
+    paceMultiplier: 1.0,
+    homeAdvBonus: 0,
+    llmContext: "",
+    detectionNote: "skipped",
+  };
+  try {
+    seasonContext = await detectSeasonContext(match);
+    console.log(
+      `[SEASON CTX] ${homeTeam.name} vs ${awayTeam.name}: stage=${seasonContext.stage} ` +
+      `(sigma×${seasonContext.sigmaMultiplier}, pace×${seasonContext.paceMultiplier}, homeAdv+${seasonContext.homeAdvBonus}) — ${seasonContext.detectionNote}`
+    );
+    if (seasonContext.series) {
+      const s = seasonContext.series;
+      console.log(`[SEASON CTX] Series: round=${s.round ?? '?'}, game=${s.gameNumber ?? '?'}/${s.totalGames ?? '?'}, score=${s.seriesScore ?? '?'}`);
+    }
+  } catch (ctxErr) {
+    console.warn('[SEASON CTX] Non-fatal: could not detect season context:', ctxErr);
+  }
+
+  // PACE ADJUSTMENT — apply paceMultiplier to projected scores BEFORE
+  // calibration shifts the margin. Calibration preserves the (now adjusted)
+  // total, so this is the right order: lower the total first, then redistribute.
+  if (seasonContext.paceMultiplier !== 1.0) {
+    const oldHome = projectedScores.homeScore;
+    const oldAway = projectedScores.awayScore;
+    const newHome = Math.round(oldHome * seasonContext.paceMultiplier * 2) / 2;
+    const newAway = Math.round(oldAway * seasonContext.paceMultiplier * 2) / 2;
+    console.log(
+      `[PACE ADJ] ${homeTeam.name} vs ${awayTeam.name}: pace×${seasonContext.paceMultiplier} — ` +
+      `${homeTeam.name} ${oldHome}→${newHome}, ${awayTeam.name} ${oldAway}→${newAway} ` +
+      `(total ${oldHome + oldAway}→${newHome + newAway})`
+    );
+    projectedScores = { ...projectedScores, homeScore: newHome, awayScore: newAway };
+  }
+
   // SCORE / WIN-PROBABILITY CALIBRATION
   // The spread service can produce a near-tie projection (e.g. 113-112) while
   // the AI engine reports 67% home-win confidence — leaving the displayed
@@ -2929,11 +2973,12 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
       projectedScores.awayScore,
       analyticsResult.homeWinProbability,
       match.league,
+      { sigmaMultiplier: seasonContext.sigmaMultiplier },
     );
     if (calibrated.applied) {
       console.log(
         `[CALIBRATION] ${homeTeam.name} vs ${awayTeam.name}: raw margin ${calibrated.rawMargin.toFixed(1)} → calibrated margin ${calibrated.finalMargin.toFixed(1)} ` +
-        `(homeWinProb=${analyticsResult.homeWinProbability.toFixed(1)}%, target=${calibrated.calibratedMargin.toFixed(1)}) — ` +
+        `(homeWinProb=${analyticsResult.homeWinProbability.toFixed(1)}%, target=${calibrated.calibratedMargin.toFixed(1)}, sigma×${seasonContext.sigmaMultiplier}) — ` +
         `score: ${homeTeam.name} ${projectedScores.homeScore}→${calibrated.homeScore}, ${awayTeam.name} ${projectedScores.awayScore}→${calibrated.awayScore}`
       );
       projectedScores = {
@@ -3150,6 +3195,12 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
   };
   const analyticsGuidance = getAnalyticsGuidance();
 
+  // Season-context block — injected so the LLM knows whether this is a
+  // playoff / preseason / cup game and adapts its narrative accordingly.
+  const seasonContextBlock = seasonContext.llmContext
+    ? `\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n${seasonContext.llmContext}\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n`
+    : '';
+
   const oddsContextEducation = hasOdds ? `
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -3348,7 +3399,7 @@ MANDATORY in your verdict: explicitly acknowledge this gap with a phrase like "t
   }
 
   const prompt = `You are "The Machine" - an elite sports prediction AI system with learning capabilities. Analyze this ${match.league} match using real data, past predictions, and lessons learned from previous matchups.${historicalInfo}
-${dataAvailability}${analyticsGuidance}${propSignalsBlock}${sbrMarketBlock}${marketDisagreementBlock}${playerImpactBlock}${oddsContextEducation}
+${dataAvailability}${analyticsGuidance}${seasonContextBlock}${propSignalsBlock}${sbrMarketBlock}${marketDisagreementBlock}${playerImpactBlock}${oddsContextEducation}
 MATCH DETAILS:
 - League: ${match.league}
 - Home Team: ${homeTeam.name}

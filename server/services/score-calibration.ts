@@ -119,6 +119,12 @@ export interface CalibrationOptions {
    * projection.
    */
   blendWeight?: number;
+  /**
+   * Multiplier applied to the league sigma. Used to tighten the calibrated
+   * margin in playoff games (e.g. 0.85 for NBA postseason) or loosen it for
+   * preseason (e.g. 1.4). Defaults to 1.0 (regular season).
+   */
+  sigmaMultiplier?: number;
 }
 
 export interface CalibrationResult {
@@ -149,7 +155,8 @@ export function calibrateProjectedScores(
   opts: CalibrationOptions = {},
 ): CalibrationResult {
   const blendWeight = opts.blendWeight ?? 0.65;
-  const sigma = getSigma(league);
+  const sigmaMultiplier = opts.sigmaMultiplier ?? 1.0;
+  const sigma = getSigma(league) * sigmaMultiplier;
   const rawMargin = homeScore - awayScore;
 
   // Clamp probability into a safe interior so invNormCDF never blows up on
