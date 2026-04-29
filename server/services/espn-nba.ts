@@ -18,7 +18,9 @@ export const NBA_TEAM_ESPN_ID_MAPPING: Record<string, string> = {
   'Houston Rockets': '10',
   'Indiana Pacers': '11',
   'LA Clippers': '12',
+  'Los Angeles Clippers': '12',
   'LA Lakers': '13',
+  'Los Angeles Lakers': '13',
   'Memphis Grizzlies': '29',
   'Miami Heat': '14',
   'Milwaukee Bucks': '15',
@@ -72,25 +74,24 @@ async function getTeamRosterUncached(teamName: string): Promise<TeamRoster | nul
     return null;
   }
 
-  const data = await makeApiRequest(`${BASE_URL}/teams/${espnTeamId}`);
+  // ESPN's /teams/{id} endpoint no longer returns athletes inline; the
+  // dedicated /teams/{id}/roster endpoint returns the full athletes array.
+  const data = await makeApiRequest(`${BASE_URL}/teams/${espnTeamId}/roster`);
 
-  if (!data || !data.team) {
-    console.warn(`[ESPN-NBA] No team data found for: ${teamName}`);
+  if (!data) {
+    console.warn(`[ESPN-NBA] No roster data found for: ${teamName}`);
     return null;
   }
 
-  const team = data.team;
-  
-  // ESPN returns athletes grouped in team.athletes.items (array of group objects)
-  // Each group has items array with actual athlete data
   let allAthletes: any[] = [];
-  
-  if (team.athletes?.items && Array.isArray(team.athletes.items)) {
-    // Flatten all groups into a single array
-    allAthletes = team.athletes.items.flatMap((group: any) => group.items || []);
-  } else if (Array.isArray(team.athletes)) {
-    // Fallback for older/different API response format
-    allAthletes = team.athletes;
+
+  if (Array.isArray(data.athletes)) {
+    // Some endpoints return groups (with .items), others return athletes directly.
+    if (data.athletes.length > 0 && data.athletes[0]?.items && Array.isArray(data.athletes[0].items)) {
+      allAthletes = data.athletes.flatMap((group: any) => group.items || []);
+    } else {
+      allAthletes = data.athletes;
+    }
   }
 
   const players: PlayerInfo[] = allAthletes.slice(0, 15).map((athlete: any) => ({
@@ -103,7 +104,7 @@ async function getTeamRosterUncached(teamName: string): Promise<TeamRoster | nul
 
   return {
     teamId: espnTeamId,
-    teamName: team.displayName || teamName,
+    teamName: data.team?.displayName || teamName,
     players,
   };
 }

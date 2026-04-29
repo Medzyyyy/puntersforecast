@@ -236,7 +236,21 @@ export function extractCandidateNames(text: string): string[] {
     let m: RegExpExecArray | null;
     NAME_PATTERN.lastIndex = 0;
     while ((m = NAME_PATTERN.exec(rawLine)) !== null) {
-      const candidate = m[1].trim();
+      let candidate = m[1].trim();
+      // Strip leading possessive tokens like "Lakers'" or "Rockets'" so phrases
+      // like "the Lakers' LeBron James" yield the player name "LeBron James"
+      // (which matches the roster) instead of the un-lookupable 3-token blob
+      // "Lakers' LeBron James" — that mismatch was causing the validator to
+      // strip real player names and produce "a key player James" prose.
+      while (true) {
+        const tokens = candidate.split(/\s+/);
+        if (tokens.length < 2) break;
+        const first = tokens[0];
+        // Possessive: ends with straight or curly apostrophe, optionally
+        // followed by an "s" (e.g. "Lakers'", "Rockets'", "James's").
+        if (!/['’]s?$/.test(first)) break;
+        candidate = tokens.slice(1).join(" ");
+      }
       if (!candidate.includes(" ")) continue; // require at least 2 tokens
       const tokens = candidate.split(/\s+/);
       // Skip if every token is a stopword (e.g. "Western Conference")

@@ -2394,8 +2394,8 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     searchMatchNews(homeTeam.name, awayTeam.name, sportName as 'NBA' | 'EPL' | 'NFL' | 'MLB'),
     getHistoricalMatchups(storage, match.homeTeamId, match.awayTeamId, match.sport, match.league, 5),
     // Rosters by sport
-    getRosterForSport(homeTeam.name, match.league, 5),
-    getRosterForSport(awayTeam.name, match.league, 5),
+    getRosterForSport(homeTeam.name, match.league, 12),
+    getRosterForSport(awayTeam.name, match.league, 12),
     searchTeamForm(homeTeam.name, sportName as 'NBA' | 'EPL' | 'NFL' | 'MLB'),
     searchTeamForm(awayTeam.name, sportName as 'NBA' | 'EPL' | 'NFL' | 'MLB'),
     isGameSoon ? searchBreakingNews(homeTeam.name, awayTeam.name, sportName as 'NBA' | 'EPL' | 'NFL' | 'MLB') : Promise.resolve([]),
