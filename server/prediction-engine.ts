@@ -37,6 +37,7 @@ import {
 import { calculateWinProbability } from "./analytics-engine";
 import { calibrateProjectedScores } from "./services/score-calibration";
 import { detectSeasonContext, type SeasonContext } from "./services/season-context";
+import { detectMatchContext, type MatchContext } from "./services/match-context";
 import { db } from "./db";
 import { teamPerformanceMemory, playerGameStats, teams, matches, teamScoreBias, teamBettingPatterns, type TeamBettingPatterns } from "@shared/schema";
 import { eq, and, desc, sql, or } from "drizzle-orm";
@@ -2945,20 +2946,80 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     console.warn('[SEASON CTX] Non-fatal: could not detect season context:', ctxErr);
   }
 
-  // PACE ADJUSTMENT — apply paceMultiplier to projected scores BEFORE
+  // MATCH-SPECIFIC CONTEXT — rest, travel, weather, MLB pitcher, NBA Play-In,
+  // NBA Cup, All-Star return, international break, trade-deadline window.
+  // Composes multiplicatively with seasonContext so the engine reacts to BOTH
+  // "what kind of game is this" and "what's different about this instance".
+  let matchContext: MatchContext = {
+    signals: [],
+    sigmaMultiplier: 1.0,
+    paceMultiplier: 1.0,
+    homeAdvBonus: 0,
+    llmContext: "",
+    detectionNote: "skipped",
+  };
+  try {
+    matchContext = await detectMatchContext(match, homeTeam.name, awayTeam.name);
+    if (matchContext.signals.length > 0) {
+      console.log(
+        `[MATCH CTX] ${homeTeam.name} vs ${awayTeam.name}: ${matchContext.signals.length} signals ` +
+        `(sigma×${matchContext.sigmaMultiplier.toFixed(2)}, pace×${matchContext.paceMultiplier.toFixed(2)}, homeAdv${matchContext.homeAdvBonus >= 0 ? "+" : ""}${matchContext.homeAdvBonus.toFixed(1)}) — ${matchContext.detectionNote}`
+      );
+    }
+  } catch (mctxErr) {
+    console.warn('[MATCH CTX] Non-fatal: could not detect match context:', mctxErr);
+  }
+
+  // Compose multipliers — both contexts apply. Apply final post-composition
+  // clamps as a guardrail against signal-storm scenarios (e.g. playoff +
+  // severe rest + travel + weather all stacking simultaneously).
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+  const composedSigma = clamp(
+    seasonContext.sigmaMultiplier * matchContext.sigmaMultiplier,
+    0.7,
+    1.5,
+  );
+  const composedPace = clamp(
+    seasonContext.paceMultiplier * matchContext.paceMultiplier,
+    0.85,
+    1.15,
+  );
+  const composedHomeAdv = clamp(
+    seasonContext.homeAdvBonus + matchContext.homeAdvBonus,
+    -3,
+    3,
+  );
+
+  // PACE ADJUSTMENT — apply composed paceMultiplier to projected scores BEFORE
   // calibration shifts the margin. Calibration preserves the (now adjusted)
   // total, so this is the right order: lower the total first, then redistribute.
-  if (seasonContext.paceMultiplier !== 1.0) {
+  if (composedPace !== 1.0) {
     const oldHome = projectedScores.homeScore;
     const oldAway = projectedScores.awayScore;
-    const newHome = Math.round(oldHome * seasonContext.paceMultiplier * 2) / 2;
-    const newAway = Math.round(oldAway * seasonContext.paceMultiplier * 2) / 2;
+    const newHome = Math.round(oldHome * composedPace * 2) / 2;
+    const newAway = Math.round(oldAway * composedPace * 2) / 2;
     console.log(
-      `[PACE ADJ] ${homeTeam.name} vs ${awayTeam.name}: pace×${seasonContext.paceMultiplier} — ` +
+      `[PACE ADJ] ${homeTeam.name} vs ${awayTeam.name}: composed pace×${composedPace.toFixed(3)} — ` +
       `${homeTeam.name} ${oldHome}→${newHome}, ${awayTeam.name} ${oldAway}→${newAway} ` +
       `(total ${oldHome + oldAway}→${newHome + newAway})`
     );
     projectedScores = { ...projectedScores, homeScore: newHome, awayScore: newAway };
+  }
+
+  // HOME-ADV BONUS — small additive shift to projected margin. Apply by
+  // moving half a point per side so calibration sees a slightly different
+  // raw margin to start from. We split it between home (+) and away (-) so
+  // total is preserved.
+  if (composedHomeAdv !== 0) {
+    const half = composedHomeAdv / 2;
+    projectedScores = {
+      ...projectedScores,
+      homeScore: Math.round((projectedScores.homeScore + half) * 2) / 2,
+      awayScore: Math.round((projectedScores.awayScore - half) * 2) / 2,
+    };
+    console.log(
+      `[HOME ADV ADJ] ${homeTeam.name} vs ${awayTeam.name}: composed homeAdv${composedHomeAdv >= 0 ? "+" : ""}${composedHomeAdv.toFixed(1)} pts shifted into projection`
+    );
   }
 
   // SCORE / WIN-PROBABILITY CALIBRATION
@@ -2973,12 +3034,12 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
       projectedScores.awayScore,
       analyticsResult.homeWinProbability,
       match.league,
-      { sigmaMultiplier: seasonContext.sigmaMultiplier },
+      { sigmaMultiplier: composedSigma },
     );
     if (calibrated.applied) {
       console.log(
         `[CALIBRATION] ${homeTeam.name} vs ${awayTeam.name}: raw margin ${calibrated.rawMargin.toFixed(1)} → calibrated margin ${calibrated.finalMargin.toFixed(1)} ` +
-        `(homeWinProb=${analyticsResult.homeWinProbability.toFixed(1)}%, target=${calibrated.calibratedMargin.toFixed(1)}, sigma×${seasonContext.sigmaMultiplier}) — ` +
+        `(homeWinProb=${analyticsResult.homeWinProbability.toFixed(1)}%, target=${calibrated.calibratedMargin.toFixed(1)}, composed sigma×${composedSigma.toFixed(2)}) — ` +
         `score: ${homeTeam.name} ${projectedScores.homeScore}→${calibrated.homeScore}, ${awayTeam.name} ${projectedScores.awayScore}→${calibrated.awayScore}`
       );
       projectedScores = {
@@ -3201,6 +3262,11 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
     ? `\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n${seasonContext.llmContext}\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n`
     : '';
 
+  // Match-context block — rest, travel, weather, calendar special-periods.
+  const matchContextBlock = matchContext.llmContext
+    ? `\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n${matchContext.llmContext}\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n`
+    : '';
+
   const oddsContextEducation = hasOdds ? `
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -3399,7 +3465,7 @@ MANDATORY in your verdict: explicitly acknowledge this gap with a phrase like "t
   }
 
   const prompt = `You are "The Machine" - an elite sports prediction AI system with learning capabilities. Analyze this ${match.league} match using real data, past predictions, and lessons learned from previous matchups.${historicalInfo}
-${dataAvailability}${analyticsGuidance}${seasonContextBlock}${propSignalsBlock}${sbrMarketBlock}${marketDisagreementBlock}${playerImpactBlock}${oddsContextEducation}
+${dataAvailability}${analyticsGuidance}${seasonContextBlock}${matchContextBlock}${propSignalsBlock}${sbrMarketBlock}${marketDisagreementBlock}${playerImpactBlock}${oddsContextEducation}
 MATCH DETAILS:
 - League: ${match.league}
 - Home Team: ${homeTeam.name}
