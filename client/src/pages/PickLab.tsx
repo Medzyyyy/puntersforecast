@@ -186,7 +186,7 @@ export default function PickLab() {
           
           <div className="border border-foreground p-8 text-center">
             <div className="text-muted-foreground font-mono mb-4">
-              SIGN IN TO TRACK YOUR REACTIONS
+              SIGN IN TO TRACK YOUR FORECASTS
             </div>
             <p className="text-sm text-muted-foreground font-mono">
               Cast your own forecast on every match — agree or disagree with the model — and track your accuracy against it.

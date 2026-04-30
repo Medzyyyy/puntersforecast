@@ -362,8 +362,8 @@ function RankProgressionInfo() {
           {/* How earning works */}
           <div className="pt-1 border-t border-border/30 text-xs text-muted-foreground space-y-1 font-mono">
             <p className="font-semibold text-foreground/70 mb-1">How stars are earned</p>
-            <p>• Any correct pick: +1★ — works the same for both AGREE and DISAGREE</p>
-            <p>• Wrong pick: 0★ — no penalty, stars never drop</p>
+            <p>• Any correct call: +1★ — works the same for both AGREE and DISAGREE</p>
+            <p>• Wrong call: 0★ — no penalty, stars never drop</p>
             <p>• Catch-up boost: lower ranks earn up to 1.5× multiplier to keep competition close</p>
           </div>
         </div>
