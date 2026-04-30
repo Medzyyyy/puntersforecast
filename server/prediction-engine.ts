@@ -54,6 +54,7 @@ import {
   stripViolations,
   extractCandidateNames,
   type PlayerViolation,
+  type KnownPlayer,
 } from "./services/player-name-validator";
 
 interface ProjectedScores {
@@ -3087,29 +3088,65 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
       .slice(0, 5);
     if (attrRows.length > 0) {
       const lines = attrRows.map((l) => `  - ${l.pattern}`).join("\n");
-      playerAttributionInfo = `\nPRIOR PLAYER-ATTRIBUTION MISTAKES (do not repeat these — only name players that appear in the LIVE ROSTERS / INJURY REPORT below):\n${lines}\n`;
+      playerAttributionInfo = `\nPRIOR PLAYER-ATTRIBUTION MISTAKES (do not repeat these — only name players that appear in the VERIFIED PLAYER POOL above):\n${lines}\n`;
     }
   } catch (err) {
     console.error("[PROMPT] Failed to load player_attribution learnings:", err);
   }
 
-  const rosterInfo = (homeRoster || awayRoster)
-    ? `\nLIVE ROSTERS (fetched from ESPN at generation time — this IS the source of truth, do NOT override with prior knowledge):
+  // === SINGLE SOURCE OF TRUTH FOR PLAYER NAMES ===
+  // Build the verified player pool ONCE here, then reuse it both in the prompt
+  // (so the LLM sees the exact allowlist it must obey) AND in the post-generation
+  // validator (so the validator enforces the exact same list). Eliminates the
+  // historical drift where the prompt parsed roster strings one way and the
+  // validator parsed them another way, letting names slip through. Built from
+  // the same inputs the validator used previously: roster strings + injury data.
+  const verifiedPlayerPool = buildKnownPlayerMap({
+    homeTeamId: homeTeam.id,
+    homeTeamName: homeTeam.name,
+    awayTeamId: awayTeam.id,
+    awayTeamName: awayTeam.name,
+    homeRoster: homeRoster as string,
+    awayRoster: awayRoster as string,
+    injuries: injuryData,
+  });
+  const homePoolPlayers: KnownPlayer[] = Array.from(verifiedPlayerPool.values()).filter(p => p.teamId === homeTeam.id);
+  const awayPoolPlayers: KnownPlayer[] = Array.from(verifiedPlayerPool.values()).filter(p => p.teamId === awayTeam.id);
+  const poolHasAnyPlayers = homePoolPlayers.length > 0 || awayPoolPlayers.length > 0;
+  const poolComplete = homePoolPlayers.length >= 3 && awayPoolPlayers.length >= 3;
+  console.log(`[PROMPT] match=${match.id} verified player pool: home=${homePoolPlayers.length}, away=${awayPoolPlayers.length}, complete=${poolComplete}`);
 
-HOME TEAM (${homeTeam.name}) ACTIVE ROSTER:
-${homeRoster || 'Roster data unavailable for this team'}
+  const formatPoolEntry = (p: KnownPlayer): string => `  - ${p.name}`;
+  const rosterInfo = poolHasAnyPlayers
+    ? `
 
-AWAY TEAM (${awayTeam.name}) ACTIVE ROSTER:
-${awayRoster || 'Roster data unavailable for this team'}
+=== VERIFIED PLAYER POOL (the ONLY player names you may use) ===
+This list was built from live roster data and the injury report at generation time.
+It is the SINGLE source of truth for player names. A post-generation validator
+will scan your output and DELETE any sentence containing a name that is not in
+this list — including surname-only references. The pool is also the source of
+truth for which team a player belongs to; never attribute a player to the wrong side.
 
-⚠️⚠️⚠️ HARD CONSTRAINT — PLAYER NAMING (violations cause the prediction to be rejected):
-1. You may ONLY name a player if their name appears in the rosters above OR in the INJURY REPORT below.
-2. Your training data about which player is on which team is OUTDATED and OFTEN WRONG. Trust the live data above, not your memory.
-3. If you want to reference a player but they are NOT in the lists above, do NOT name them — refer generically (e.g., "their starting forward", "their leading scorer", "their ace pitcher").
-4. Players appear on at most ONE roster above. Never assign a player to a team they are not listed under.
-5. If both rosters say "unavailable", do NOT name any specific player — keep the analysis at the team / scheme / matchup level.`
-    : `\n⚠️⚠️⚠️ HARD CONSTRAINT — NO PLAYER NAMES:
-Live roster data was unavailable for this match. You MUST NOT name any specific player. Refer to players generically only (e.g., "their starting QB", "their ace pitcher", "their leading scorer"). Naming any specific player will cause the prediction to be rejected.`;
+${homeTeam.name} (${homePoolPlayers.length} verified player${homePoolPlayers.length === 1 ? '' : 's'}):
+${homePoolPlayers.length > 0 ? homePoolPlayers.map(formatPoolEntry).join("\n") : "  (no verified players for this team — do not name any)"}
+
+${awayTeam.name} (${awayPoolPlayers.length} verified player${awayPoolPlayers.length === 1 ? '' : 's'}):
+${awayPoolPlayers.length > 0 ? awayPoolPlayers.map(formatPoolEntry).join("\n") : "  (no verified players for this team — do not name any)"}
+
+⚠️⚠️⚠️ HARD CONSTRAINT — PLAYER NAMING (enforced by post-generation validator):
+1. You may name a player ONLY if their full name appears in the VERIFIED PLAYER POOL above. This applies to the analysis prose, the X-FACTOR, the rationale, and the VERDICT.
+2. Surname-only references count too — "Embiid" is treated as identical to "Joel Embiid". If the surname's full name is NOT in the pool, do NOT use the surname either.
+3. Your training data about which player is on which team is OUTDATED and OFTEN WRONG. Trust the pool above over your memory — even when you are confident.
+4. Players appear under exactly ONE team in the pool. Never attribute a pooled player to the other side.
+5. To reference an un-pooled player, use a GENERIC phrase only ("their starting forward", "their leading scorer", "their ace pitcher", "a key starter").
+6. The validator runs AFTER you finish. Sentences that mention an un-pooled name are deleted entirely — your remaining text must still read cleanly. When in doubt, prefer a generic reference over a specific name you are not certain is in the pool.`
+    : `
+
+=== VERIFIED PLAYER POOL: EMPTY ===
+Live roster and injury data were unavailable for this match.
+
+⚠️⚠️⚠️ HARD CONSTRAINT — NO PLAYER NAMES:
+You MUST NOT name any specific player anywhere in your output (analysis, X-factor, rationale, or VERDICT). Use only generic references ("their starting QB", "their ace pitcher", "their leading scorer"). The post-generation validator will delete every sentence that contains a specific player name.`;
   
   // Format ESPN team info (standings, records)
   const espnTeamStatsInfo = (espnHomeTeamInfo || espnAwayTeamInfo) ? `
@@ -3392,8 +3429,28 @@ The Machine's pick is based purely on statistical analysis above.
           return (s.goals ?? 0) * 3 + (s.shots ?? 0); // soccer / NHL fallback
         };
 
+        // Cross-filter against the verified player pool: only show stats for
+        // players that the validator will accept as named. Otherwise the LLM
+        // sees stats for a name (e.g. a recently-traded player still in our
+        // playerGameStats history) and confidently cites it — only to have
+        // the validator strip the sentence post-generation. This is the
+        // single biggest source of "horoscope filler" output.
+        const isInPool = (playerName: string): boolean => {
+          // Empty pool means the prompt is in NO-PLAYER-NAMES mode and the
+          // validator is in strict mode (every detected name will be stripped).
+          // Surfacing names here would just create stripped-sentence filler.
+          if (verifiedPlayerPool.size === 0) return false;
+          const norm = playerName
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^a-zA-Z0-9 .'-]/g, "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .toLowerCase();
+          return verifiedPlayerPool.has(norm);
+        };
         const top = Array.from(byPlayer.entries())
-          .filter(([, a]) => a.games >= 2 && rankScore(a) > 0)
+          .filter(([name, a]) => a.games >= 2 && rankScore(a) > 0 && isInPool(name))
           .sort((a, b) => rankScore(b[1]) - rankScore(a[1]))
           .slice(0, 5);
 
@@ -3488,7 +3545,7 @@ TASK: Generate a prediction with the following structure:
 3. FULL ANALYSIS: Write a STRUCTURED analysis in this EXACT format (copy this structure precisely):
 
    VERDICT: [One blunt, memorable sentence about THIS specific game. HARD RULES — every verdict MUST satisfy ALL of:
-   A. Name a SPECIFIC player by name (use the PLAYER IMPACT block above for the actual numbers). The player name MUST appear in the LIVE ROSTERS or INJURY REPORT above — if not, do NOT name them, refer generically. Never assign a player to a team they are not listed on.
+   A. Name a SPECIFIC player by name (use the PLAYER IMPACT block above for the actual numbers). The player name MUST appear in the VERIFIED PLAYER POOL above — if not, do NOT name them, refer generically. Never assign a player to a team they are not listed on. Surnames count: "Embiid" must also be in the pool.
    B. Cite at least ONE concrete number — PPG, recent form, a percentage, an injury impact, a recent stat line. No adjectives standing in for stats.
    C. State the on-court / on-pitch MECHANISM that decides the game (matchup, defensive scheme, lineup gap, pitcher hand, venue split). Not "advantage", not "factor".
    D. Sound like a sharp human analyst, not an AI summary.
@@ -3546,7 +3603,7 @@ TASK: Generate a prediction with the following structure:
 
    🔑 The Edge:
    [MANDATORY STRUCTURE — follow this exactly:
-   Sentence 1: Open with ONE concrete number or player name from the analytics/injury data above. Not a general statement — a specific fact. Any player named MUST appear in the LIVE ROSTERS or INJURY REPORT above — never invent or misattribute a player. Examples: "Jalen Williams is out and OKC's bench scores 14 fewer points without him." or "Brooklyn's eFG% of 48.3% ranks 27th in the league."
+   Sentence 1: Open with ONE concrete number or player name from the analytics/injury data above. Not a general statement — a specific fact. Any player named MUST appear in the VERIFIED PLAYER POOL above — never invent or misattribute a player. Examples: "Jalen Williams is out and OKC's bench scores 14 fewer points without him." or "Brooklyn's eFG% of 48.3% ranks 27th in the league."
    Sentence 2: Describe the specific on-court mechanism — HOW does this lead to the outcome? Name positions, matchups, or systems. Examples: "Without Williams as a ball-handler, OKC's half-court offence collapses into Gilgeous-Alexander iso, which Brooklyn's switching defence was built to stop." or "Brooklyn has to switch everything, and that means Nicolas Claxton — a non-shooter — ends up on the perimeter."
    Sentence 3: Describe the decisive moment or quarter where this plays out. Examples: "The damage comes in the fourth, when Brooklyn can't generate clean looks and fouls their way out of it." or "By the third quarter, the injury mismatch turns into a 12-point run."
 
@@ -3593,7 +3650,7 @@ TASK: Generate a prediction with the following structure:
    - NEVER use "dominate", "comprehensive win", or "walk all over" unless the injury data shows the opponent is missing 10+ PPG — if the analytics show a modest edge, describe a modest edge
 
    FINAL VERIFICATION CHECKLIST — before you submit, you MUST run this check on every player name you wrote:
-   1. For EACH player name appearing anywhere in your VERDICT, Key Metrics, Injuries, Edge, X-Factor, or Rationale sections, locate that exact name in the LIVE ROSTERS or INJURY REPORT above. If you cannot find it, REWRITE that sentence to remove the name (use a generic reference like "their starting forward" or "their leading scorer").
+   1. For EACH player name appearing anywhere in your VERDICT, Key Metrics, Injuries, Edge, X-Factor, or Rationale sections, locate that exact name in the VERIFIED PLAYER POOL above. If you cannot find it (including surname-only references), REWRITE that sentence to remove the name (use a generic reference like "their starting forward" or "their leading scorer").
    2. For EACH player name, verify they are listed under the team you are attributing them to. If you put a player on the wrong team, REWRITE.
    3. Your training data is OUTDATED. The live data above is the only valid source for which player is on which team — never override it from memory.
 
@@ -3998,27 +4055,15 @@ Respond in this exact JSON format:
     // player-name patterns and verifies them against the same roster + injury
     // data we just fed to the LLM. Logs match id, offending name, and resolution.
     try {
-      const knownPlayers = buildKnownPlayerMap({
-        homeTeamId: homeTeam.id,
-        homeTeamName: homeTeam.name,
-        awayTeamId: awayTeam.id,
-        awayTeamName: awayTeam.name,
-        homeRoster: homeRoster as string,
-        awayRoster: awayRoster as string,
-        injuries: injuryData,
-      });
-
-      // Roster-completeness gate: require BOTH teams to have contributed at
-      // least 3 known players. When the roster universe is INCOMPLETE we do
-      // NOT skip — instead we flip the validator into STRICT mode below and
-      // flag every detected player name as unknown so the retry/strip path
-      // forces generic-only prose. This guarantees the validator is a hard
-      // backstop in all data conditions.
-      const homePlayerCount = Array.from(knownPlayers.values()).filter(p => p.teamId === homeTeam.id).length;
-      const awayPlayerCount = Array.from(knownPlayers.values()).filter(p => p.teamId === awayTeam.id).length;
-      const rosterComplete = homePlayerCount >= 3 && awayPlayerCount >= 3;
+      // Reuse the pool we built upstream for the prompt — guarantees the
+      // validator's allowlist is identical to what the LLM was told it could
+      // use. No drift possible. (Previously the prompt and validator each
+      // built their own map from the raw roster strings, which let names
+      // slip past one but not the other.)
+      const knownPlayers = verifiedPlayerPool;
+      const rosterComplete = poolComplete;
       if (!rosterComplete) {
-        console.log(`[VALIDATOR] match=${match.id} entering strict mode — incomplete roster (home=${homePlayerCount}, away=${awayPlayerCount}); every detected name will be flagged`);
+        console.log(`[VALIDATOR] match=${match.id} entering strict mode — incomplete roster (home=${homePoolPlayers.length}, away=${awayPoolPlayers.length}); every detected name will be flagged`);
       }
 
       // Run validation unconditionally — the validator is the hard backstop.
@@ -4093,16 +4138,20 @@ ${finalAnalysis}
 Return ONLY the rewritten analysis text — no JSON, no commentary, no markdown fences.`;
 
         try {
+          // Deterministic retry — temperature 0 so the rewrite is purely
+          // mechanical name substitution, not creative regeneration. Stops
+          // the retry from inventing fresh names while trying to "improve"
+          // the prose.
           const retry = await groq.chat.completions.create({
             model: "llama-3.3-70b-versatile",
             messages: [
               {
                 role: "system",
-                content: "You are The Machine. You ONLY name players that exist in the provided VALID PLAYERS list, and ONLY attribute them to the team listed beside their name. Never invent names from memory.",
+                content: "You are The Machine. You ONLY name players that exist in the provided VALID PLAYERS list, and ONLY attribute them to the team listed beside their name. Never invent names from memory. Surname-only references are forbidden unless the surname's full name is in the list.",
               },
               { role: "user", content: retryUserMessage },
             ],
-            temperature: 0.3,
+            temperature: 0,
             max_tokens: 1800,
           });
 
