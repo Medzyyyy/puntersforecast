@@ -613,6 +613,83 @@ export function validateNames(
 const STOCK_VERDICT_LINE =
   "VERDICT: Pick is supported by the team-level analytics, projected score, and confidence below; player-specific narrative could not be verified against the live roster and was withheld.";
 
+/**
+ * After stripping placeholder sentences, some sections are left with their
+ * header but no content (e.g. a bare "The Edge:" line followed by nothing).
+ * That looks broken in the UI. For known section headers, fill the empty
+ * body with a brief honest stock line that explains why nothing is there
+ * and points the user at the team-level signal that IS verified.
+ *
+ * A header is considered "empty" when the next non-blank line is either
+ * another section header, a structural line (Projected Score / Confidence /
+ * Key Metrics bullet), or end-of-text — i.e. nothing narrative-shaped
+ * survived the strip.
+ */
+const SECTION_HEADER_PATTERNS: Array<{
+  re: RegExp;
+  filler: string;
+}> = [
+  {
+    re: /^[^A-Za-z0-9]*The\s+Edge\s*:?\s*$/i,
+    filler:
+      "The pick is driven by team-level analytics — see Key Metrics and the Projected Score above for the underlying signal. Player-specific edges could not be verified against the live roster.",
+  },
+  {
+    re: /^[^A-Za-z0-9]*X[-\s]?Factor\s*:?\s*$/i,
+    filler:
+      "No verifiable individual X-factor was identified for this match. The supporting signal is in the team-level metrics above.",
+  },
+  {
+    re: /^[^A-Za-z0-9]*Key\s+Factors?\s*:?\s*$/i,
+    filler:
+      "Key factors are summarised in the metrics above. Player-specific factors could not be verified against the live roster.",
+  },
+  {
+    re: /^[^A-Za-z0-9]*Injuries\s*:?\s*$/i,
+    filler:
+      "No verified roster impact information could be confirmed for this match.",
+  },
+  {
+    re: /^[^A-Za-z0-9]*Rationale\s*:?\s*$/i,
+    filler:
+      "Rationale rests on the team-level metrics, projected score, and confidence shown above. Player-specific narrative could not be verified.",
+  },
+];
+
+const ANY_SECTION_HEADER_RE = new RegExp(
+  SECTION_HEADER_PATTERNS.map((p) => `(?:${p.re.source})`).join("|"),
+  "i",
+);
+
+function fillEmptySections(text: string): string {
+  if (!text) return text;
+  const lines = text.split(/\n/);
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    out.push(line);
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const matched = SECTION_HEADER_PATTERNS.find((p) => p.re.test(trimmed));
+    if (!matched) continue;
+
+    // Look ahead for the next non-blank line. If it's another section
+    // header (Projected Score:, Confidence:, etc) or end of text, the
+    // current section's body is empty — fill it.
+    let j = i + 1;
+    while (j < lines.length && lines[j].trim().length === 0) j++;
+    const nextTrimmed = j < lines.length ? lines[j].trim() : "";
+    const nextIsSectionHeader =
+      nextTrimmed.length === 0 ||
+      ANY_SECTION_HEADER_RE.test(nextTrimmed) ||
+      /^[^A-Za-z0-9]*(?:Projected\s+Score|Confidence|Pick\s+Confidence)\s*:/i.test(nextTrimmed);
+    if (nextIsSectionHeader) {
+      out.push(matched.filler);
+    }
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 export function stripViolations(text: string, violations: PlayerViolation[]): string {
   if (violations.length === 0) return text;
 
@@ -697,6 +774,11 @@ export function stripViolations(text: string, violations: PlayerViolation[]): st
       "Player-specific narrative for this match could not be verified against the live roster, so it has been withheld. The pick above is supported by the team-level analytics, projected score, and confidence — see those for the underlying signal.";
     cleaned = `${verdictLine}\n\n${fallbackBody}`;
   }
+
+  // Fill any section headers (Injuries / The Edge / X-Factor / etc.) whose
+  // body got fully stripped, so the UI shows a brief honest line instead
+  // of a dangling header followed by whitespace.
+  cleaned = fillEmptySections(cleaned);
 
   return cleaned;
 }
