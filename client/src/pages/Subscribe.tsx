@@ -223,12 +223,12 @@ export default function Subscribe() {
               <div className="grid md:grid-cols-2 gap-4">
                 <div className="flex items-start gap-3">
                   <div className="w-6 h-6 border-2 border-foreground rounded-none flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <Check className="w-4 h-4" />
+                    <BarChart3 className="w-4 h-4" />
                   </div>
                   <div>
                     <p className="font-mono font-semibold">Full ML Dashboard</p>
                     <p className="text-sm text-muted-foreground font-mono">
-                      Power rankings, Elo trends, model performance metrics
+                      Power rankings, Elo trends, and model performance metrics
                     </p>
                   </div>
                 </div>
@@ -250,9 +250,21 @@ export default function Subscribe() {
                     <TrendingUp className="w-4 h-4" />
                   </div>
                   <div>
-                    <p className="font-mono font-semibold">Blue Verified Badge</p>
+                    <p className="font-mono font-semibold">Full Forecast Archive</p>
                     <p className="text-sm text-muted-foreground font-mono">
-                      Pro Researcher status on leaderboards and chat
+                      Every past model forecast with outcome and confidence - searchable model history
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3">
+                  <div className="w-6 h-6 border-2 border-foreground rounded-none flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <Trophy className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="font-mono font-semibold">Premium League Access</p>
+                    <p className="text-sm text-muted-foreground font-mono">
+                      First access to new premium leagues as they are added to the data centre
                     </p>
                   </div>
                 </div>
@@ -262,21 +274,9 @@ export default function Subscribe() {
                     <Shield className="w-4 h-4" />
                   </div>
                   <div>
-                    <p className="font-mono font-semibold">Streak Protection</p>
+                    <p className="font-mono font-semibold">Member Perks: Streak &amp; Edits</p>
                     <p className="text-sm text-muted-foreground font-mono">
-                      Shield one wrong call per day from breaking your streak
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3">
-                  <div className="w-6 h-6 border-2 border-foreground rounded-none flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <Zap className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <p className="font-mono font-semibold">Forecast Edits</p>
-                    <p className="text-sm text-muted-foreground font-mono">
-                      Change your forecast before kickoff when new intel surfaces
+                      Shield one wrong call per day plus the ability to edit your forecast before kickoff
                     </p>
                   </div>
                 </div>
@@ -286,9 +286,9 @@ export default function Subscribe() {
                     <Users className="w-4 h-4" />
                   </div>
                   <div>
-                    <p className="font-mono font-semibold">Live Consensus Meter</p>
+                    <p className="font-mono font-semibold">Member Perks: Badge &amp; Consensus</p>
                     <p className="text-sm text-muted-foreground font-mono">
-                      Real-time community AGREE/DISAGREE percentages
+                      Blue Pro Researcher badge on leaderboards plus the live community AGREE/DISAGREE meter
                     </p>
                   </div>
                 </div>
