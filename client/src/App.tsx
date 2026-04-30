@@ -37,6 +37,7 @@ import MachineFeed from "@/pages/MachineFeed";
 import Analytics from "@/pages/Analytics";
 import TeamDetail from "@/pages/TeamDetail";
 import Whitepaper from "@/pages/Whitepaper";
+import Calibration from "@/pages/Calibration";
 import Developer from "@/pages/Developer";
 import MyApiKey from "@/pages/MyApiKey";
 import Admin from "@/pages/Admin";
@@ -206,6 +207,7 @@ function Router() {
 
           {/* Marketing & API */}
           <Route path="/whitepaper" component={Whitepaper} />
+          <Route path="/calibration" component={Calibration} />
           <Route path="/developer" component={Developer} />
           <Route path="/my-api" component={MyApiKey} />
 

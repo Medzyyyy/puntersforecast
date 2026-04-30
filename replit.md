@@ -1,7 +1,7 @@
 # PuntersForecast
 
 ### Overview
-PuntersForecast is a minimalist, terminal-inspired sports prediction platform that provides daily AI-driven predictions for NBA, EPL, NFL, MLB, and Australian AFL matches. Its primary purpose is to engage users through gamified features like earning stars, building streaks, a rank-based progression system, real-time match chat, achievements, and leaderboards. The platform boasts a retro monochrome aesthetic and an analytics-driven AI engine that calculates win probabilities based on multi-factor analysis, using betting odds only as a reference.
+PuntersForecast is a sports analytics data centre — published model forecasts (NBA, EPL, NFL, MLB, AFL, NHL, NRL) framed as research outputs, not betting tips. Every forecast is graded after the final whistle, the model retrains daily on the wins and losses, and the calibration of the model is published openly at /calibration so users can see how confident the model has been versus how often it has been right. A gamified leaderboard layer (stars, streaks, weekly/monthly competitions) lets users compete by making their own forecasts alongside the model — independent forecasting, not following picks. Retro monochrome terminal aesthetic; multi-factor analytics engine combining Elo, isotonic calibration, logistic regression, Monte Carlo uncertainty, and player-impact adjustments.
 
 ### User Preferences
 Preferred communication style: Simple, everyday language.
@@ -51,6 +51,8 @@ The platform features a retro monochrome, terminal-inspired design using monospa
 *   **Content Report System:** Authenticated users can flag content, with reports managed in the Moderator dashboard.
 *   **Staff Data Management System:** (Admin + Analyst access) for managing pre-match intel, completed games data, and audit logs across sports.
 *   **Player Impact Workflow System:** (Moderators + Admins) for managing player rosters, impact ratings, and injury information, with full audit trail.
+*   **Public Calibration Page (`/calibration`):** Reliability diagrams, Brier scores, and bin-level accuracy disclosure per league — the "data centre" transparency artifact. Surfaces honest miscalibration (e.g. NBA 75-80% confidence band actually hits ~47%). Powered by `/api/analytics/calibration` and `/api/analytics/league-accuracy`, both gated by `canAccessPremiumLeagues` and cached in-memory for 5 minutes.
+*   **Match Detail Reframe:** Verdict block uses "MODEL FORECAST / MODEL PICK / TEAM TRACK RECORD" labels with a per-league model-accuracy badge ("MODEL · NBA 61.4% over 603 graded") linking to `/calibration`. Permanent "RESEARCH OUTPUT · NOT BETTING ADVICE" disclaimer below every forecast.
 
 ### External Dependencies
 

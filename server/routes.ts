@@ -6493,6 +6493,185 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Per-league model accuracy (lifetime + recent 30-day window).
+  // Powers the "Model NBA: 62% over 653 graded" badge that sits next to
+  // every prediction's confidence pill — the change that visibly reframes
+  // the product as a data centre instead of a tipster service.
+  // Cached for 5 minutes (data only changes when matches finalize).
+  const leagueAccuracyCache: Record<string, { ts: number; data: any }> = {};
+  const CALIBRATION_TTL_MS = 5 * 60 * 1000;
+  app.get('/api/analytics/league-accuracy', async (req: any, res) => {
+    try {
+      const u = req.session?.userId ? await storage.getUser(req.session.userId) : null;
+      const canPremium = canAccessPremiumLeagues(u);
+      const cacheKey = canPremium ? "premium" : "free";
+      const cached = leagueAccuracyCache[cacheKey];
+      if (cached && Date.now() - cached.ts < CALIBRATION_TTL_MS) {
+        return res.json(cached.data);
+      }
+      const rows = await db.execute(sql`
+        SELECT
+          m.league,
+          COUNT(*)::int                                      AS total,
+          SUM(CASE WHEN g.is_machine_correct THEN 1 ELSE 0 END)::int AS hits,
+          SUM(CASE WHEN g.finalized_at >= NOW() - INTERVAL '30 days' THEN 1 ELSE 0 END)::int AS recent_total,
+          SUM(CASE WHEN g.finalized_at >= NOW() - INTERVAL '30 days' AND g.is_machine_correct THEN 1 ELSE 0 END)::int AS recent_hits
+        FROM grading g
+        JOIN matches m ON m.id = g.match_id
+        GROUP BY m.league
+      `);
+      const byLeague: Record<string, {
+        total: number; hits: number; pct: number;
+        recentTotal: number; recentHits: number; recentPct: number | null;
+      }> = {};
+      for (const r of rows.rows as any[]) {
+        const league = String(r.league);
+        // Match the access policy used by /api/analytics: only ALLOWED leagues,
+        // and gate premium leagues behind premium access.
+        if (!ALLOWED_LEAGUES.has(league)) continue;
+        if (!canPremium && isPremiumLeague(league)) continue;
+        const total = Number(r.total) || 0;
+        const hits = Number(r.hits) || 0;
+        const recentTotal = Number(r.recent_total) || 0;
+        const recentHits = Number(r.recent_hits) || 0;
+        byLeague[league] = {
+          total,
+          hits,
+          pct: total > 0 ? Math.round((hits / total) * 1000) / 10 : 0,
+          recentTotal,
+          recentHits,
+          recentPct: recentTotal > 0 ? Math.round((recentHits / recentTotal) * 1000) / 10 : null,
+        };
+      }
+      const payload = { byLeague };
+      leagueAccuracyCache[cacheKey] = { ts: Date.now(), data: payload };
+      res.json(payload);
+    } catch (error) {
+      console.error("Error fetching league accuracy:", error);
+      res.status(500).json({ message: "Failed to fetch league accuracy" });
+    }
+  });
+
+  // Calibration data per league: reliability bins, brier score, log loss,
+  // sample size. Powers the public /calibration page — the "killer artifact"
+  // that proves the platform is a data company. We deliberately surface
+  // miscalibration (e.g. "we said 75% but only hit 58%") instead of hiding it.
+  // Premium-league calibration data is gated to premium accounts to match
+  // the access policy used by /api/analytics. Cached for 5 minutes.
+  const calibrationCache: Record<string, { ts: number; data: any }> = {};
+  app.get('/api/analytics/calibration', async (req: any, res) => {
+    try {
+      const u = req.session?.userId ? await storage.getUser(req.session.userId) : null;
+      const canPremium = canAccessPremiumLeagues(u);
+      const cacheKey = canPremium ? "premium" : "free";
+      const cached = calibrationCache[cacheKey];
+      if (cached && Date.now() - cached.ts < CALIBRATION_TTL_MS) {
+        return res.json(cached.data);
+      }
+      const rows = await db.execute(sql`
+        SELECT
+          m.league,
+          p.confidence_pct,
+          g.is_machine_correct
+        FROM predictions p
+        JOIN grading g ON g.match_id = p.match_id
+        JOIN matches m ON m.id = p.match_id
+        WHERE p.confidence_pct IS NOT NULL
+      `);
+      type Row = { league: string; confidence_pct: number; is_machine_correct: boolean };
+      // Group by league, then bin confidence into bands from 35-85.
+      // Confidence below 35 is clamped into the lowest band; confidence
+      // at/above 85 is clamped into the highest band, so every prediction
+      // contributes to a well-defined bin (no phantom catch-all).
+      const BIN_EDGES = [35, 45, 50, 55, 60, 65, 70, 75, 80, 85];
+      const byLeague: Record<string, {
+        sampleSize: number;
+        hits: number;
+        accuracy: number;
+        brier: number | null;
+        bins: Array<{ band: string; midpoint: number; sampleSize: number; predicted: number; actual: number }>;
+      }> = {};
+      const grouped: Record<string, Row[]> = {};
+      for (const raw of rows.rows as any[]) {
+        const r: Row = {
+          league: String(raw.league),
+          confidence_pct: Number(raw.confidence_pct),
+          is_machine_correct: Boolean(raw.is_machine_correct),
+        };
+        if (!Number.isFinite(r.confidence_pct)) continue;
+        // Match the access policy used by /api/analytics: only ALLOWED
+        // leagues, and gate premium leagues behind premium access.
+        if (!ALLOWED_LEAGUES.has(r.league)) continue;
+        if (!canPremium && isPremiumLeague(r.league)) continue;
+        (grouped[r.league] ||= []).push(r);
+      }
+      for (const [league, list] of Object.entries(grouped)) {
+        const bins: Record<string, { sum: number; hits: number; n: number; midpoint: number }> = {};
+        let brierSum = 0;
+        let hitTotal = 0;
+        for (const r of list) {
+          const conf = Math.max(0, Math.min(100, r.confidence_pct));
+          // Locate the bin: clamp values below the lowest edge into the
+          // first band and values at/above the highest edge into the last
+          // band, so every prediction lands somewhere clean.
+          let bandLow = BIN_EDGES[0];
+          let bandHigh = BIN_EDGES[1];
+          for (let i = 0; i < BIN_EDGES.length - 1; i++) {
+            if (conf >= BIN_EDGES[i] && conf < BIN_EDGES[i + 1]) {
+              bandLow = BIN_EDGES[i];
+              bandHigh = BIN_EDGES[i + 1];
+              break;
+            }
+          }
+          if (conf >= BIN_EDGES[BIN_EDGES.length - 1]) {
+            bandLow = BIN_EDGES[BIN_EDGES.length - 2];
+            bandHigh = BIN_EDGES[BIN_EDGES.length - 1];
+          }
+          const key = `${bandLow}-${bandHigh}`;
+          if (!bins[key]) bins[key] = { sum: 0, hits: 0, n: 0, midpoint: (bandLow + bandHigh) / 2 };
+          bins[key].sum += conf;
+          bins[key].hits += r.is_machine_correct ? 1 : 0;
+          bins[key].n += 1;
+          // Brier score: (predicted_prob - actual_outcome)^2
+          const p = conf / 100;
+          const y = r.is_machine_correct ? 1 : 0;
+          brierSum += (p - y) * (p - y);
+          if (r.is_machine_correct) hitTotal += 1;
+        }
+        const sampleSize = list.length;
+        const orderedBins = Object.entries(bins)
+          .map(([band, v]) => ({
+            band,
+            midpoint: v.midpoint,
+            sampleSize: v.n,
+            predicted: Math.round((v.sum / v.n) * 10) / 10,
+            actual: Math.round((v.hits / v.n) * 1000) / 10,
+          }))
+          .sort((a, b) => a.midpoint - b.midpoint);
+        byLeague[league] = {
+          sampleSize,
+          hits: hitTotal,
+          accuracy: sampleSize > 0 ? Math.round((hitTotal / sampleSize) * 1000) / 10 : 0,
+          brier: sampleSize > 0 ? Math.round((brierSum / sampleSize) * 10000) / 10000 : null,
+          bins: orderedBins,
+        };
+      }
+      const payload = {
+        byLeague,
+        notes: {
+          baseline: "A coin flip on a 2-way market scores ~50% accuracy and ~0.25 Brier.",
+          interpretation: "Lower Brier is better. Perfect calibration means the actual win rate in each band matches the predicted midpoint.",
+          minSample: "Bins with fewer than 10 samples should be treated as noisy.",
+        },
+      };
+      calibrationCache[cacheKey] = { ts: Date.now(), data: payload };
+      res.json(payload);
+    } catch (error) {
+      console.error("Error fetching calibration data:", error);
+      res.status(500).json({ message: "Failed to fetch calibration data" });
+    }
+  });
+
   // Monte Carlo Uncertainty - Get overall model uncertainty (Phase 5)
   app.get('/api/ml/uncertainty/:season', async (req, res) => {
     try {

@@ -7,6 +7,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 import { PremiumTease } from "@/components/PremiumTease";
 import { MachineCallsign } from "@/components/MachineCallsign";
+import { LeagueModelBadge } from "@/components/LeagueModelBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -1495,11 +1496,11 @@ export default function MatchDetail() {
 
               {/* Verdict header */}
               <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center justify-between gap-3 flex-wrap">
-                <MachineCallsign size="sm" label="THE MACHINE'S VERDICT" testId="machine-verdict-callsign" />
+                <MachineCallsign size="sm" label="MODEL FORECAST" testId="machine-verdict-callsign" />
                 {(comparison.home.machineAccuracy || comparison.away.machineAccuracy) && (
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground" data-testid="text-machine-record-label">
-                      MACHINE'S RECORD
+                      TEAM TRACK RECORD
                     </span>
                     {comparison.home.machineAccuracy && (
                       <div data-testid="stat-home-machine-accuracy" className="flex items-center gap-1">
@@ -1523,9 +1524,18 @@ export default function MatchDetail() {
                 )}
               </div>
 
+              {/* Per-league model accuracy — sub-bar that frames every */}
+              {/* forecast with how this league's model has performed.   */}
+              <div className="px-4 py-2 border-b border-border/60 bg-muted/10 flex items-center justify-between gap-2 flex-wrap">
+                <LeagueModelBadge league={match.league} />
+                <span className="font-mono text-[9px] tracking-[0.2em] text-muted-foreground/70" data-testid="text-research-disclaimer">
+                  RESEARCH OUTPUT · NOT BETTING ADVICE
+                </span>
+              </div>
+
               {/* Pick */}
               <div className="px-4 pt-5 pb-4">
-                <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-2">THE MACHINE'S PICK</div>
+                <div className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground mb-2">MODEL PICK</div>
                 <div
                   className={`font-mono font-black text-3xl sm:text-4xl leading-none ${pickSide === 'home' ? 'text-team-home' : pickSide === 'away' ? 'text-team-away' : 'text-foreground'}`}
                   data-testid="text-machine-pick"
@@ -1537,6 +1547,16 @@ export default function MatchDetail() {
                     {pickSide === 'home' ? '▲ HOME' : '▼ AWAY'}
                   </div>
                 )}
+                <div className="mt-3 text-[10px] font-mono text-muted-foreground/80 leading-snug" data-testid="text-forecast-context">
+                  Every forecast is graded after the final whistle and published. The model
+                  retrains daily on the wins and losses. See the
+                  {" "}
+                  <a href="/calibration" className="underline underline-offset-2 hover:no-underline" data-testid="link-calibration-from-pick">
+                    calibration page
+                  </a>
+                  {" "}
+                  for how confident this model has been vs how often it&apos;s actually right.
+                </div>
               </div>
 
               {/* ── THE MACHINE'S EDGE — paragraph + signals subsection.
