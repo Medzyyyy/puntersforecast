@@ -8595,7 +8595,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
             : undefined;
         } catch (error) {
           console.error("[POST-MORTEM] Failed to generate analysis:", error);
-          postMortemAnalysis = `The Machine's analysis system encountered an error while processing this ${isMachineCorrect ? 'correct' : 'incorrect'} prediction. A detailed analysis could not be generated at this time.`;
+          // Leave undefined → stored as NULL → UI hides the panel cleanly
+          // and the backfill script can pick this row up on the next run.
+          postMortemAnalysis = undefined;
         }
       }
 

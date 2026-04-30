@@ -445,56 +445,73 @@ export default function CompletedDetail() {
           )}
         </div>
       </Card>
-      {grading && !grading.isMachineCorrect && (
-        <Card>
-          <CardContent className="pt-5">
-            <div
-              className="rounded-md border border-destructive/30 bg-destructive/5 p-4"
-              data-testid="text-post-mortem"
-            >
-              <div className="flex items-center gap-2 mb-3">
-                <X className="h-4 w-4 text-destructive shrink-0" strokeWidth={2.5} />
-                <span className="font-mono font-bold text-sm text-destructive">
-                  WHY THE MACHINE MISSED
-                </span>
-              </div>
-              {grading.postMortemAnalysis ? (() => {
-                const LIMIT = 500;
-                const full = grading.postMortemAnalysis;
-                const hasMore = full.length > LIMIT;
-                const lead = hasMore
-                  ? full.slice(0, full.lastIndexOf(' ', LIMIT)) + '…'
-                  : full;
-                return (
-                  <>
-                    <FormattedAnalysis
-                      text={postMortemExpanded ? full : lead}
-                      className="text-sm font-mono text-muted-foreground leading-relaxed"
-                    />
-                    {hasMore && (
-                      <button
-                        onClick={() => setPostMortemExpanded(v => !v)}
-                        className="mt-3 flex items-center gap-1 font-mono text-[10px] tracking-widest text-muted-foreground hover-elevate active-elevate-2"
-                        data-testid="button-toggle-post-mortem"
-                      >
-                        {postMortemExpanded ? (
-                          <>COLLAPSE <ChevronUp className="h-3 w-3" /></>
-                        ) : (
-                          <>READ MORE <ChevronDown className="h-3 w-3" /></>
-                        )}
-                      </button>
-                    )}
-                  </>
-                );
-              })() : (
-                <div className="text-sm font-mono text-muted-foreground">
-                  Post-mortem analysis is being generated. Check back soon.
+      {grading && grading.postMortemAnalysis && (() => {
+        const correct = grading.isMachineCorrect;
+        const LIMIT = 500;
+        const full = grading.postMortemAnalysis;
+        const hasMore = full.length > LIMIT;
+        const lead = hasMore
+          ? full.slice(0, full.lastIndexOf(' ', LIMIT)) + '…'
+          : full;
+        return (
+          <Card>
+            <CardContent className="pt-5">
+              <div
+                className={`rounded-md border p-4 ${
+                  correct
+                    ? 'border-green-500/30 bg-green-500/5'
+                    : 'border-destructive/30 bg-destructive/5'
+                }`}
+                data-testid="panel-post-mortem"
+              >
+                <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <Target className="h-4 w-4 text-muted-foreground shrink-0" strokeWidth={2.5} />
+                    <span className="font-mono font-bold text-sm text-foreground tracking-wide">
+                      MODEL POST-MORTEM
+                    </span>
+                  </div>
+                  <div
+                    className={`flex items-center gap-1.5 px-2 py-1 rounded-md border ${
+                      correct
+                        ? 'border-green-500/40 bg-green-500/10'
+                        : 'border-destructive/40 bg-destructive/10'
+                    }`}
+                    data-testid="pill-post-mortem-status"
+                  >
+                    {correct
+                      ? <Check className="h-3 w-3 text-green-500 shrink-0" strokeWidth={3} />
+                      : <X className="h-3 w-3 text-destructive shrink-0" strokeWidth={3} />
+                    }
+                    <span className={`font-mono text-[10px] font-bold tracking-widest ${
+                      correct ? 'text-green-500' : 'text-destructive'
+                    }`}>
+                      {correct ? 'CORRECT' : 'INCORRECT'}
+                    </span>
+                  </div>
                 </div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      )}
+                <FormattedAnalysis
+                  text={postMortemExpanded ? full : lead}
+                  className="text-sm font-mono text-muted-foreground leading-relaxed"
+                />
+                {hasMore && (
+                  <button
+                    onClick={() => setPostMortemExpanded(v => !v)}
+                    className="mt-3 flex items-center gap-1 font-mono text-[10px] tracking-widest text-muted-foreground hover-elevate active-elevate-2"
+                    data-testid="button-toggle-post-mortem"
+                  >
+                    {postMortemExpanded ? (
+                      <>COLLAPSE <ChevronUp className="h-3 w-3" /></>
+                    ) : (
+                      <>READ MORE <ChevronDown className="h-3 w-3" /></>
+                    )}
+                  </button>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })()}
       {userResult && (
         <Card>
           <CardContent className="pt-5 space-y-3">

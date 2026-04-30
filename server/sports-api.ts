@@ -2080,7 +2080,9 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
           : undefined;
       } catch (error) {
         console.error("[AUTO-GRADE] Failed to generate post-mortem:", error);
-        postMortemAnalysis = "The Machine's analysis system encountered an error while processing this result.";
+        // Leave undefined → stored as NULL → UI hides the panel cleanly
+        // and the nightly backfill script can pick this row up on the next run.
+        postMortemAnalysis = undefined;
       }
     }
 
