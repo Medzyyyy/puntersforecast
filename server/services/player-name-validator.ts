@@ -92,6 +92,42 @@ const STOPWORDS = new Set<string>([
 ]);
 
 /**
+ * Sentence-starter words that get capitalised at the start of a clause and
+ * end up concatenated with a real player name by the greedy NAME_PATTERN.
+ *
+ * Without this strip, sentences like "If Nickeil Alexander-Walker plays" get
+ * captured as the candidate "If Nickeil Alexander-Walker", which is not in
+ * the verified pool → flagged unknown → real player content gets stripped.
+ *
+ * Distinct from STOPWORDS because these tokens are ONLY filtered when they
+ * appear as the FIRST token of a multi-token candidate (after possessive
+ * strip). They can legitimately appear elsewhere in proper names.
+ */
+const LEADING_NON_NAME_TOKENS = new Set<string>([
+  // Conditionals / temporals / discourse markers
+  "If", "When", "While", "Since", "After", "Before", "Although", "Though",
+  "Because", "By", "With", "Without", "During", "Despite", "However",
+  "Whereas", "Whether", "Unless", "Until", "Where", "Whenever",
+  "Now", "Then", "Once", "Here", "There", "And", "But", "Or", "So",
+  "Yet", "Plus", "Also", "Still", "Even", "Just", "Only", "Soon",
+  "Today", "Tonight", "Tomorrow", "Yesterday", "Recently", "Currently",
+  "Meanwhile", "Furthermore", "Moreover", "Additionally", "Conversely",
+  // Pronouns & determiners that can lead a sentence
+  "The", "Their", "His", "Her", "These", "Those", "This", "That",
+  "He", "She", "They", "Them", "It", "Its", "Our", "Your", "My",
+  // Comparative / qualifier leads
+  "More", "Less", "Most", "Least", "Better", "Worse", "Best", "Worst",
+  "Both", "Either", "Neither", "Each", "Every", "All", "Some", "Any",
+  // Modal-style sentence leads
+  "Can", "Could", "Should", "Would", "Will", "May", "Might", "Must",
+  "Has", "Have", "Had", "Is", "Are", "Was", "Were", "Be", "Been",
+  "Do", "Does", "Did",
+  // Common framing words
+  "Look", "Watch", "Note", "Notice", "Consider", "Given", "Assuming",
+  "According", "Based", "Following", "Heading", "Coming",
+]);
+
+/**
  * Some sport prose capitalises adjectives at the start of a sentence.
  * Strip leading sentence-start words (already filtered as STOPWORDS)
  * but also recognise that single-word capitalised tokens are NEVER a
@@ -339,18 +375,37 @@ export function extractCandidateNames(text: string): string[] {
     NAME_PATTERN.lastIndex = 0;
     while ((m = NAME_PATTERN.exec(rawLine)) !== null) {
       let candidate = m[1].trim();
+      const matchStart = m.index;
+      // A candidate sits at "sentence start" if the chars immediately before
+      // it are sentence boundary chars (start-of-line, period, colon,
+      // newline) optionally followed by spaces. We only strip ambiguous
+      // leading words like "Will", "May", "By", "If" when they're at
+      // sentence start — mid-sentence they could legitimately be a first
+      // name ("Will Barton", "May Mendez") and stripping would corrupt
+      // valid candidates.
+      const before = rawLine.slice(0, matchStart);
+      const atSentenceStart = /(^|[.!?:\n])\s*$/.test(before);
+
       // Strip leading possessive tokens like "Lakers'" or "Rockets'" so phrases
       // like "the Lakers' LeBron James" yield the player name "LeBron James"
       // (which matches the roster) instead of the un-lookupable 3-token blob
       // "Lakers' LeBron James" — that mismatch was causing the validator to
       // strip real player names and produce "a key player James" prose.
+      //
+      // Then, ONLY when the candidate is at sentence start, strip leading
+      // sentence-starter / non-name tokens like "If", "When", "By", "The",
+      // "Their" so sentences like "If Nickeil Alexander-Walker plays"
+      // yield "Nickeil Alexander-Walker" instead of the un-lookupable
+      // "If Nickeil Alexander-Walker" — that mismatch was causing real
+      // player content to be stripped as "unknown".
       while (true) {
         const tokens = candidate.split(/\s+/);
         if (tokens.length < 2) break;
         const first = tokens[0];
-        // Possessive: ends with straight or curly apostrophe, optionally
-        // followed by an "s" (e.g. "Lakers'", "Rockets'", "James's").
-        if (!/['’]s?$/.test(first)) break;
+        const isPossessive = /['’]s?$/.test(first);
+        const isLeadingNonName =
+          atSentenceStart && LEADING_NON_NAME_TOKENS.has(first);
+        if (!isPossessive && !isLeadingNonName) break;
         candidate = tokens.slice(1).join(" ");
       }
       if (!candidate.includes(" ")) continue; // require at least 2 tokens
@@ -375,6 +430,94 @@ export function extractCandidateNames(text: string): string[] {
  * sentence explicitly names the opposing team within a small window around
  * the player's name. This avoids false positives from generic narrative.
  */
+/**
+ * Words that, when paired with a team name immediately before a player name,
+ * constitute team attribution. e.g. "Hawks guard Brunson", "Atlanta star
+ * Brunson". Kept tight to avoid false positives from generic narrative.
+ */
+const TEAM_ROLE_WORDS = new Set<string>([
+  "guard", "guards", "forward", "forwards", "center", "centers",
+  "player", "players", "star", "stars", "starter", "starters",
+  "rookie", "rookies", "veteran", "veterans", "captain", "captains",
+  "pitcher", "pitchers", "hitter", "hitters", "batter", "batters",
+  "catcher", "catchers", "fielder", "fielders", "outfielder", "outfielders",
+  "infielder", "infielders", "reliever", "relievers", "closer", "closers",
+  "ace", "slugger", "sluggers",
+  "striker", "strikers", "midfielder", "midfielders", "defender", "defenders",
+  "goalkeeper", "goalkeepers", "keeper", "keepers", "winger", "wingers",
+  "quarterback", "quarterbacks", "qb", "running", "back", "backs",
+  "receiver", "receivers", "tight", "end", "ends", "linebacker",
+  "linebackers", "safety", "safeties", "cornerback", "cornerbacks",
+  "kicker", "kickers", "punter", "punters",
+  "rusher", "rushers", "ruckman", "rover", "rovers",
+]);
+
+/**
+ * Detect explicit attribution of a player to the OTHER team via possessive,
+ * role, or post-name "of/for the team" patterns. Conservative by design:
+ * matchup descriptions like "Brunson must defend the Hawks' guards" do NOT
+ * flag, because that's not attributing Brunson to Atlanta — it's describing
+ * who he plays against.
+ */
+function isWrongTeamAttributed(
+  text: string,
+  playerName: string,
+  otherTeamName: string,
+): boolean {
+  if (!text || !playerName || !otherTeamName) return false;
+  const otherWords = otherTeamName.split(/\s+/).filter(Boolean);
+  // Use the LAST word (e.g. "Hawks", "Knicks") for matching since it's the
+  // most distinctive token. The full team name also matches via inclusion.
+  const otherLast = (otherWords[otherWords.length - 1] || otherTeamName)
+    .toLowerCase();
+  if (otherLast.length < 3) return false;
+
+  const lower = text.toLowerCase();
+  const playerLower = playerName.toLowerCase();
+  let from = 0;
+  while (true) {
+    const idx = lower.indexOf(playerLower, from);
+    if (idx < 0) break;
+    from = idx + playerLower.length;
+
+    // Window: ~30 chars before the player name and ~30 chars after.
+    const before = lower.slice(Math.max(0, idx - 30), idx);
+    const after = lower.slice(from, Math.min(lower.length, from + 30));
+
+    // 1. Possessive before: "hawks' brunson", "atlanta's brunson"
+    //    (allow optional adjective between team possessive and name, e.g.
+    //    "hawks' star brunson" — but the role-word path also catches that)
+    const possessiveBeforeRe = new RegExp(
+      `\\b${escapeRe(otherLast)}['’]s?\\s+(?:[a-z]+\\s+){0,2}$`,
+      "i",
+    );
+    if (possessiveBeforeRe.test(before)) return true;
+
+    // 2. Role before: "hawks guard brunson", "atlanta forward brunson"
+    //    Match "(other team word) (role word) " ending right before name.
+    const roleBeforeRe = new RegExp(
+      `\\b${escapeRe(otherLast)}\\s+([a-z]+)\\s+$`,
+      "i",
+    );
+    const roleMatch = before.match(roleBeforeRe);
+    if (roleMatch && TEAM_ROLE_WORDS.has(roleMatch[1].toLowerCase())) {
+      return true;
+    }
+
+    // 3. After-of: "brunson of the hawks", "brunson for atlanta"
+    const afterOfRe = new RegExp(
+      `^\\s*(?:of|for|with|playing for|signed with)\\s+(?:the\\s+)?${escapeRe(otherLast)}\\b`,
+      "i",
+    );
+    if (afterOfRe.test(after)) return true;
+  }
+  return false;
+}
+
+function escapeRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 /**
  * Pull every occurrence of a (case-insensitive) literal name out of the text,
  * returning the surrounding sentence for each occurrence. Sentence boundary
@@ -526,31 +669,31 @@ export function validateNames(
       continue;
     }
 
-    // Wrong-team: name is known. Check EVERY occurrence's surrounding
-    // sentence for an explicit reference to the OTHER team. Previously this
-    // only checked the first occurrence (via indexOf), which let a later
-    // wrong-team mention slip through silently. Now any single bad mention
-    // is enough to flag the candidate.
+    // Wrong-team: name is known. Flag ONLY when the surrounding text
+    // ATTRIBUTES the player to the other team, not merely when the other
+    // team is mentioned in the same sentence.
+    //
+    // The previous "mentions other team and not own team" rule was too
+    // aggressive — sentences like "Brunson will need to defend the Hawks'
+    // guards tonight" would flag Brunson (NYK) as wrong-team because the
+    // sentence mentioned Hawks but not Knicks. Result: legit player
+    // analysis gets stripped, leaving generic team-stat platitudes.
+    //
+    // The new rule requires one of these explicit attribution patterns
+    // around the player name:
+    //   1. POSSESSIVE BEFORE: "the Hawks' Brunson", "Atlanta's Brunson"
+    //      → "(other-team-word)['s] (player)" within ~25 chars before
+    //   2. ROLE BEFORE:        "Hawks guard Brunson", "Atlanta star Brunson"
+    //      → "(other-team-word) (role-word) (player)" within ~25 chars
+    //   3. AFTER-OF:           "Brunson of the Hawks", "Brunson for Atlanta"
+    //      → "(player) (of|for|with) (the )?(other-team-word)" within ~30 chars
     const attributedTeam = hit.teamName;
     const otherTeam =
       attributedTeam === homeTeamName ? awayTeamName :
       attributedTeam === awayTeamName ? homeTeamName : null;
     if (!otherTeam) continue;
 
-    const otherLastWord = otherTeam.split(/\s+/).pop() ?? otherTeam;
-    const ownLastWord = attributedTeam.split(/\s+/).pop() ?? attributedTeam;
-    const sentences = findOccurrencesWithSentences(text, candidate);
-    let wrongTeamHit = false;
-    for (const sentence of sentences) {
-      const lower = sentence.toLowerCase();
-      const mentionsOther = lower.includes(otherLastWord.toLowerCase());
-      const mentionsOwn = lower.includes(ownLastWord.toLowerCase());
-      if (mentionsOther && !mentionsOwn) {
-        wrongTeamHit = true;
-        break;
-      }
-    }
-    if (wrongTeamHit) {
+    if (isWrongTeamAttributed(text, candidate, otherTeam)) {
       violations.push({
         playerName: candidate,
         kind: "wrong_team",
