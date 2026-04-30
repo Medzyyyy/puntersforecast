@@ -212,6 +212,37 @@ export function buildKnownPlayerMap(input: BuildKnownSetInput): Map<string, Know
  */
 const NAME_PATTERN = /\b([A-Z][A-Za-z'’.-]+(?:\s+(?:de|van|der|del|da|di|le|la|el)\s+)?(?:\s+[A-Z][A-Za-z'’.-]+){1,3})\b/g;
 
+/**
+ * Single-token capitalised word that COULD be a surname-only player reference.
+ * Examples: "Embiid", "Curry", "Doncic", "O'Neal", "Towns".
+ * Filtered downstream against stopwords + team words + verb context.
+ */
+const SURNAME_TOKEN_PATTERN = /\b([A-Z][a-zA-ZÀ-ÿ'’\-]{2,})\b/g;
+
+/**
+ * Verbs / state words that strongly indicate the preceding capitalised token
+ * is a player reference (not a city, brand, or month). When one of these
+ * appears within ~25 chars after a surname-shaped token, we treat the token
+ * as a real player mention and require it to be in the verified pool.
+ */
+const PLAYER_CONTEXT_AFTER_RE = new RegExp(
+  // NOTE: every segment must use String.raw — plain template literals
+  // mangle `\b` (becomes backspace) and silently break the word boundary.
+  String.raw`^\s*(` +
+  // shooting / scoring / passing
+  String.raw`scored|scores|scoring|averages?|averaged|leads|led|leading|drained|drilled|sank|fired|dropped|dropping|notched|tallied|posted|recorded|finished|knocked|made|netted|netting|hit|homered|struck|threw|pitched|saved|saves|blocking|blocked|blocks|denied|stopped|allowed|conceded|created|forced|stole|dominated|controlled|carried|caught|received|intercepted|fumbled|kicked|headed|tapped|curled|parried|grabbed|dished|rushed|rushing|passing|sets?|set up|put up|hit for` +
+  // health / availability — leading word of the next phrase
+  String.raw`|is\s+(?:out|active|inactive|questionable|doubtful|expected|listed|set|likely|unlikely|day-to-day|sidelined|cleared|back|playing|starting|ruled|listed)|was\s+(?:out|injured|sidelined|listed|ruled|cleared|back|absent)|missed|injured|sidelined|started|sat|absent|returned|came\s+off|will\s+(?:play|miss|start)|won['’]t\s+(?:play|start)` +
+  String.raw`)\b`,
+  "i",
+);
+
+/**
+ * Possessive followed by a stat-shaped word. e.g. "Curry's 28 PPG",
+ * "Embiid's defensive rebounding", "Mahomes's 350 yards".
+ */
+const PLAYER_POSSESSIVE_AFTER_RE = /^['’]s\s+(?:\d+|defensive|offensive|scoring|shooting|passing|rushing|receiving|rebounding|playmaking|paint|three-point|3-point|perimeter|interior|elite|hot|cold|recent|career|season|game|matchup|injury|absence|return|status|availability|presence|impact|role|minutes|usage|efficiency|ability|range|touch|stroke|handle|burst|speed|height|reach|finish|finishing|blocking|defence|defense)/i;
+
 export function extractCandidateNames(text: string): string[] {
   if (!text) return [];
   const out = new Set<string>();
@@ -273,6 +304,94 @@ export function extractCandidateNames(text: string): string[] {
  * sentence explicitly names the opposing team within a small window around
  * the player's name. This avoids false positives from generic narrative.
  */
+/**
+ * Pull every occurrence of a (case-insensitive) literal name out of the text,
+ * returning the surrounding sentence for each occurrence. Sentence boundary
+ * is the nearest `.` or newline on either side. Used by wrong-team detection
+ * so a name that's correct on first mention but wrong-team-attributed on a
+ * later mention is still caught.
+ */
+function findOccurrencesWithSentences(text: string, literal: string): string[] {
+  if (!literal) return [];
+  const lower = text.toLowerCase();
+  const lit = literal.toLowerCase();
+  const sentences: string[] = [];
+  let from = 0;
+  while (true) {
+    const idx = lower.indexOf(lit, from);
+    if (idx < 0) break;
+    const sentenceStart = Math.max(
+      text.lastIndexOf(".", idx) + 1,
+      text.lastIndexOf("\n", idx) + 1,
+      0,
+    );
+    const dot = text.indexOf(".", idx);
+    const nl = text.indexOf("\n", idx);
+    const candidates = [dot, nl].filter((n) => n >= 0);
+    const sentenceEnd = candidates.length > 0 ? Math.min(...candidates) : text.length;
+    sentences.push(text.slice(sentenceStart, sentenceEnd));
+    from = idx + lit.length;
+  }
+  return sentences;
+}
+
+/**
+ * Surname-only second pass. Scans single capitalised tokens that look like
+ * surnames, in narrative lines only (skips bullet/metric rows). A token is
+ * flagged as a violation only when:
+ *   1. it is NOT in the verified pool's surname set, AND
+ *   2. it is NOT a stopword, team token, or month/day token, AND
+ *   3. it appears in a player-action context (followed by a stat verb,
+ *      health-state phrase, or possessive-stat pattern within ~30 chars).
+ *
+ * The context check is what stops false positives like "Boston" / "Friday".
+ */
+function extractSurnameOnlyMentions(
+  text: string,
+  poolSurnames: Set<string>,
+  fullNamesAlreadyCaught: Set<string>,
+  dynamicStop: Set<string>,
+): string[] {
+  if (!text) return [];
+  const out = new Set<string>();
+  for (const rawLine of text.split(/\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    if (/^[-•*]\s+[^:\n]{1,80}:\s+\S/.test(trimmed)) continue;
+
+    let m: RegExpExecArray | null;
+    SURNAME_TOKEN_PATTERN.lastIndex = 0;
+    while ((m = SURNAME_TOKEN_PATTERN.exec(rawLine)) !== null) {
+      const token = m[1].trim();
+      if (!token) continue;
+      if (STOPWORDS.has(token)) continue;
+      const norm = normalise(token);
+      if (!norm || norm.length < 4) continue;
+      if (dynamicStop.has(norm)) continue;
+      // Skip if this token already appears as part of a full-name candidate
+      // we caught (and validated) in pass 1 — avoids double-flagging the
+      // surname half of a "Joel Embiid" mention.
+      let inFull = false;
+      for (const full of fullNamesAlreadyCaught) {
+        if (full.includes(" " + norm) || full.startsWith(norm + " ")) {
+          inFull = true;
+          break;
+        }
+      }
+      if (inFull) continue;
+      // Pool surnames are allowed even surname-only; a "Curry" in narrative
+      // when "Stephen Curry" is in the pool is fine.
+      if (poolSurnames.has(norm)) continue;
+      // Player-action context check: examine the next ~30 chars.
+      const after = rawLine.slice(m.index + token.length, m.index + token.length + 40);
+      const isPlayerContext = PLAYER_CONTEXT_AFTER_RE.test(after) || PLAYER_POSSESSIVE_AFTER_RE.test(after);
+      if (!isPlayerContext) continue;
+      out.add(token);
+    }
+  }
+  return Array.from(out);
+}
+
 export function validateNames(
   text: string,
   known: Map<string, KnownPlayer>,
@@ -296,10 +415,15 @@ export function validateNames(
     }
   }
 
+  // Track which full-name candidates we processed so the surname-only pass
+  // doesn't re-flag the surname half of a known full name.
+  const fullNameKeysSeen = new Set<string>();
+
   for (const candidate of candidates) {
     const key = normalise(candidate);
     if (seen.has(key)) continue;
     seen.add(key);
+    fullNameKeysSeen.add(key);
 
     const hit = known.get(key);
     if (!hit) {
@@ -331,40 +455,62 @@ export function validateNames(
       continue;
     }
 
-    // Wrong-team: name is known. Check the sentence around it for an
-    // explicit reference to the OTHER team.
+    // Wrong-team: name is known. Check EVERY occurrence's surrounding
+    // sentence for an explicit reference to the OTHER team. Previously this
+    // only checked the first occurrence (via indexOf), which let a later
+    // wrong-team mention slip through silently. Now any single bad mention
+    // is enough to flag the candidate.
     const attributedTeam = hit.teamName;
     const otherTeam =
       attributedTeam === homeTeamName ? awayTeamName :
       attributedTeam === awayTeamName ? homeTeamName : null;
     if (!otherTeam) continue;
 
-    const idx = text.toLowerCase().indexOf(candidate.toLowerCase());
-    if (idx < 0) continue;
-    const sentenceStart = Math.max(
-      text.lastIndexOf(".", idx) + 1,
-      text.lastIndexOf("\n", idx) + 1,
-      0,
-    );
-    const sentenceEnd = (() => {
-      const nextDot = text.indexOf(".", idx);
-      const nextNewline = text.indexOf("\n", idx);
-      const candidates = [nextDot, nextNewline].filter((n) => n >= 0);
-      return candidates.length > 0 ? Math.min(...candidates) : text.length;
-    })();
-    const sentence = text.slice(sentenceStart, sentenceEnd);
-
     const otherLastWord = otherTeam.split(/\s+/).pop() ?? otherTeam;
     const ownLastWord = attributedTeam.split(/\s+/).pop() ?? attributedTeam;
-    const mentionsOther = sentence.toLowerCase().includes(otherLastWord.toLowerCase());
-    const mentionsOwn = sentence.toLowerCase().includes(ownLastWord.toLowerCase());
-    if (mentionsOther && !mentionsOwn) {
+    const sentences = findOccurrencesWithSentences(text, candidate);
+    let wrongTeamHit = false;
+    for (const sentence of sentences) {
+      const lower = sentence.toLowerCase();
+      const mentionsOther = lower.includes(otherLastWord.toLowerCase());
+      const mentionsOwn = lower.includes(ownLastWord.toLowerCase());
+      if (mentionsOther && !mentionsOwn) {
+        wrongTeamHit = true;
+        break;
+      }
+    }
+    if (wrongTeamHit) {
       violations.push({
         playerName: candidate,
         kind: "wrong_team",
         note: `Attributed to ${otherTeam} in the analysis but actually plays for ${attributedTeam}.`,
       });
     }
+  }
+
+  // SURNAME-ONLY SECOND PASS. The 2-token NAME_PATTERN can't catch
+  // "Embiid scored 30" or "Curry's 28 PPG" — single-token references
+  // bypass the full-name regex. Run a focused second pass that only flags
+  // un-pooled surnames in player-action context. Pool surnames are allowed.
+  const poolSurnames = new Set<string>();
+  for (const kp of known.values()) {
+    const tokens = normalise(kp.name).split(" ").filter(Boolean);
+    if (tokens.length === 0) continue;
+    const last = tokens[tokens.length - 1];
+    if (last.length >= 3) poolSurnames.add(last);
+  }
+  const surnameViolations = extractSurnameOnlyMentions(
+    text,
+    poolSurnames,
+    fullNameKeysSeen,
+    dynamicStop,
+  );
+  for (const surname of surnameViolations) {
+    violations.push({
+      playerName: surname,
+      kind: "unknown",
+      note: "Surname-only reference; the surname does not match any player in the verified pool.",
+    });
   }
 
   return violations;
