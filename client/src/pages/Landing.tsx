@@ -60,8 +60,8 @@ export default function Landing() {
           </h1>
 
           <p className="font-mono text-sm sm:text-base text-muted-foreground max-w-md leading-relaxed">
-            Daily AI predictions across NBA, EPL, NFL, MLB and AFL.
-            Agree or disagree. Build streaks. Climb the ranks.
+            Daily model forecasts across NBA, EPL, NFL, MLB and AFL.
+            Cast your own — agree or disagree. Build streaks. Climb the ranks.
           </p>
 
           <div className="flex items-center gap-3 flex-wrap">
@@ -79,7 +79,7 @@ export default function Landing() {
           <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
             <Target className="w-3 h-3 text-muted-foreground" />
             <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">
-              MACHINE PERFORMANCE
+              MODEL PERFORMANCE
             </span>
             <span className="ml-auto font-mono text-[9px] text-muted-foreground/50 tracking-widest">
               LIVE
@@ -235,18 +235,18 @@ export default function Landing() {
             {[
               {
                 num: "01",
-                title: "DAILY PREDICTIONS",
-                desc: "The Machine analyses upcoming games and posts picks every day. Agree or disagree — every vote is tracked.",
+                title: "DAILY FORECASTS",
+                desc: "The model publishes a forecast for every upcoming game. Cast your own — agree or disagree — and your accuracy is tracked alongside it.",
               },
               {
                 num: "02",
                 title: "RANK UP",
-                desc: "Win stars. Build streaks. Progress from Rookie to Oracle through consistent prediction accuracy.",
+                desc: "Win stars. Build streaks. Progress from Rookie to Oracle through consistent forecast accuracy.",
               },
               {
                 num: "03",
                 title: "COMPETE",
-                desc: "Climb weekly and monthly leaderboards. Challenge The Machine's track record with your own.",
+                desc: "Climb weekly and monthly leaderboards. Build your own forecasting track record alongside the model's.",
               },
             ].map((item) => (
               <div

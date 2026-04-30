@@ -115,8 +115,8 @@ function HowItWorksBanner({ onDismiss }: { onDismiss: () => void }) {
               <div className="flex items-start gap-2">
                 <ThumbsUp className="w-4 h-4 text-muted-foreground flex-shrink-0 mt-0.5" />
                 <div>
-                  <div className="font-mono text-xs font-bold">AGREE OR FADE</div>
-                  <div className="font-mono text-xs text-muted-foreground">Ride with The Machine — or fade its pick — on every match</div>
+                  <div className="font-mono text-xs font-bold">AGREE OR DISAGREE</div>
+                  <div className="font-mono text-xs text-muted-foreground">Cast your own forecast on every match — agree or disagree with the model</div>
                 </div>
               </div>
               <div className="flex items-start gap-2">
@@ -153,7 +153,7 @@ function HowItWorksBanner({ onDismiss }: { onDismiss: () => void }) {
 export default function Home() {
   usePageMeta(
     "PuntersForecast — Daily AI Sports Predictions",
-    "The Machine picks daily winners across NBA, EPL, NFL, MLB, AFL, NHL and NRL. Agree or disagree — earn stars and climb the leaderboard.",
+    "Daily model forecasts across NBA, EPL, NFL, MLB, AFL, NHL and NRL. Agree or disagree — track your forecast accuracy against the model and climb the leaderboard.",
     "/"
   );
   const { isPremium, isAdmin, isModerator } = useAuth();
@@ -241,7 +241,7 @@ export default function Home() {
               TODAY'S FORECAST
             </h1>
             <p className="font-mono text-[10px] sm:text-xs text-muted-foreground">
-              The Machine's forecast for the next 12–48 hours. Tap any match to drill in.
+              The model's forecast for the next 12–48 hours. Tap any match to drill in.
             </p>
           </div>
           {!slateLoading && matches.length > 0 && (

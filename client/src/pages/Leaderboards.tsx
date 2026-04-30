@@ -116,7 +116,7 @@ function WeeklyCompetition() {
               <div className="text-center py-2">
                 <div className="text-xs font-mono text-blue-500 font-bold mb-2">NOT RANKED YET</div>
                 <p className="text-xs sm:text-sm font-mono text-muted-foreground">
-                  Make your first prediction to join the weekly competition!
+                  Cast your first forecast to join the weekly competition!
                 </p>
               </div>
             )}
@@ -199,7 +199,7 @@ function MonthlyCompetition() {
               <div className="text-center py-2">
                 <div className="text-xs font-mono text-purple-500 font-bold mb-2">NOT RANKED YET</div>
                 <p className="text-xs sm:text-sm font-mono text-muted-foreground">
-                  Make your first prediction to join the monthly competition!
+                  Cast your first forecast to join the monthly competition!
                 </p>
               </div>
             )}
@@ -437,7 +437,7 @@ export default function Leaderboards() {
               Stars
             </TabsTrigger>
             <TabsTrigger value="ai_slayers" data-testid="tab-slayers" className="text-[11px]">
-              AI Slayers
+              Edge vs Model
             </TabsTrigger>
             <TabsTrigger value="streak_kings" data-testid="tab-streaks" className="text-[11px]">
               Streak Kings

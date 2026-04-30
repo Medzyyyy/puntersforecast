@@ -164,7 +164,7 @@ export default function Signup() {
         <CardHeader>
           <CardTitle className="text-2xl font-mono">Create Account</CardTitle>
           <CardDescription className="font-mono">
-            Join PuntersForecast and challenge The Machine
+            Join PuntersForecast and forecast alongside the model
           </CardDescription>
         </CardHeader>
         <CardContent>

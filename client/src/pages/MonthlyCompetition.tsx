@@ -90,7 +90,7 @@ export default function MonthlyCompetition() {
           Monthly Competition
         </h1>
         <p className="text-muted-foreground font-mono text-sm">
-          Crown badge for the most stars each month
+          Crown badge for the top forecaster each month — most stars wins
         </p>
       </div>
 
@@ -279,9 +279,10 @@ export default function MonthlyCompetition() {
           <div className="mt-6 p-4 border border-border/50 bg-card/30 font-mono text-sm text-muted-foreground">
             <p className="mb-2 font-bold text-foreground">How it works:</p>
             <ul className="space-y-1">
-              <li>• Monthly competition runs from 1st to last day of each month (ET timezone)</li>
-              <li>• Winner is automatically captured on last day of month at 11:59 PM</li>
-              <li>• #1 player on the monthly leaderboard earns Crown Badge</li>
+              <li>• Forecast alongside the model all month — agree or disagree on every match</li>
+              <li>• Monthly window runs from 1st to last day of each month (ET timezone)</li>
+              <li>• Winner is automatically captured on the last day of the month at 11:59 PM</li>
+              <li>• Top forecaster on the monthly leaderboard earns the Crown Badge</li>
               <li>• Badge displayed on profile, chat, and leaderboards until dethroned</li>
             </ul>
           </div>

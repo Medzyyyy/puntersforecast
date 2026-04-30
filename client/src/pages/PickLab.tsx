@@ -180,7 +180,7 @@ export default function PickLab() {
               PICK LAB
             </h1>
             <p className="text-sm font-mono text-muted-foreground">
-              REACT TO AI PREDICTIONS - TRACK YOUR ACCURACY
+              FORECAST ALONGSIDE THE MODEL — TRACK YOUR ACCURACY
             </p>
           </div>
           
@@ -189,7 +189,7 @@ export default function PickLab() {
               SIGN IN TO TRACK YOUR REACTIONS
             </div>
             <p className="text-sm text-muted-foreground font-mono">
-              Agree or disagree with AI predictions and see if you can beat the machine.
+              Cast your own forecast on every match — agree or disagree with the model — and track your accuracy against it.
             </p>
           </div>
 
@@ -278,7 +278,7 @@ export default function PickLab() {
                 {vsAiDiff > 0 ? '+' : ''}{vsAiDiff.toFixed(1)}%
               </div>
               <div className="text-xs text-muted-foreground">
-                {vsAiDiff > 0 ? "Beating the AI!" : `AI: ${aiAccuracy}%`}
+                {vsAiDiff > 0 ? "Ahead of the model" : `Model: ${aiAccuracy}%`}
               </div>
             </div>
             
@@ -295,7 +295,7 @@ export default function PickLab() {
           </div>
 
           <div className="text-xs text-muted-foreground pt-3 border-t border-foreground/30">
-            Total reactions: {pickLab?.stats.totalReactions || 0} | Machine Slayer Count: {pickLab?.stats.winsVsMachine || 0}
+            Total forecasts: {pickLab?.stats.totalReactions || 0} | Calls beating the model: {pickLab?.stats.winsVsMachine || 0}
           </div>
         </div>
 
@@ -533,8 +533,8 @@ export default function PickLab() {
 
         {/* Footer */}
         <div className="border border-foreground/50 p-4 text-xs text-muted-foreground">
-          <div>React to AI predictions with AGREE/DISAGREE | Track your accuracy vs the machine</div>
-          <div className="mt-1">Reactions graded when games finish | Minimum 10 graded picks for leaderboard</div>
+          <div>Cast your forecast on each model prediction with AGREE/DISAGREE | Track your accuracy against the model</div>
+          <div className="mt-1">Forecasts graded when games finish | Minimum 10 graded calls for leaderboard</div>
         </div>
       </div>
     </div>

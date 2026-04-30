@@ -77,7 +77,7 @@ export default function CompetitionModal() {
                 <div className="flex gap-3">
                   <span className="text-yellow-500 font-bold shrink-0">1.</span>
                   <div>
-                    <span className="font-bold text-foreground">Simple Binary Choice:</span> AGREE or DISAGREE with The Machine. Either way: correct pick = +1★, wrong pick = 0★. Everyone plays by the same rules.
+                    <span className="font-bold text-foreground">Simple Binary Choice:</span> AGREE or DISAGREE with the model's forecast on each match. Either way: correct call = +1★, wrong call = 0★. Everyone plays by the same rules.
                   </div>
                 </div>
                 <div className="flex gap-3">
@@ -104,10 +104,10 @@ export default function CompetitionModal() {
             {/* Call to Action */}
             <div className="p-4 border border-yellow-500/30 bg-yellow-500/10 text-center">
               <p className="text-foreground font-bold mb-2">
-                START PREDICTING TO CLIMB THE LEADERBOARD
+                START FORECASTING TO CLIMB THE LEADERBOARD
               </p>
               <p className="text-sm text-muted-foreground">
-                The competition is live. Every prediction counts.
+                The competition is live. Every forecast counts.
               </p>
             </div>
 

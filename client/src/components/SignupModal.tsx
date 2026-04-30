@@ -156,7 +156,7 @@ export function SignupModal() {
             <DialogHeader>
               <DialogTitle className="font-mono text-2xl">Create Account</DialogTitle>
               <DialogDescription className="font-mono">
-                Join PuntersForecast and challenge The Machine
+                Join PuntersForecast and forecast alongside the model
               </DialogDescription>
             </DialogHeader>
 
