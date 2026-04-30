@@ -3138,15 +3138,16 @@ ${awayPoolPlayers.length > 0 ? awayPoolPlayers.map(formatPoolEntry).join("\n") :
 2. Surname-only references count too — "Embiid" is treated as identical to "Joel Embiid". If the surname's full name is NOT in the pool, do NOT use the surname either.
 3. Your training data about which player is on which team is OUTDATED and OFTEN WRONG. Trust the pool above over your memory — even when you are confident.
 4. Players appear under exactly ONE team in the pool. Never attribute a pooled player to the other side.
-5. To reference an un-pooled player, use a GENERIC phrase only ("their starting forward", "their leading scorer", "their ace pitcher", "a key starter").
-6. The validator runs AFTER you finish. Sentences that mention an un-pooled name are deleted entirely — your remaining text must still read cleanly. When in doubt, prefer a generic reference over a specific name you are not certain is in the pool.`
+5. If a player you want to discuss is NOT in the pool, do NOT mention them in any form — neither by name NOR by vague placeholder. The following placeholder phrases are FORBIDDEN as subjects of any stat or narrative claim: "their lead scorer", "their leading scorer", "a key starter", "their key player", "their star", "their star player", "their ace", "their ace pitcher", "their starting forward/guard/center/QB/etc", "their top scorer", "their best player", "their main man", "the team's best [anything]", or any equivalent. These were previously allowed as a workaround; they are now treated as fabricated subjects and the validator will DELETE every sentence using them.
+6. When you cannot back a claim with a verified pool player, switch to TEAM-LEVEL analysis only — pace, offensive/defensive rating, points per game, recent form, head-to-head, schedule density. Do not invent a "lead scorer" or fabricate a stat for a masked subject.
+7. The validator runs AFTER you finish. Sentences that mention an un-pooled name OR a forbidden placeholder phrase are deleted entirely — your remaining text must still read cleanly. When in doubt, write at the team level rather than naming or hinting at a player you cannot verify.`
     : `
 
 === VERIFIED PLAYER POOL: EMPTY ===
 Live roster and injury data were unavailable for this match.
 
-⚠️⚠️⚠️ HARD CONSTRAINT — NO PLAYER NAMES:
-You MUST NOT name any specific player anywhere in your output (analysis, X-factor, rationale, or VERDICT). Use only generic references ("their starting QB", "their ace pitcher", "their leading scorer"). The post-generation validator will delete every sentence that contains a specific player name.`;
+⚠️⚠️⚠️ HARD CONSTRAINT — NO PLAYER NAMES AND NO PLACEHOLDER WORKAROUNDS:
+You MUST NOT name any specific player anywhere in your output (analysis, X-factor, rationale, or VERDICT). You ALSO MUST NOT use vague placeholder phrases as a workaround — phrases like "their lead scorer", "their leading scorer", "a key starter", "their key player", "their star", "their ace", "their starting [position]", "their top scorer", "their best player", or any equivalent are FORBIDDEN as subjects of any stat or narrative claim. The validator will delete every sentence that contains a specific player name OR one of these placeholder phrases. Stick to TEAM-LEVEL analysis only — pace, offensive/defensive rating, points per game, recent form, head-to-head, schedule density, and the predicted score / confidence.`;
   
   // Format ESPN team info (standings, records)
   const espnTeamStatsInfo = (espnHomeTeamInfo || espnAwayTeamInfo) ? `
@@ -3650,9 +3651,10 @@ TASK: Generate a prediction with the following structure:
    - NEVER use "dominate", "comprehensive win", or "walk all over" unless the injury data shows the opponent is missing 10+ PPG — if the analytics show a modest edge, describe a modest edge
 
    FINAL VERIFICATION CHECKLIST — before you submit, you MUST run this check on every player name you wrote:
-   1. For EACH player name appearing anywhere in your VERDICT, Key Metrics, Injuries, Edge, X-Factor, or Rationale sections, locate that exact name in the VERIFIED PLAYER POOL above. If you cannot find it (including surname-only references), REWRITE that sentence to remove the name (use a generic reference like "their starting forward" or "their leading scorer").
+   1. For EACH player name appearing anywhere in your VERDICT, Key Metrics, Injuries, Edge, X-Factor, or Rationale sections, locate that exact name in the VERIFIED PLAYER POOL above. If you cannot find it (including surname-only references), REWRITE that sentence to remove the player from it entirely. Do NOT swap in a placeholder like "their lead scorer", "a key starter", or "their star" — those are also stripped by the validator. Either reference a different verified pool player, or rewrite the sentence at the team level (pace, ratings, recent form, head-to-head).
    2. For EACH player name, verify they are listed under the team you are attributing them to. If you put a player on the wrong team, REWRITE.
    3. Your training data is OUTDATED. The live data above is the only valid source for which player is on which team — never override it from memory.
+   4. Scan your output for forbidden placeholder phrases ("their lead scorer", "their leading scorer", "a key starter", "their key player", "their star", "their ace", "their starting [position]", "their top scorer", "their best player"). REWRITE every sentence containing one of these to use a verified pool name OR pure team-level analysis.
 
 4. RATIONALE: Provide exactly 4 sharp bullet points — each one a decisive reason. Under 100 characters each. Write them like a sharp analyst, not a stat sheet.
 
@@ -4130,7 +4132,7 @@ OFFENDING NAMES: ${violations.map(v => `"${v.playerName}" (${v.note ?? v.kind})`
 VALID PLAYERS FOR THIS GAME (only use names from this list, attributed to the correct team):
 ${validNamesList || "(no roster data available — do not name any specific players)"}
 
-Rewrite the analysis below. Keep the same length, same VERDICT line, same structure, and the same predicted winner. Replace every offending name with either a correct player from the list above OR a generic phrase like "their lead scorer" / "a key starter". Do not introduce any new player names.
+Rewrite the analysis below. Keep the same length, same VERDICT line, same structure, and the same predicted winner. For every offending name, EITHER swap in a correct player from the verified pool above OR rewrite the sentence at the team level (pace, ratings, recent form, head-to-head). Do NOT introduce any new player names. Do NOT use placeholder phrases like "their lead scorer", "their leading scorer", "a key starter", "their key player", "their star", "their ace", or "their starting [position]" — those are stripped by the same validator.
 
 ORIGINAL ANALYSIS:
 ${finalAnalysis}

@@ -18,7 +18,11 @@
 
 import type { InjuryReport } from "./espn-injuries";
 
-export type ViolationKind = "unknown" | "wrong_team" | "named_but_dnp";
+export type ViolationKind =
+  | "unknown"
+  | "wrong_team"
+  | "named_but_dnp"
+  | "vague_placeholder";
 
 export interface PlayerViolation {
   playerName: string;
@@ -242,6 +246,71 @@ const PLAYER_CONTEXT_AFTER_RE = new RegExp(
  * "Embiid's defensive rebounding", "Mahomes's 350 yards".
  */
 const PLAYER_POSSESSIVE_AFTER_RE = /^['’]s\s+(?:\d+|defensive|offensive|scoring|shooting|passing|rushing|receiving|rebounding|playmaking|paint|three-point|3-point|perimeter|interior|elite|hot|cold|recent|career|season|game|matchup|injury|absence|return|status|availability|presence|impact|role|minutes|usage|efficiency|ability|range|touch|stroke|handle|burst|speed|height|reach|finish|finishing|blocking|defence|defense)/i;
+
+/**
+ * Vague-player-placeholder detection.
+ *
+ * Phrases like "their lead scorer is averaging 12.6 rebounds" or
+ * "a key starter is limited due to his injury" are NOT real player references
+ * — they're hallucinations the model generates to claim a stat without
+ * naming a player (so they bypass name-based validation). Stripping them is
+ * essential because they read as confident analysis but are completely
+ * unverifiable.
+ *
+ * The phrase regex matches placeholder noun phrases. We then require it to
+ * appear in a SUBJECT position (followed by a verb / possessive / state
+ * marker) so generic team-context language ("missing key players from their
+ * lineup", "key player availability") is not flagged.
+ */
+const VAGUE_PLACEHOLDER_PHRASE_RE = new RegExp(
+  String.raw`\b(?:their|a|an|the|the\s+team['’]s|opposing\s+team['’]s|opponent['’]s|opposition['’]s)\s+` +
+  String.raw`(?:lead|leading|key|star|starting|ace|top|main|primary|best|number\s+one|no\.?\s*1|all-?star|standout|premier|main\s+man)\s+` +
+  String.raw`(?:scorer|player|starter|forward|guard|center|centre|point\s+guard|shooting\s+guard|small\s+forward|power\s+forward|big\s+man|pitcher|qb|quarterback|running\s+back|wide\s+receiver|wr|cornerback|cb|striker|defender|midfielder|hitter|batter|skater|goalie|goaltender|winger?|wing|shooter|reliever|closer|catcher|fielder|playmaker|finisher|rebounder|defender|attacker|forward)\b`,
+  "i",
+);
+
+/**
+ * Words that, when they immediately follow a vague-placeholder phrase, mark
+ * the phrase as a fabricated player-stat subject. Keep this list narrow to
+ * avoid flagging generic noun-phrase usages.
+ */
+const PLACEHOLDER_SUBJECT_AFTER_RE = new RegExp(
+  String.raw`^['’]s\b|` + // possessive: "their lead scorer's scoring prowess"
+  String.raw`^\s+(?:is|was|has|had|will|won['’]t|can|could|should|may|might|needs?|must|does|did|gets?|got|seems?|appears?|looks?|remains?|stays?|continues?|tends?|figures?|expects?|projects?|profiles?|grades?|stands?|ranks?|leads?|led|leading|averag(?:e|es|ed|ing)|score[ds]?|scoring|put|posted|posts|recorded|records|records|notched|tallies|tallied|shoots?|shot|shooting|drained|drilled|dropped|drops?|hits?|hit\b|netted|nets|missed|misses|sat|sits|started|starts|returned|returns|came\s+off|playing|played|plays|finished|finishes|finishing|carries|carried|threw|throws|rushed|rushing|caught|catches|grabbed|grabs?|dished|blocks?|blocked|saves?|saved|denied|denies|stopped|stops?|allowed|allows?|conceded|stole|steals?|forced|forces?|created|creates?|dominated|dominates?|controlled|controls?|provides?|provided|brings?|brought|adds?|added|gives?|gave|takes?|took|carried|delivers?|delivered|out\b|in\b|due\b|expected|listed|likely|unlikely|cleared|sidelined|injured|questionable|doubtful|day-to-day|active|inactive|ruled|set\b|primed)`,
+  "i",
+);
+
+export function detectVaguePlayerPlaceholders(text: string): PlayerViolation[] {
+  if (!text) return [];
+  const out: PlayerViolation[] = [];
+  const seen = new Set<string>();
+  for (const rawLine of text.split(/\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    // Skip metric-style bullet rows.
+    if (/^[-•*]\s+[^:\n]{1,80}:\s+\S/.test(trimmed)) continue;
+    // Skip our own VERDICT framing line — its structure is constrained and
+    // unlikely to contain free-form player narrative.
+    if (/^\s*VERDICT\s*:/i.test(trimmed)) continue;
+
+    let m: RegExpExecArray | null;
+    const re = new RegExp(VAGUE_PLACEHOLDER_PHRASE_RE.source, "ig");
+    while ((m = re.exec(rawLine)) !== null) {
+      const phrase = m[0];
+      const after = rawLine.slice(m.index + phrase.length, m.index + phrase.length + 60);
+      if (!PLACEHOLDER_SUBJECT_AFTER_RE.test(after)) continue;
+      const key = phrase.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({
+        playerName: phrase,
+        kind: "vague_placeholder",
+        note: "Vague player placeholder phrase used as a stat subject; cannot be verified against the roster.",
+      });
+    }
+  }
+  return out;
+}
 
 export function extractCandidateNames(text: string): string[] {
   if (!text) return [];
@@ -511,6 +580,14 @@ export function validateNames(
       kind: "unknown",
       note: "Surname-only reference; the surname does not match any player in the verified pool.",
     });
+  }
+
+  // VAGUE-PLACEHOLDER PASS. Catches the model's escape hatch: instead of
+  // naming a player it can't verify, it writes "their lead scorer is
+  // averaging 12.6 rebounds" — fabricated stats with a masked subject.
+  // We strip these the same way as un-pooled names.
+  for (const v of detectVaguePlayerPlaceholders(text)) {
+    violations.push(v);
   }
 
   return violations;
