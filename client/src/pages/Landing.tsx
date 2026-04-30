@@ -69,7 +69,7 @@ export default function Landing() {
               <a href="/api/login">GET STARTED</a>
             </Button>
             <Button asChild size="lg" variant="outline" className="font-mono" data-testid="button-todays-picks">
-              <a href="/api/login">TODAY'S PICKS</a>
+              <a href="/api/login">TODAY'S FORECASTS</a>
             </Button>
           </div>
         </div>
