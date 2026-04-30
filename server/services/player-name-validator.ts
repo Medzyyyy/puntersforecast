@@ -371,21 +371,111 @@ export function validateNames(
 }
 
 /**
- * Replace every violation name in `text` with a generic substitute so the
- * analysis is at least readable when the LLM keeps hallucinating after a retry.
+ * Remove unverifiable player references from the analysis text.
+ *
+ * Strategy (in order):
+ * 1. Drop entire sentences containing offending names. This is the cleanest
+ *    fix because substituting "a key player" leaves dangling pronouns
+ *    ("his injury", "limited") that produce horoscope-style filler like
+ *    "if a key starter is limited due to his injury".
+ * 2. Preserve the VERDICT line — it carries the prediction and structural
+ *    framing the rest of the pipeline expects. If it contains an offending
+ *    name, fall back to surgical name substitution + a downstream pronoun
+ *    cleanup so the verdict still reads cleanly.
+ * 3. If sentence-dropping would remove >60% of body text, fall back to the
+ *    legacy substitute behavior so we never ship near-empty analysis.
  */
 export function stripViolations(text: string, violations: PlayerViolation[]): string {
+  if (violations.length === 0) return text;
+
+  const escapedNames = violations.map((v) =>
+    v.playerName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+  );
+  const anyNameRe = new RegExp(
+    `(^|\\W)(${escapedNames.join("|")})(?=$|\\W)`,
+    "i",
+  );
+
+  // Split into lines to keep VERDICT / structural sections intact, then
+  // split each prose line into sentences for surgical removal.
+  const lines = text.split(/\n/);
+  const cleanedLines: string[] = [];
+  let totalSentences = 0;
+  let droppedSentences = 0;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) {
+      cleanedLines.push(line);
+      continue;
+    }
+
+    // Preserve VERDICT line — handle it via name substitution + pronoun
+    // cleanup so the structural marker survives.
+    if (/^\s*VERDICT\s*:/i.test(trimmed)) {
+      cleanedLines.push(substituteAndCleanPronouns(line, escapedNames));
+      continue;
+    }
+
+    // For prose lines, split into sentences and drop any sentence that
+    // mentions an offending name. Sentence boundary = `.` `!` `?` followed
+    // by whitespace or end-of-string.
+    const sentences = line.split(/(?<=[.!?])\s+/);
+    const kept: string[] = [];
+    for (const sent of sentences) {
+      totalSentences += 1;
+      if (anyNameRe.test(sent)) {
+        droppedSentences += 1;
+        continue;
+      }
+      kept.push(sent);
+    }
+    cleanedLines.push(kept.join(" "));
+  }
+
+  let cleaned = cleanedLines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+
+  // Safety net: if we'd be dropping the majority of the analysis, the
+  // original was almost entirely player-driven prose. In that case
+  // substituting "a key player" everywhere produces horoscope filler
+  // ("if a key starter is limited due to his injury") — worse than honest
+  // silence. Replace the body with an explicit, short fallback while
+  // preserving any VERDICT line the original carried.
+  const dropRatio =
+    totalSentences > 0 ? droppedSentences / totalSentences : 0;
+  if (dropRatio > 0.6 || cleaned.length < text.length * 0.3) {
+    const verdictLine = (text.match(/^\s*VERDICT\s*:[^\n]+/im)?.[0] ?? "").trim();
+    const fallbackBody =
+      "Player-specific narrative for this match could not be verified against the live roster, so it has been withheld. The pick above is supported by the team-level analytics, projected score, and confidence — see those for the underlying signal.";
+    cleaned = verdictLine ? `${fallbackBody}\n\n${verdictLine}` : fallbackBody;
+  }
+
+  return cleaned;
+}
+
+/**
+ * Legacy / fallback path: substitute each offending name with "a key player"
+ * AND clean up the pronouns that would otherwise dangle ("his", "her",
+ * "their" referring to the now-anonymous player).
+ */
+function substituteAndCleanPronouns(
+  text: string,
+  escapedNames: string[],
+): string {
   let out = text;
-  for (const v of violations) {
-    // Replace all occurrences with a robust boundary that handles names
-    // ending in punctuation (e.g. "Trae Young Jr.") or apostrophes
-    // ("De'Aaron Fox"). We require a word-char boundary on the LEFT and
-    // either whitespace, punctuation, or end-of-string on the RIGHT —
-    // a plain `\b` on the right fails when the name ends with a
-    // non-word character like `.`.
-    const escaped = v.playerName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  for (const escaped of escapedNames) {
     const re = new RegExp(`(^|\\W)${escaped}(?=$|\\W)`, "g");
     out = out.replace(re, (_match, lead) => `${lead}a key player`);
   }
+  // Within sentences containing "a key player", flatten gendered pronouns
+  // to neutral ones so we don't claim a gender we can't verify.
+  out = out.replace(
+    /(a key player[^.!?]*?)\b(his|her)\b/gi,
+    (_m, head, _pronoun) => `${head}their`,
+  );
+  out = out.replace(
+    /(a key player[^.!?]*?)\b(he|she)\b/gi,
+    (_m, head) => `${head}they`,
+  );
   return out;
 }
