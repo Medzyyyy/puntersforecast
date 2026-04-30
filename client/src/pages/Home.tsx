@@ -289,7 +289,7 @@ export default function Home() {
               <p>Forecasts publish 12–48 hours before each match.</p>
               <div className="flex items-center justify-center gap-2 pt-2 text-base">
                 <Clock className="h-4 w-4" />
-                <span data-testid="text-countdown">Next prediction in: {countdown}</span>
+                <span data-testid="text-countdown">Next forecast in: {countdown}</span>
               </div>
             </div>
             <div className="flex items-center justify-center gap-3 pt-2">

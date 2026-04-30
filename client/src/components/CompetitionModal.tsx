@@ -52,7 +52,7 @@ export default function CompetitionModal() {
               </div>
               <div className="flex items-center gap-2">
                 <Trophy className="w-4 h-4 text-yellow-500" />
-                <span className="text-muted-foreground">Win the trophy badge until next champion is crowned</span>
+                <span className="text-muted-foreground">Top forecaster of the week wins the trophy badge until the next champion is crowned</span>
               </div>
             </div>
 
