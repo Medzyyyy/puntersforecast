@@ -286,7 +286,7 @@ export default function Home() {
                 : `No ${getLeagueLabel(leagueFilter)} plays right now`}
             </div>
             <div className="text-muted-foreground font-mono text-sm space-y-1" data-testid="text-no-predictions-message">
-              <p>Predictions appear 12–48 hours before each match.</p>
+              <p>Forecasts publish 12–48 hours before each match.</p>
               <div className="flex items-center justify-center gap-2 pt-2 text-base">
                 <Clock className="h-4 w-4" />
                 <span data-testid="text-countdown">Next prediction in: {countdown}</span>

@@ -273,7 +273,7 @@ export default function PickLab() {
             </div>
             
             <div data-testid="stat-vs-ai">
-              <div className="text-xs text-muted-foreground mb-1">VS AI</div>
+              <div className="text-xs text-muted-foreground mb-1">VS MODEL</div>
               <div className={`text-xl ${vsAiDiff > 0 ? 'text-green-500' : vsAiDiff < 0 ? 'text-red-500' : ''}`}>
                 {vsAiDiff > 0 ? '+' : ''}{vsAiDiff.toFixed(1)}%
               </div>
@@ -388,7 +388,7 @@ export default function PickLab() {
                       <div className="text-xs text-muted-foreground mb-1">
                         {pick.matchup} | {pick.league}
                       </div>
-                      <div className="text-sm">AI Pick: {pick.pick}</div>
+                      <div className="text-sm">Model Pick: {pick.pick}</div>
                     </div>
                     <div className="text-xs text-muted-foreground">
                       Starts in: {getTimeUntilGame(pick.startTime)}
