@@ -3485,7 +3485,8 @@ The Machine's pick is based purely on statistical analysis above.
             if (s.sot != null) parts.push(`${fmt(s.sot / g)} SoT/g`);
             if (s.assists != null) parts.push(`${fmt(s.assists / g, 2)} A/g`);
           }
-          return `  - ${name} (last ${g}): ${parts.join(', ') || 'limited stats'}`;
+          const statsStr = parts.join(', ') || 'limited stats';
+          return `  - ${name}: ${statsStr} (over his last ${g} games)`;
         });
         return `${teamName}:\n${lines.join('\n')}`;
       };
@@ -3495,7 +3496,7 @@ The Machine's pick is based purely on statistical analysis above.
         buildTeamBlock(awayTeam.id, awayTeam.name),
       ]);
       if (!homeBlock && !awayBlock) return '';
-      return `\n\nPLAYER IMPACT (recent per-game averages — USE these numbers in the VERDICT):\n${homeBlock ?? `${homeTeam.name}: no recent player stats`}\n\n${awayBlock ?? `${awayTeam.name}: no recent player stats`}\n`;
+      return `\n\nPLAYER IMPACT (recent per-game averages — these are the ONLY player numbers you may cite, and you MUST copy both the number and the "over his last N games" window verbatim):\n${homeBlock ?? `${homeTeam.name}: no recent player stats`}\n\n${awayBlock ?? `${awayTeam.name}: no recent player stats`}\n`;
     } catch (err) {
       console.warn('[PREDICTION ENGINE] Failed to build player impact block:', err);
       return '';
@@ -3564,7 +3565,7 @@ TASK: Generate a prediction with the following structure:
    ✗ "look poised to" / "set to" / "primed to"
 
    STRONG MOVES (use these — they make verdicts feel sharp, not generic):
-   ✓ Cite the PLAYER IMPACT block: "Edwards is on 31.4 PPG with 9 threes a night over his last 5"
+   ✓ Cite the PLAYER IMPACT block. Copy BOTH the number AND the "over his last N games" window VERBATIM from the block. If the block says "Edwards: 31.4 PPG, 4.2 REB (over his last 10 games)", you may write "Edwards is averaging 31.4 PPG over his last 10 games" — but you MAY NOT write "31 PPG over his last 5" or "32 PPG over his last 8" or any other made-up number/window combination.
    ✓ Cite the MARKET SIGNALS block when present (refer to it generically as "the market", "books", or "consensus" — NEVER name a data source or website):
      - Sharp/public divergence: "line moved 1.5 toward Denver but only 38% of tickets are on them — that's sharp money on the dog"
      - Line movement: "the total opened at 224.5 and is now 229 — books are chasing over money"
@@ -3578,7 +3579,7 @@ TASK: Generate a prediction with the following structure:
    "With [Team A]'s [generic strength] and [Team B]'s [generic weakness], [Player]'s [adjective + noun] will be the decisive factor in this matchup."
 
    BAD (the exact pattern to avoid): "With the Minnesota Timberwolves' home court advantage and the Denver Nuggets' recent struggles on the road, Anthony Edwards' scoring prowess will be the decisive factor in this matchup."
-   GOOD (NBA, rewrite of above): "Anthony Edwards is averaging 31.4 points on 9 threes a night over his last 5, and Denver has no perimeter defender who can stay in front of him without help — every Wolves possession ends in a switch onto Murray or Jokić."
+   GOOD (NBA, rewrite of above): "Anthony Edwards is averaging 31.4 points and 9 threes per game over his last 10, and Denver has no perimeter defender who can stay in front of him without help — every Wolves possession ends in a switch onto Murray or Jokić." (the "31.4", "9", and "last 10" all match the PLAYER IMPACT block exactly — no rounding, no window-substitution)
 
    BAD: "The Lakers will dominate the Clippers with their superior Elo rating."
    GOOD (NBA): "With Anthony Davis questionable and their backup centre logging 12 minutes a night all season, the Lakers walk into the second half missing their only real rim protection while Kawhi has been getting to the line 9 times a game."
@@ -3606,7 +3607,7 @@ TASK: Generate a prediction with the following structure:
    [MANDATORY STRUCTURE — follow this exactly:
    Sentence 1: Open with ONE concrete number or player name from the analytics/injury data above. Not a general statement — a specific fact. Any player named MUST appear in the VERIFIED PLAYER POOL above — never invent or misattribute a player. Examples: "Jalen Williams is out and OKC's bench scores 14 fewer points without him." or "Brooklyn's eFG% of 48.3% ranks 27th in the league."
    Sentence 2: Describe the specific on-court mechanism — HOW does this lead to the outcome? Name positions, matchups, or systems. Examples: "Without Williams as a ball-handler, OKC's half-court offence collapses into Gilgeous-Alexander iso, which Brooklyn's switching defence was built to stop." or "Brooklyn has to switch everything, and that means Nicolas Claxton — a non-shooter — ends up on the perimeter."
-   Sentence 3: Describe the decisive moment or quarter where this plays out. Examples: "The damage comes in the fourth, when Brooklyn can't generate clean looks and fouls their way out of it." or "By the third quarter, the injury mismatch turns into a 12-point run."
+   Sentence 3 (OPTIONAL — include ONLY if the analytics block contains data that supports a specific timing claim, e.g. quarter-by-quarter splits, late-game collapse stats, bench rotation depth). If you do not have such data, OMIT sentence 3 entirely — do NOT fabricate "the decisive moment will come in the fourth quarter" or any similar quarter/timing claim. A 2-sentence Edge with a real fact and a real mechanism is FAR better than a 3-sentence Edge with a fabricated timing claim.
 
    FORBIDDEN PHRASES — if you use any of these, your Edge FAILS:
    ✗ "team cohesion"
@@ -3647,8 +3648,17 @@ TASK: Generate a prediction with the following structure:
    ANTI-HALLUCINATION RULES (MANDATORY):
    - Use ONLY metrics from the ANALYTICS BREAKDOWN above
    - NEVER fabricate specific odds, exact player stats not provided, or records
+   - PLAYER STATS ARE THE BIGGEST HALLUCINATION RISK. For any sentence that contains a player name AND a number, ALL THREE of (the player name, the number, the window "over his last N games") MUST appear together on the SAME LINE of the PLAYER IMPACT block. You may NOT recompute, round, average, substitute a different window, OR ATTRIBUTE ONE PLAYER'S STAT TO A DIFFERENT PLAYER. Two specific failure modes that get rejected:
+     ✗ Window/number fabrication: "Tatum has 12.6 RPG over his last 5" when the block says "Tatum: 9.9 REB (over his last 22 games)"
+     ✗ Cross-player transposition: "Tatum is averaging 26.7 PPG over his last 10 games" when the block shows "Tatum: 24.3 PPG (over his last 10 games)" and "Brown: 26.7 PPG (over his last 10 games)" — you grabbed Brown's number and put it on Tatum.
+     Before writing any stat sentence, find the EXACT line in the PLAYER IMPACT block for that player and copy the number from THAT line only.
    - If a number is NOT available, describe it qualitatively: "superior defensive efficiency" not "DRTG 108.5"
    - NEVER use "dominate", "comprehensive win", or "walk all over" unless the injury data shows the opponent is missing 10+ PPG — if the analytics show a modest edge, describe a modest edge
+   - NEVER write fabricated narrative dressing around real numbers. The following are all FABRICATIONS unless backed by a specific data point:
+     ✗ "the decisive moment will come in the [first/second/third/fourth] quarter" — you do not have quarter-by-quarter data
+     ✗ "[Team]'s bench will outscore [Other Team]'s bench" — unless the analytics block has both bench numbers
+     ✗ "running hot" / "on a hot streak" / "in form" — cite the actual stat, not the vibe
+     ✗ "[Player] struggles to contain [other player]" / "the [position] battle favours" — unless explicitly in the matchup data
 
    FINAL VERIFICATION CHECKLIST — before you submit, you MUST run this check on every player name you wrote:
    1. For EACH player name appearing anywhere in your VERDICT, Key Metrics, Injuries, Edge, X-Factor, or Rationale sections, locate that exact name in the VERIFIED PLAYER POOL above. If you cannot find it (including surname-only references), REWRITE that sentence to remove the player from it entirely. Do NOT swap in a placeholder like "their lead scorer", "a key starter", or "their star" — those are also stripped by the validator. Either reference a different verified pool player, or rewrite the sentence at the team level (pace, ratings, recent form, head-to-head).
@@ -4019,6 +4029,22 @@ Respond in this exact JSON format:
       typeof parsed.fullAnalysis === "string" && parsed.fullAnalysis.trim().length > 0
         ? parsed.fullAnalysis
         : (parsed.fullAnalysis != null ? String(parsed.fullAnalysis) : "Analysis unavailable.");
+
+    // Format normalization: the LLM occasionally returns the prompt template
+    // verbatim with leading indentation and the four section-header emojis
+    // used in the template (📊 Key Metrics, 🩼 Injuries, 🔑 The Edge,
+    // ⚡ X-Factor). Strip those specific characters and indentation so output
+    // is consistent regardless of how literally the model follows formatting
+    // hints. Allowlisted to those four headers — every other character is
+    // preserved verbatim.
+    const SECTION_HEADER_EMOJIS = /[\u{1F4CA}\u{1FA7C}\u{1F511}\u{26A1}]\s*/gu;
+    finalAnalysis = finalAnalysis
+      .split("\n")
+      .map((line) => line.replace(/^[ \t]+/, ""))
+      .join("\n")
+      .replace(SECTION_HEADER_EMOJIS, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
     const machinePick: "HOME" | "AWAY" | "DRAW" =
       parsed.pick === "HOME" ? "HOME"
       : parsed.pick === "DRAW" && (isSoccerLeague(match.league) || match.league === 'AFL') ? "DRAW"

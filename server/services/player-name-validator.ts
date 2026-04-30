@@ -408,6 +408,24 @@ export function extractCandidateNames(text: string): string[] {
         if (!isPossessive && !isLeadingNonName) break;
         candidate = tokens.slice(1).join(" ");
       }
+      // Strip a TRAILING possessive 's on the last token so "Jayson Tatum's"
+      // looks up as "Jayson Tatum" against the verified roster pool.
+      // Without this, every "Player's stats / Player's form" reference fails
+      // the lookup and the surrounding sentence gets stripped as "unknown",
+      // even though the player is on the verified roster.
+      // Loop because the candidate may carry trailing punctuation/quote chars
+      // (e.g. "Tatum's,", "Tatum's.", 'Tatum's"', "Tatum's)") that the earlier
+      // cleanup did not remove — peel them in any order.
+      {
+        let prev = "";
+        while (prev !== candidate) {
+          prev = candidate;
+          candidate = candidate
+            .replace(/[\s.,;:!?)\]}"”’']+$/u, "")
+            .replace(/['’]s?$/u, "")
+            .trim();
+        }
+      }
       if (!candidate.includes(" ")) continue; // require at least 2 tokens
       const tokens = candidate.split(/\s+/);
       // Skip if every token is a stopword (e.g. "Western Conference")

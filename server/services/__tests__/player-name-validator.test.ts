@@ -186,5 +186,28 @@ console.log("Player-name validator regression tests:");
   );
 }
 
+// ---- Bug 3: trailing possessive 's strips real player ----
+{
+  const text =
+    "Jayson Tatum's recent form has been excellent, averaging 24.3 PPG.";
+  const k = known([["Jayson Tatum", "bos", "Boston Celtics"]]);
+  const violations = validateNames(text, k, "Boston Celtics", "Philadelphia 76ers");
+  ok(
+    "trailing possessive 'Jayson Tatum's' looks up correctly (no unknown violation)",
+    violations.length === 0,
+    `violations: ${JSON.stringify(violations)}`,
+  );
+}
+
+{
+  const text = "Jayson Tatum's matchup against the Sixers' frontcourt is decisive.";
+  const cands = extractCandidateNames(text);
+  ok(
+    "extractCandidateNames strips both leading 'Sixers'' and trailing ''s on Tatum",
+    cands.includes("Jayson Tatum"),
+    `cands: ${JSON.stringify(cands)}`,
+  );
+}
+
 console.log(`\n  ${pass} passed, ${fail} failed`);
 process.exit(fail > 0 ? 1 : 0);
