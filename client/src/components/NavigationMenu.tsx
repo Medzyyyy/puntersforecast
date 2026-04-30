@@ -91,7 +91,7 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
               data-testid="link-upgrade"
             >
               <Crown className="h-5 w-5" />
-              <span>Upgrade to Pro</span>
+              <span>Pro Researcher</span>
               <Badge variant="secondary" className="ml-auto text-[9px]">$9.99/mo</Badge>
             </Button>
           </Link>

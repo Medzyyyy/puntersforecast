@@ -25,18 +25,18 @@ export default function SubscribeSuccess() {
         <CardContent className="space-y-6">
           <div className="text-center space-y-2">
             <p className="text-muted-foreground font-mono" data-testid="text-message">
-              Welcome to Pro Punter! Your premium subscription is now active.
+              Welcome to Pro Researcher! You now have full access to the analytics data centre.
             </p>
             <div className="pt-4 space-y-2 text-sm text-muted-foreground">
               <p>You now have access to:</p>
               <ul className="list-disc list-inside space-y-1 text-left">
-                <li>Early access to AI analysis</li>
-                <li>Full analytics dashboard</li>
-                <li>Blue verified badge</li>
-                <li>Daily streak protection</li>
-                <li>Prediction changes</li>
-                <li>Live consensus meter</li>
-                <li>Top punter tracker</li>
+                <li>Full ML dashboard with power rankings and Elo trends</li>
+                <li>Calibration deep dive with reliability curves</li>
+                <li>Full forecast archive with raw and calibrated confidence</li>
+                <li>First access to new premium leagues as they are added</li>
+                <li>Blue Pro Researcher badge on leaderboards and chat</li>
+                <li>Streak protection and forecast edits before kickoff</li>
+                <li>Live community consensus meter</li>
                 <li>Weekly username changes</li>
               </ul>
             </div>

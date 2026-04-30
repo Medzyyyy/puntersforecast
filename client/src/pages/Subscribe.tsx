@@ -60,7 +60,7 @@ const SubscribeForm = ({ setupIntentId }: { setupIntentId: string }) => {
 
         toast({
           title: "Success!",
-          description: "Your Pro Punter subscription is now active!",
+          description: "Your Pro Researcher subscription is now active!",
         });
 
         // Invalidate user data and subscription status to refresh premium state
@@ -98,7 +98,7 @@ const SubscribeForm = ({ setupIntentId }: { setupIntentId: string }) => {
         ) : (
           <>
             <Sparkles className="w-4 h-4 mr-2" />
-            SUBSCRIBE TO PRO PUNTER
+            SUBSCRIBE TO PRO RESEARCHER
           </>
         )}
       </Button>
@@ -122,7 +122,7 @@ export default function Subscribe() {
     if (!user) {
       toast({
         title: "Login Required",
-        description: "Please log in to subscribe to Pro Punter.",
+        description: "Please log in to subscribe to Pro Researcher.",
         variant: "destructive",
       });
       window.location.href = '/api/login';
@@ -175,7 +175,7 @@ export default function Subscribe() {
           <CardHeader>
             <CardTitle className="font-mono">Login Required</CardTitle>
             <CardDescription className="font-mono">
-              You need to be logged in to subscribe to Pro Punter
+              You need to be logged in to subscribe to Pro Researcher
             </CardDescription>
           </CardHeader>
           <CardFooter>
@@ -201,10 +201,10 @@ export default function Subscribe() {
           <div className="text-center space-y-3 pt-6">
             <h1 className="text-3xl font-mono font-bold flex items-center justify-center gap-2">
               <PremiumBadge size="xl" />
-              PRO PUNTER DASHBOARD
+              PRO RESEARCHER DASHBOARD
             </h1>
             <p className="text-sm font-mono text-muted-foreground max-w-2xl mx-auto">
-              You have full access to all premium features
+              You have full access to the analytics data centre
             </p>
           </div>
 
@@ -216,7 +216,7 @@ export default function Subscribe() {
                 SUBSCRIPTION ACTIVE
               </CardTitle>
               <CardDescription className="font-mono">
-                Your Pro Punter subscription is currently active
+                Your Pro Researcher subscription is currently active
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -226,9 +226,9 @@ export default function Subscribe() {
                     <Check className="w-4 h-4" />
                   </div>
                   <div>
-                    <p className="font-mono font-semibold">Early Access to AI Analysis</p>
+                    <p className="font-mono font-semibold">Full ML Dashboard</p>
                     <p className="text-sm text-muted-foreground font-mono">
-                      Pre-match insights from The Machine
+                      Power rankings, Elo trends, model performance metrics
                     </p>
                   </div>
                 </div>
@@ -238,9 +238,9 @@ export default function Subscribe() {
                     <Check className="w-4 h-4" />
                   </div>
                   <div>
-                    <p className="font-mono font-semibold">Full Punters Forecast Dashboard</p>
+                    <p className="font-mono font-semibold">Calibration Deep Dive</p>
                     <p className="text-sm text-muted-foreground font-mono">
-                      ML metrics, power rankings, Elo trends
+                      Reliability curves and raw vs calibrated confidence by sport
                     </p>
                   </div>
                 </div>
@@ -252,7 +252,7 @@ export default function Subscribe() {
                   <div>
                     <p className="font-mono font-semibold">Blue Verified Badge</p>
                     <p className="text-sm text-muted-foreground font-mono">
-                      Pro status on leaderboards and chat
+                      Pro Researcher status on leaderboards and chat
                     </p>
                   </div>
                 </div>
@@ -262,9 +262,9 @@ export default function Subscribe() {
                     <Shield className="w-4 h-4" />
                   </div>
                   <div>
-                    <p className="font-mono font-semibold">Daily Streak Protection</p>
+                    <p className="font-mono font-semibold">Streak Protection</p>
                     <p className="text-sm text-muted-foreground font-mono">
-                      Shield one pick per day
+                      Shield one wrong call per day from breaking your streak
                     </p>
                   </div>
                 </div>
@@ -274,9 +274,9 @@ export default function Subscribe() {
                     <Zap className="w-4 h-4" />
                   </div>
                   <div>
-                    <p className="font-mono font-semibold">Prediction Changes</p>
+                    <p className="font-mono font-semibold">Forecast Edits</p>
                     <p className="text-sm text-muted-foreground font-mono">
-                      Modify picks before matches start
+                      Change your forecast before kickoff when new intel surfaces
                     </p>
                   </div>
                 </div>
@@ -288,7 +288,7 @@ export default function Subscribe() {
                   <div>
                     <p className="font-mono font-semibold">Live Consensus Meter</p>
                     <p className="text-sm text-muted-foreground font-mono">
-                      Real-time community percentages
+                      Real-time community AGREE/DISAGREE percentages
                     </p>
                   </div>
                 </div>
@@ -330,22 +330,22 @@ export default function Subscribe() {
           <div className="text-center space-y-3 pt-6">
             <h1 className="text-3xl font-mono font-bold flex items-center justify-center gap-2">
               <Sparkles className="w-7 h-7 text-yellow-500" />
-              GET THE WINNING EDGE
+              UNLOCK THE DATA CENTRE
             </h1>
             <p className="text-xl font-mono font-bold">
               $9.99<span className="text-muted-foreground">/month</span>
             </p>
             <p className="text-sm font-mono text-muted-foreground max-w-2xl mx-auto">
-              Get ahead of the competition with advanced analytics, AI insights, and tools free users don't have
+              Full access to the model dashboards, calibration deep dives, and forecast archive that power the analytics data centre
             </p>
           </div>
 
           {/* Features Grid */}
           <Card className="border-2 border-foreground rounded-none">
             <CardHeader>
-              <CardTitle className="font-mono text-lg text-center">COMPETITIVE ADVANTAGES</CardTitle>
+              <CardTitle className="font-mono text-lg text-center">DATA CENTRE ACCESS</CardTitle>
               <CardDescription className="font-mono text-center text-xs">
-                Tools to outperform free users and climb the weekly &amp; monthly leaderboards
+                Deeper model history, full calibration views, and member perks for serious researchers
               </CardDescription>
             </CardHeader>
             <CardContent className="grid md:grid-cols-2 gap-4 p-4">
@@ -354,9 +354,9 @@ export default function Subscribe() {
                   <BarChart3 className="w-4 h-4" />
                 </div>
                 <div>
-                  <p className="font-mono font-semibold">Tournament Standings Dashboard</p>
+                  <p className="font-mono font-semibold">Full ML Dashboard</p>
                   <p className="text-sm text-muted-foreground font-mono">
-                    Real-time rank, gap to #1, scenario builder - be ready to win from day one (April 1)
+                    Power rankings, Elo trends, and model performance metrics - the complete research view
                   </p>
                 </div>
               </div>
@@ -366,9 +366,33 @@ export default function Subscribe() {
                   <Check className="w-4 h-4" />
                 </div>
                 <div>
-                  <p className="font-mono font-semibold">ML Analytics Intelligence</p>
+                  <p className="font-mono font-semibold">Calibration Deep Dive</p>
                   <p className="text-sm text-muted-foreground font-mono">
-                    Power rankings, calibration curves, Elo trends - spot high-confidence picks
+                    Reliability curves, raw vs calibrated confidence, and sport-by-sport breakdowns
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3">
+                <div className="w-6 h-6 border-2 border-foreground rounded-none flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <TrendingUp className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="font-mono font-semibold">Full Forecast Archive</p>
+                  <p className="text-sm text-muted-foreground font-mono">
+                    Every past model forecast with outcome and confidence - searchable model history
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3">
+                <div className="w-6 h-6 border-2 border-foreground rounded-none flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <Trophy className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="font-mono font-semibold">Premium League Access</p>
+                  <p className="text-sm text-muted-foreground font-mono">
+                    First access to new premium leagues as they are added to the data centre
                   </p>
                 </div>
               </div>
@@ -378,33 +402,9 @@ export default function Subscribe() {
                   <Shield className="w-4 h-4" />
                 </div>
                 <div>
-                  <p className="font-mono font-semibold">Streak Protection</p>
+                  <p className="font-mono font-semibold">Member Perks: Streak &amp; Edits</p>
                   <p className="text-sm text-muted-foreground font-mono">
-                    No star loss or streak break on wrong picks (1x daily)
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <div className="w-6 h-6 border-2 border-foreground rounded-none flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <Zap className="w-4 h-4" />
-                </div>
-                <div>
-                  <p className="font-mono font-semibold">Change Predictions</p>
-                  <p className="text-sm text-muted-foreground font-mono">
-                    Modify picks before kickoff - pivot when new intel surfaces
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <div className="w-6 h-6 border-2 border-foreground rounded-none flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <Check className="w-4 h-4" />
-                </div>
-                <div>
-                  <p className="font-mono font-semibold">Early AI Analysis</p>
-                  <p className="text-sm text-muted-foreground font-mono">
-                    View full Machine breakdowns before matches start
+                    Shield one wrong call per day plus the ability to edit your forecast before kickoff
                   </p>
                 </div>
               </div>
@@ -414,9 +414,9 @@ export default function Subscribe() {
                   <Users className="w-4 h-4" />
                 </div>
                 <div>
-                  <p className="font-mono font-semibold">Consensus Meter</p>
+                  <p className="font-mono font-semibold">Member Perks: Badge &amp; Consensus</p>
                   <p className="text-sm text-muted-foreground font-mono">
-                    See AGREE/DISAGREE percentages - fade or follow the crowd
+                    Blue Pro Researcher badge on leaderboards plus the live community AGREE/DISAGREE meter
                   </p>
                 </div>
               </div>
