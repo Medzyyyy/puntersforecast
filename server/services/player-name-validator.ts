@@ -276,6 +276,7 @@ const VAGUE_PLACEHOLDER_PHRASE_RE = new RegExp(
  */
 const PLACEHOLDER_SUBJECT_AFTER_RE = new RegExp(
   String.raw`^['’]s\b|` + // possessive: "their lead scorer's scoring prowess"
+  String.raw`^\s*\(\s*(?:day-to-day|out|in|active|inactive|questionable|doubtful|probable|game-?time|gtd|ir|injured|sidelined|ruled\s+out|tbd|10-day-il|15-day-il|60-day-il|paternity|bereavement|suspended|personal)\b|` + // injury-list parenthetical: "a key starter (Day-To-Day)"
   String.raw`^\s+(?:is|was|has|had|will|won['’]t|can|could|should|may|might|needs?|must|does|did|gets?|got|seems?|appears?|looks?|remains?|stays?|continues?|tends?|figures?|expects?|projects?|profiles?|grades?|stands?|ranks?|leads?|led|leading|averag(?:e|es|ed|ing)|score[ds]?|scoring|put|posted|posts|recorded|records|records|notched|tallies|tallied|shoots?|shot|shooting|drained|drilled|dropped|drops?|hits?|hit\b|netted|nets|missed|misses|sat|sits|started|starts|returned|returns|came\s+off|playing|played|plays|finished|finishes|finishing|carries|carried|threw|throws|rushed|rushing|caught|catches|grabbed|grabs?|dished|blocks?|blocked|saves?|saved|denied|denies|stopped|stops?|allowed|allows?|conceded|stole|steals?|forced|forces?|created|creates?|dominated|dominates?|controlled|controls?|provides?|provided|brings?|brought|adds?|added|gives?|gave|takes?|took|carried|delivers?|delivered|out\b|in\b|due\b|expected|listed|likely|unlikely|cleared|sidelined|injured|questionable|doubtful|day-to-day|active|inactive|ruled|set\b|primed)`,
   "i",
 );
@@ -289,9 +290,10 @@ export function detectVaguePlayerPlaceholders(text: string): PlayerViolation[] {
     if (!trimmed) continue;
     // Skip metric-style bullet rows.
     if (/^[-•*]\s+[^:\n]{1,80}:\s+\S/.test(trimmed)) continue;
-    // Skip our own VERDICT framing line — its structure is constrained and
-    // unlikely to contain free-form player narrative.
-    if (/^\s*VERDICT\s*:/i.test(trimmed)) continue;
+    // NOTE: We deliberately do NOT skip VERDICT lines here. The VERDICT is
+    // the single most-prominent piece of analysis the user reads, and is
+    // also the place the LLM most often dropped a "their lead scorer's
+    // 26.7 PPG" claim. Scanning it is mandatory.
 
     let m: RegExpExecArray | null;
     const re = new RegExp(VAGUE_PLACEHOLDER_PHRASE_RE.source, "ig");
@@ -608,6 +610,9 @@ export function validateNames(
  * 3. If sentence-dropping would remove >60% of body text, fall back to the
  *    legacy substitute behavior so we never ship near-empty analysis.
  */
+const STOCK_VERDICT_LINE =
+  "VERDICT: Pick is supported by the team-level analytics, projected score, and confidence below; player-specific narrative could not be verified against the live roster and was withheld.";
+
 export function stripViolations(text: string, violations: PlayerViolation[]): string {
   if (violations.length === 0) return text;
 
@@ -633,10 +638,22 @@ export function stripViolations(text: string, violations: PlayerViolation[]): st
       continue;
     }
 
-    // Preserve VERDICT line — handle it via name substitution + pronoun
-    // cleanup so the structural marker survives.
+    // VERDICT line: if it contains an offending name OR a vague-placeholder
+    // phrase, replace with a stock generic VERDICT — substituting "a key
+    // player" (the old behavior) just re-introduces a placeholder phrase
+    // the detector itself flags, defeating the whole pipeline.
     if (/^\s*VERDICT\s*:/i.test(trimmed)) {
-      cleanedLines.push(substituteAndCleanPronouns(line, escapedNames));
+      const hasOffendingName = anyNameRe.test(trimmed);
+      const hasPlaceholder =
+        detectVaguePlayerPlaceholders(trimmed).length > 0;
+      if (hasOffendingName || hasPlaceholder) {
+        droppedSentences += 1;
+        totalSentences += 1;
+        cleanedLines.push(STOCK_VERDICT_LINE);
+      } else {
+        totalSentences += 1;
+        cleanedLines.push(line);
+      }
       continue;
     }
 
@@ -667,38 +684,19 @@ export function stripViolations(text: string, violations: PlayerViolation[]): st
   const dropRatio =
     totalSentences > 0 ? droppedSentences / totalSentences : 0;
   if (dropRatio > 0.6 || cleaned.length < text.length * 0.3) {
-    const verdictLine = (text.match(/^\s*VERDICT\s*:[^\n]+/im)?.[0] ?? "").trim();
+    // Preserve the original VERDICT line ONLY if it itself is clean — if it
+    // contains an offending name or vague placeholder, fall back to the
+    // stock VERDICT so we don't leak the bad text via the safety net.
+    const rawVerdict = (text.match(/^\s*VERDICT\s*:[^\n]+/im)?.[0] ?? "").trim();
+    const verdictClean =
+      rawVerdict.length > 0 &&
+      !anyNameRe.test(rawVerdict) &&
+      detectVaguePlayerPlaceholders(rawVerdict).length === 0;
+    const verdictLine = verdictClean ? rawVerdict : STOCK_VERDICT_LINE;
     const fallbackBody =
       "Player-specific narrative for this match could not be verified against the live roster, so it has been withheld. The pick above is supported by the team-level analytics, projected score, and confidence — see those for the underlying signal.";
-    cleaned = verdictLine ? `${fallbackBody}\n\n${verdictLine}` : fallbackBody;
+    cleaned = `${verdictLine}\n\n${fallbackBody}`;
   }
 
   return cleaned;
-}
-
-/**
- * Legacy / fallback path: substitute each offending name with "a key player"
- * AND clean up the pronouns that would otherwise dangle ("his", "her",
- * "their" referring to the now-anonymous player).
- */
-function substituteAndCleanPronouns(
-  text: string,
-  escapedNames: string[],
-): string {
-  let out = text;
-  for (const escaped of escapedNames) {
-    const re = new RegExp(`(^|\\W)${escaped}(?=$|\\W)`, "g");
-    out = out.replace(re, (_match, lead) => `${lead}a key player`);
-  }
-  // Within sentences containing "a key player", flatten gendered pronouns
-  // to neutral ones so we don't claim a gender we can't verify.
-  out = out.replace(
-    /(a key player[^.!?]*?)\b(his|her)\b/gi,
-    (_m, head, _pronoun) => `${head}their`,
-  );
-  out = out.replace(
-    /(a key player[^.!?]*?)\b(he|she)\b/gi,
-    (_m, head) => `${head}they`,
-  );
-  return out;
 }
