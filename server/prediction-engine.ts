@@ -3176,7 +3176,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   const POOL_RECENT_GAMES = 6;
   const POOL_MIN_APPEARANCES = 1;
   const leagueUsesBoxScorePool = (lg: string): boolean =>
-    lg === 'NRL';
+    lg === 'NRL' || lg === 'AFL';
   const [poolBoxScoreHome, poolBoxScoreAway] = leagueUsesBoxScorePool(match.league)
     ? await Promise.all([
         getRecentBoxScorePlayers(homeTeam.id, POOL_RECENT_GAMES, POOL_MIN_APPEARANCES),
@@ -3443,16 +3443,15 @@ The Machine's pick is based purely on statistical analysis above.
   const playerImpactBlock = await (async () => {
     try {
       const buildTeamBlock = async (teamId: string, teamName: string): Promise<string | null> => {
-        // For NRL we order by match.startTime (chronological) — required so
-        // the freshly-wired NRL player pool's "over his last N games" window
-        // is genuinely the most recent N games. For all other leagues we
-        // preserve the pre-existing orderBy(desc(id)) behaviour to honour
-        // task #219's explicit "do not change NBA / EPL / NFL / MLB / AFL
-        // behaviour" constraint. The id-ordering quirk (UUID is not
-        // chronological) is a documented tech-debt opportunity, but
-        // changing it for those leagues belongs in a separate task so the
-        // resulting analysis-text changes can be reviewed in isolation.
-        const isNRLLeague = match.league === 'NRL';
+        // For leagues whose verified pool is seeded from the box-score table
+        // (NRL added in #219, AFL added in #220, NFL/NHL/MLB to follow), we
+        // order by match.startTime (chronological) so the surfaced
+        // "over his last N games" window is genuinely the most recent N games.
+        // For all OTHER leagues (NBA / EPL / etc.) we preserve the pre-existing
+        // orderBy(desc(id)) behaviour — those leagues already had verdict text
+        // calibrated against that ordering, and changing it belongs in a
+        // separate, regression-reviewed task.
+        const usesChronologicalOrder = leagueUsesBoxScorePool(match.league);
         const baseSelect = {
           playerName: playerGameStats.playerName,
           points: playerGameStats.points,
@@ -3476,7 +3475,7 @@ The Machine's pick is based purely on statistical analysis above.
           passes: playerGameStats.passes,
           matchId: playerGameStats.matchId,
         };
-        const rows = isNRLLeague
+        const rows = usesChronologicalOrder
           ? await db
               .select(baseSelect)
               .from(playerGameStats)
@@ -3596,9 +3595,14 @@ The Machine's pick is based purely on statistical analysis above.
             if (s.hr != null) parts.push(`${fmt(s.hr / g, 2)} HR/g`);
             if (s.rbi != null) parts.push(`${fmt(s.rbi / g)} RBI/g`);
           } else if (isAFLLeague) {
+            // AFL: disposals + marks + goals + tackles. afltables also gives
+            // kicks/handballs/behinds/hitOuts but those are surfaced in the
+            // analytics block; here we keep the verdict-line short and stick
+            // to the four stats fans most often quote.
             if (s.disposals != null) parts.push(`${fmt(s.disposals / g)} disp/g`);
             if (s.marks != null) parts.push(`${fmt(s.marks / g)} marks/g`);
-            if (s.goals != null) parts.push(`${fmt(s.goals / g)} G/g`);
+            if (s.goals != null) parts.push(`${fmt(s.goals / g, 2)} G/g`);
+            if (s.tackles != null) parts.push(`${fmt(s.tackles / g)} tackles/g`);
           } else if (isNRL) {
             // NRL stat surfacing (column-reuse: goals=tries, assists=tryAssists).
             if (s.goals != null) parts.push(`${fmt(s.goals / g, 2)} tries/g`);
@@ -3843,6 +3847,31 @@ NRL VOCABULARY HINTS (use only stats / phrasing the data above supports):
   • Score format is e.g. "Broncos 28 - Cowboys 18" (no goals.behinds notation — that's AFL; no PPG — that's NBA).
   • "edge defence" / "middle forwards" / "halves combination" are the legitimate position groupings.
   • A draw is possible after golden point but rare — only mention it if the projected margin is < 2.
+` : ''}${match.league === 'AFL' ? `
+
+ADDITIONAL AFL-SPECIFIC EXAMPLE (this is the style and vocabulary you must use — names and per-game stats taken VERBATIM from the PLAYER IMPACT block above; do NOT invent NBA-style stats for an AFL match):
+
+VERDICT: Marcus Bontempelli's 30.1 disposals and 0.83 goals per game over his last 6 games will be too much for Geelong's mids to handle as the Bulldogs control the contest at the coalface.
+
+📊 Key Metrics
+- Bulldogs Disposal Differential: +18.4 (Top 3 in AFL)
+- Geelong Tackles Inside 50: 8.1/g (Bottom 6)
+- Home Advantage: +9 points
+
+🩼 Injuries
+Cats: Patrick Dangerfield (Out)
+
+🔑 The Edge:
+Marcus Bontempelli is averaging 30.1 disposals and 0.83 goals per game over his last 6 games and the Cats are missing the midfield strength to slow him down. Tim English's hit-out work feeds the Bulldogs' clearance game, and Aaron Naughton's 1.5 marks per game inside 50 punishes one-on-ones. Geelong's response usually starts with Jeremy Cameron up forward, but without Dangerfield winning the contested ball through the middle, the supply line dries up by the third quarter.
+Projected Score: [Use the calculated scores provided above]
+
+⚡ X-Factor: If Geelong can win the early hit-out battle and slow the Bulldogs' clearance work, the contest stays close into the last quarter.
+
+AFL VOCABULARY HINTS (use only stats / phrasing the data above supports):
+  • "disposals" / "marks" / "goals" / "tackles" — these are the four stats in the PLAYER IMPACT block. Other AFL terms ("clearances", "inside 50s", "contested possessions", "hit-outs") are only valid if quoted from the analytics block above.
+  • Score format is "Bulldogs 14.10 (94) — Geelong 11.8 (74)" — goals.behinds (total). Never PPG (that's NBA), never tries (that's NRL).
+  • Use "the contest" / "at the coalface" / "stoppages" / "forward 50" / "ruck contest" for AFL flavour.
+  • A draw is genuinely possible — if the projected margin is under 4 points, mention the draw scenario.
 ` : ''}
 
 Respond in this exact JSON format:
