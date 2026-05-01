@@ -2315,6 +2315,37 @@ ${hasOdds ? '\nBetting market odds are provided below for comparison ONLY — do
 }
 
 // NRL guidance: Elo + magnitude-labelled /100 ratings + rugby-league story hooks.
+type NRLRecentForm = { homeScore: string; awayScore: string; homeTeam: string; awayTeam: string; dateEvent: string };
+
+// Aggregate W-L-D and points scored/conceded for a team across its recent NRL matches.
+function summariseNRLForm(teamName: string, recent: NRLRecentForm[]): {
+  wins: number; losses: number; draws: number; gp: number;
+  ppg: number | null; pcg: number | null; record: string;
+} {
+  if (!recent || recent.length === 0) return { wins: 0, losses: 0, draws: 0, gp: 0, ppg: null, pcg: null, record: 'N/A' };
+  let wins = 0, losses = 0, draws = 0, scored = 0, conceded = 0;
+  const lastTok = teamName.split(' ').pop()?.toLowerCase() ?? '';
+  for (const m of recent) {
+    const hs = parseFloat(m.homeScore);
+    const as = parseFloat(m.awayScore);
+    if (Number.isNaN(hs) || Number.isNaN(as)) continue;
+    const isHome = m.homeTeam.toLowerCase() === teamName.toLowerCase()
+      || (lastTok.length > 0 && m.homeTeam.toLowerCase().includes(lastTok));
+    const teamScore = isHome ? hs : as;
+    const oppScore = isHome ? as : hs;
+    scored += teamScore;
+    conceded += oppScore;
+    if (teamScore > oppScore) wins++;
+    else if (teamScore < oppScore) losses++;
+    else draws++;
+  }
+  const gp = wins + losses + draws;
+  const ppg = gp > 0 ? scored / gp : null;
+  const pcg = gp > 0 ? conceded / gp : null;
+  const record = gp > 0 ? `${wins}W-${losses}L${draws > 0 ? `-${draws}D` : ''}` : 'N/A';
+  return { wins, losses, draws, gp, ppg, pcg, record };
+}
+
 function buildNRLAnalyticsGuidance(
   analyticsResult: any,
   homeTeam: Team,
@@ -2323,6 +2354,8 @@ function buildNRLAnalyticsGuidance(
   hasOdds: boolean,
   _homeRanking: TeamRanking | undefined,
   _awayRanking: TeamRanking | undefined,
+  nrlHomeForm: NRLRecentForm[] = [],
+  nrlAwayForm: NRLRecentForm[] = [],
 ): string {
   const homeElo = analyticsResult?.homeAnalytics?.eloRating ?? 1500;
   const awayElo = analyticsResult?.awayAnalytics?.eloRating ?? 1500;
@@ -2332,16 +2365,20 @@ function buildNRLAnalyticsGuidance(
   const awayAtk = analyticsResult?.awayAnalytics?.offensiveRating ?? 50;
   const homeDef = analyticsResult?.homeAnalytics?.defensiveRating ?? 50;
   const awayDef = analyticsResult?.awayAnalytics?.defensiveRating ?? 50;
-  const homeForm = analyticsResult?.homeAnalytics?.recentFormScore ?? 50;
-  const awayForm = analyticsResult?.awayAnalytics?.recentFormScore ?? 50;
+  const homeFormScore = analyticsResult?.homeAnalytics?.recentFormScore ?? 50;
+  const awayFormScore = analyticsResult?.awayAnalytics?.recentFormScore ?? 50;
   const homeInjury = analyticsResult?.homeAnalytics?.injuryImpact ?? 100;
   const awayInjury = analyticsResult?.awayAnalytics?.injuryImpact ?? 100;
   const homeAdv = analyticsResult?.homeAnalytics?.homeAdvantage ?? 5;
 
-  const homeScore = analyticsResult?.homeScore ?? null;
-  const awayScore = analyticsResult?.awayScore ?? null;
-  const projectedMargin = (homeScore != null && awayScore != null) ? (homeScore - awayScore).toFixed(1) : 'N/A';
+  const homeProjScore = analyticsResult?.homeScore ?? null;
+  const awayProjScore = analyticsResult?.awayScore ?? null;
+  const projectedMargin = (homeProjScore != null && awayProjScore != null) ? (homeProjScore - awayProjScore).toFixed(1) : 'N/A';
   const confidencePct = analyticsResult?.confidence ?? null;
+
+  const homeForm = summariseNRLForm(homeTeam.name, nrlHomeForm);
+  const awayForm = summariseNRLForm(awayTeam.name, nrlAwayForm);
+  const fmtPpg = (v: number | null) => v == null ? 'N/A' : v.toFixed(1);
 
   const hooks: string[] = [];
   if (Math.abs(eloDiff) > 30) {
@@ -2350,21 +2387,41 @@ function buildNRLAnalyticsGuidance(
     const eloDescriptor = Math.abs(eloDiff) > 150 ? 'a significant quality gap' : Math.abs(eloDiff) > 80 ? 'a clear class difference' : 'a meaningful but closeable gap';
     hooks.push(`🏉 Elo gap: ${eloLeader} rated ${Math.abs(eloDiff).toFixed(0)} points higher than ${eloTrailer} — ${eloDescriptor}.`);
   }
-  if (Math.abs(homeAtk - awayAtk) > 10) {
-    const atkLeader = homeAtk > awayAtk ? homeTeam.name : awayTeam.name;
-    hooks.push(`⚡ Attack: ${homeTeam.name} are ${ratingMagnitude(homeAtk)} on attack, ${awayTeam.name} are ${ratingMagnitude(awayAtk)} — ${atkLeader} should generate more try-scoring opportunities.`);
+  if (homeForm.gp > 0 && awayForm.gp > 0) {
+    hooks.push(`📋 Recent record (last ${homeForm.gp}/${awayForm.gp}): ${homeTeam.name} ${homeForm.record} vs ${awayTeam.name} ${awayForm.record}.`);
+  } else if (homeForm.gp > 0) {
+    hooks.push(`📋 Recent record (last ${homeForm.gp}): ${homeTeam.name} ${homeForm.record}.`);
+  } else if (awayForm.gp > 0) {
+    hooks.push(`📋 Recent record (last ${awayForm.gp}): ${awayTeam.name} ${awayForm.record}.`);
   }
-  if (Math.abs(homeDef - awayDef) > 10) {
-    const defLeader = homeDef > awayDef ? homeTeam.name : awayTeam.name;
-    hooks.push(`🛡️ Defence: ${homeTeam.name} are ${ratingMagnitude(homeDef)} defensively, ${awayTeam.name} are ${ratingMagnitude(awayDef)} — ${defLeader}'s edge defence and goal-line scramble are the more reliable unit.`);
+  if (homeForm.ppg != null && awayForm.ppg != null) {
+    const ppgDiff = Math.abs(homeForm.ppg - awayForm.ppg);
+    if (ppgDiff > 4) {
+      const ppgLeader = homeForm.ppg > awayForm.ppg ? homeTeam.name : awayTeam.name;
+      hooks.push(`⚡ Attack form: ${homeTeam.name} averaging ${fmtPpg(homeForm.ppg)} pts/game vs ${awayTeam.name} ${fmtPpg(awayForm.ppg)} — ${ppgLeader} have been the more productive scoring unit.`);
+    }
   }
-  if (Math.abs(homeForm - awayForm) > 20) {
-    const formLeader = homeForm > awayForm ? homeTeam.name : awayTeam.name;
-    hooks.push(`📈 Form: ${homeTeam.name} are in ${ratingMagnitude(homeForm)} form, ${awayTeam.name} are in ${ratingMagnitude(awayForm)} form — ${formLeader} carries the better recent run into this round.`);
+  if (homeForm.pcg != null && awayForm.pcg != null) {
+    const pcgDiff = Math.abs(homeForm.pcg - awayForm.pcg);
+    if (pcgDiff > 4) {
+      const pcgLeader = homeForm.pcg < awayForm.pcg ? homeTeam.name : awayTeam.name;
+      hooks.push(`🛡️ Defence form: ${homeTeam.name} conceding ${fmtPpg(homeForm.pcg)} pts/game vs ${awayTeam.name} ${fmtPpg(awayForm.pcg)} — ${pcgLeader}'s edge defence and goal-line scramble has been the more reliable unit.`);
+    }
+  }
+  if (Math.abs(homeFormScore - awayFormScore) > 20 && (homeForm.gp === 0 || awayForm.gp === 0)) {
+    const formLeader = homeFormScore > awayFormScore ? homeTeam.name : awayTeam.name;
+    hooks.push(`📈 Form: ${homeTeam.name} in ${ratingMagnitude(homeFormScore)} form vs ${awayTeam.name} in ${ratingMagnitude(awayFormScore)} form — ${formLeader} carries the better recent run.`);
   }
   if (homeInjury < 80) hooks.push(`🩼 ${homeTeam.name} squad: missing key starters from their 17 — forward-pack rotation and halves combination both affected.`);
   if (awayInjury < 80) hooks.push(`🩼 ${awayTeam.name} squad: missing key starters from their 17 — forward-pack rotation and halves combination both affected.`);
-  const hooksBlock = hooks.length > 0 ? hooks.join('\n') : '• Limited differentiating data — build your analysis from the Elo and ratings above.';
+  const hooksBlock = hooks.length > 0 ? hooks.join('\n') : '• Limited differentiating data — build your analysis from the Elo, recent record, and ratings above.';
+
+  const homeFormLine = homeForm.gp > 0
+    ? `  Last ${homeForm.gp}: ${homeForm.record} | ${fmtPpg(homeForm.ppg)} pts scored / ${fmtPpg(homeForm.pcg)} pts conceded per game`
+    : '  Last 5: no completed NRL matches in database for this team';
+  const awayFormLine = awayForm.gp > 0
+    ? `  Last ${awayForm.gp}: ${awayForm.record} | ${fmtPpg(awayForm.ppg)} pts scored / ${fmtPpg(awayForm.pcg)} pts conceded per game`
+    : '  Last 5: no completed NRL matches in database for this team';
 
   return `
 =================================================================
@@ -2387,7 +2444,9 @@ ${homeTeam.name} (HOME):
 - Elo Rating: ${homeElo.toFixed(0)} (league avg: 1500, elite: 1600+)
 - Offensive Rating: ${homeAtk.toFixed(1)}/100 (${ratingMagnitude(homeAtk)})
 - Defensive Rating: ${homeDef.toFixed(1)}/100 (${ratingMagnitude(homeDef)})
-- Recent Form Score: ${homeForm.toFixed(1)}/100 (${ratingMagnitude(homeForm)})
+- Recent Form Score: ${homeFormScore.toFixed(1)}/100 (${ratingMagnitude(homeFormScore)})
+- Recent NRL form (DB):
+${homeFormLine}
 - Injury Impact: ${homeInjury.toFixed(1)}/100 (100=full-strength 17)
 - Home Advantage: +${homeAdv} points
 
@@ -2395,11 +2454,13 @@ ${awayTeam.name} (AWAY):
 - Elo Rating: ${awayElo.toFixed(0)} (league avg: 1500, elite: 1600+)
 - Offensive Rating: ${awayAtk.toFixed(1)}/100 (${ratingMagnitude(awayAtk)})
 - Defensive Rating: ${awayDef.toFixed(1)}/100 (${ratingMagnitude(awayDef)})
-- Recent Form Score: ${awayForm.toFixed(1)}/100 (${ratingMagnitude(awayForm)})
+- Recent Form Score: ${awayFormScore.toFixed(1)}/100 (${ratingMagnitude(awayFormScore)})
+- Recent NRL form (DB):
+${awayFormLine}
 - Injury Impact: ${awayInjury.toFixed(1)}/100 (100=full-strength 17)
 
 PROJECTED SCORES:
-  ${homeTeam.name}: ${homeScore ?? 'N/A'} | ${awayTeam.name}: ${awayScore ?? 'N/A'}
+  ${homeTeam.name}: ${homeProjScore ?? 'N/A'} | ${awayTeam.name}: ${awayProjScore ?? 'N/A'}
   Projected margin: ${projectedMargin} pts${projectedMargin !== 'N/A' ? ` favour ${parseFloat(projectedMargin) >= 0 ? homeTeam.name : awayTeam.name}` : ''}
   Analytics confidence: ${confidencePct != null ? `${confidencePct}%` : 'N/A'}
 
@@ -2579,7 +2640,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     }
   };
   
-  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm, nbaHomeAdvanced, nbaAwayAdvanced, nflHomeAdvanced, nflAwayAdvanced, mlbHomeAdvanced, mlbAwayAdvanced, aflTips, aflStandings, aflH2H, aflHomeForm, aflAwayForm, aflHomeSeasonAvgs, aflAwaySeasonAvgs, nhlHomeAdvanced, nhlAwayAdvanced, aflHomePlayerStats, aflAwayPlayerStats, mlbGamePitchers, mlsHomeStats, mlsAwayStats, soccerHomeVenueRecord, soccerAwayVenueRecord, fbrefMatchStats] = await Promise.all([
+  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm, nbaHomeAdvanced, nbaAwayAdvanced, nflHomeAdvanced, nflAwayAdvanced, mlbHomeAdvanced, mlbAwayAdvanced, aflTips, aflStandings, aflH2H, aflHomeForm, aflAwayForm, nrlHomeForm, nrlAwayForm, aflHomeSeasonAvgs, aflAwaySeasonAvgs, nhlHomeAdvanced, nhlAwayAdvanced, aflHomePlayerStats, aflAwayPlayerStats, mlbGamePitchers, mlsHomeStats, mlsAwayStats, soccerHomeVenueRecord, soccerAwayVenueRecord, fbrefMatchStats] = await Promise.all([
     // Odds - only fetch for NBA/EPL (Odds API key needs renewal for other sports)
     (match.league === 'NBA' || match.league === 'EPL') 
       ? getOddsForMatch(match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl', homeTeam.name, awayTeam.name) 
@@ -2664,6 +2725,9 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     // AFL: recent form (last 5 completed matches per team from database)
     match.league === 'AFL' ? getEPLRecentMatches(storage, homeTeam.id, homeTeam.name, 5, 'AFL') : Promise.resolve([]),
     match.league === 'AFL' ? getEPLRecentMatches(storage, awayTeam.id, awayTeam.name, 5, 'AFL') : Promise.resolve([]),
+    // NRL: recent form (last 5 completed matches per team from database) — used for W-L, PPG, PCG hooks
+    match.league === 'NRL' ? getEPLRecentMatches(storage, homeTeam.id, homeTeam.name, 5, 'NRL') : Promise.resolve([]),
+    match.league === 'NRL' ? getEPLRecentMatches(storage, awayTeam.id, awayTeam.name, 5, 'NRL') : Promise.resolve([]),
     // AFL: season averages from afltables.com (goals for/against, win%, avg points)
     match.league === 'AFL' ? (async () => {
       try {
@@ -3538,7 +3602,7 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
       case 'NHL':
         return buildNHLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nhlHomeAdvanced, nhlAwayAdvanced);
       case 'NRL':
-        return buildNRLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking);
+        return buildNRLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nrlHomeForm ?? [], nrlAwayForm ?? []);
       default:
         return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, null, null, null, null, null, null, homePattern, awayPattern);
     }
