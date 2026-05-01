@@ -18,6 +18,7 @@ import { getTeamTopPlayers as getTeamTopPlayersBasketball } from "./services/esp
 import { getTeamTopPlayers as getTeamTopPlayersFootball, getEPLInjuries } from "./services/espn-epl";
 import { getNFLInjuries, getTeamTopPlayers as getTeamTopPlayersNFL } from "./services/espn-nfl";
 import { getMLBInjuries, getTeamTopPlayers as getTeamTopPlayersMLB, MLB_TEAM_ABBR_MAP, getMLBGamePitchers, type MLBGamePitchers } from "./services/espn-mlb";
+import { getTeamTopPlayers as getTeamTopPlayersNHL } from "./services/nhl-api";
 import { getSoccerTeamStats, formatSoccerAnalyticsForPrompt, type SoccerTeamStats } from "./services/soccer-analytics";
 import { getFBrefMatchStats, formatFBrefForPrompt, hasFBrefData, type FBrefSquadStats } from "./services/fbref";
 import { getNBAAdvancedStats, getNFLAdvancedStats, getNHLAdvancedStats, type NBAAdvancedStats, type NFLAdvancedStats, type NHLAdvancedStats } from "./services/espn-advanced-stats";
@@ -2446,6 +2447,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
       case 'EPL': return getTeamTopPlayersFootball(teamName, limit);
       case 'NFL': return getTeamTopPlayersNFL(teamName, limit);
       case 'MLB': return getTeamTopPlayersMLB(teamName, limit);
+      case 'NHL': return getTeamTopPlayersNHL(teamName, limit);
       default: return Promise.resolve('');
     }
   };
@@ -3176,7 +3178,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   const POOL_RECENT_GAMES = 6;
   const POOL_MIN_APPEARANCES = 1;
   const leagueUsesBoxScorePool = (lg: string): boolean =>
-    lg === 'NRL' || lg === 'AFL' || lg === 'NFL';
+    lg === 'NRL' || lg === 'AFL' || lg === 'NFL' || lg === 'NHL';
   const [poolBoxScoreHome, poolBoxScoreAway] = leagueUsesBoxScorePool(match.league)
     ? await Promise.all([
         getRecentBoxScorePlayers(homeTeam.id, POOL_RECENT_GAMES, POOL_MIN_APPEARANCES),
@@ -3485,6 +3487,14 @@ The Machine's pick is based purely on statistical analysis above.
           interceptions: playerGameStats.interceptions,
           sacks: playerGameStats.sacks,
           passes: playerGameStats.passes,
+          // NHL: skater shots reuse `shots`; goalies store `saves` +
+          // `shotsOnTarget` (= shots-against). `minutes` is TOI as a "MM:SS"
+          // string for both. plusMinus is a skater +/- only. We need these
+          // here so the per-game window can compute G/A/SOG/g for skaters and
+          // SV%, GAA, saves/g for goalies.
+          saves: playerGameStats.saves,
+          minutes: playerGameStats.minutes,
+          plusMinus: playerGameStats.plusMinus,
           matchId: playerGameStats.matchId,
         };
         const rows = usesChronologicalOrder
@@ -3547,6 +3557,14 @@ The Machine's pick is based purely on statistical analysis above.
           add('intDef', r.interceptions);
           add('sacks', r.sacks);
           add('passes', r.passes);
+          // NHL stats. `saves` is goalie-only and stays null for skaters
+          // (filtered in the formatter). TOI is parsed from a "MM:SS" string
+          // into total seconds so SV% / GAA / TOI/g can be derived.
+          add('saves', r.saves);
+          if (typeof r.minutes === 'string' && /^\d+:\d{2}$/.test(r.minutes)) {
+            const [mm, ss] = r.minutes.split(':').map(Number);
+            agg.sums.toiSec = (agg.sums.toiSec ?? 0) + (mm * 60 + ss);
+          }
           byPlayer.set(r.playerName, agg);
         }
 
@@ -3556,6 +3574,7 @@ The Machine's pick is based purely on statistical analysis above.
         const isMLB = match.league === 'MLB';
         const isAFLLeague = match.league === 'AFL';
         const isNRL = match.league === 'NRL';
+        const isNHL = match.league === 'NHL';
         const rankScore = (a: Agg) => {
           const s = a.sums;
           if (isNBA) return (s.points ?? 0);
@@ -3577,7 +3596,19 @@ The Machine's pick is based purely on statistical analysis above.
           // then total points (goal-kickers + try scorers). Tackles surface
           // forwards / defensive workhorses as a tiebreaker.
           if (isNRL) return (s.goals ?? 0) * 6 + (s.assists ?? 0) * 3 + (s.points ?? 0) * 0.5 + (s.tackles ?? 0) * 0.05;
-          return (s.goals ?? 0) * 3 + (s.shots ?? 0); // soccer / NHL fallback
+          if (isNHL) {
+            // Skaters: goals dominate, assists ~half, shots a small tiebreaker.
+            // Goalies: weight by saves (busy starting goalie should outrank a
+            // 4th-line winger with 0 stats). A typical starter has ~25 saves
+            // a night, so saves * 0.6 lands the goalie above most depth
+            // skaters but below a 2-goal night (12 pts) — exactly the
+            // ordering a hockey fan expects.
+            return (s.goals ?? 0) * 6
+              + (s.assists ?? 0) * 3
+              + (s.shots ?? 0) * 0.5
+              + (s.saves ?? 0) * 0.6;
+          }
+          return (s.goals ?? 0) * 3 + (s.shots ?? 0); // soccer fallback
         };
 
         // Cross-filter against the verified player pool: only show stats for
@@ -3674,6 +3705,38 @@ The Machine's pick is based purely on statistical analysis above.
             if (s.assists != null) parts.push(`${fmt(s.assists / g, 2)} try assists/g`);
             if (s.points != null) parts.push(`${fmt(s.points / g)} pts/g`);
             if (s.tackles != null) parts.push(`${fmt(s.tackles / g, 0)} tackles/g`);
+          } else if (isNHL) {
+            // NHL is split into skaters vs goalies by the data signature:
+            // goalies appear with `saves` populated (and no goals/assists);
+            // skaters appear with goals/assists/shots populated. A goalie
+            // line surfaces SV%, GAA, and saves/g; a skater line surfaces
+            // G/g, A/g, P/g (= G+A), SOG/g, and TOI as MM:SS per game.
+            const isGoalie = (s.saves ?? 0) > 0 && (s.goals ?? 0) === 0 && (s.assists ?? 0) === 0;
+            if (isGoalie) {
+              const sa = s.sot ?? 0;        // shots-against (stored in shotsOnTarget)
+              const sv = s.saves ?? 0;
+              const ga = Math.max(0, sa - sv);
+              const svPct = sa > 0 ? (sv / sa) * 100 : 0;
+              const totalSec = s.toiSec ?? 0;
+              const gaaDen = totalSec / 60; // total minutes played across the window
+              const gaa = gaaDen > 0 ? (ga * 60) / gaaDen : 0;
+              if (sa > 0) parts.push(`${fmt(svPct, 1)}% SV%`);
+              if (gaaDen > 0) parts.push(`${fmt(gaa, 2)} GAA`);
+              if (sv > 0) parts.push(`${fmt(sv / g, 1)} saves/g`);
+            } else {
+              if (s.goals != null) parts.push(`${fmt(s.goals / g, 2)} G/g`);
+              if (s.assists != null) parts.push(`${fmt(s.assists / g, 2)} A/g`);
+              if (s.goals != null && s.assists != null) {
+                parts.push(`${fmt((s.goals + s.assists) / g, 2)} pts/g`);
+              }
+              if (s.shots != null) parts.push(`${fmt(s.shots / g, 1)} SOG/g`);
+              if (s.toiSec != null && s.toiSec > 0) {
+                const avgSec = s.toiSec / g;
+                const mm = Math.floor(avgSec / 60);
+                const ss = Math.round(avgSec % 60).toString().padStart(2, '0');
+                parts.push(`${mm}:${ss} TOI`);
+              }
+            }
           } else {
             if (s.goals != null) parts.push(`${fmt(s.goals / g, 2)} G/g`);
             if (s.sot != null) parts.push(`${fmt(s.sot / g)} SoT/g`);
@@ -3962,6 +4025,32 @@ NFL VOCABULARY HINTS (use only stats / phrasing the data above supports):
   • Score format is e.g. "Chiefs 27 - Broncos 20" — never PPG (that's NBA), never tries (NRL), never goals.behinds (AFL).
   • "secondary" / "front seven" / "offensive line" / "red zone" / "third-down conversion" are legitimate NFL position groupings — only cite specific numbers if the analytics block provides them.
   • A tie is technically possible but vanishingly rare — only mention if the projected margin is exactly 0.
+` : ''}${match.league === 'NHL' ? `
+
+ADDITIONAL NHL-SPECIFIC EXAMPLE (this is the style and vocabulary you must use — names and per-game stats taken VERBATIM from the PLAYER IMPACT block above; do NOT invent NBA-style stats for an NHL match):
+
+VERDICT: Connor McDavid's 1.60 pts/g and 3.8 SOG/g over his last 10 games will be too much for a Kings team that's surrendered 3+ goals in 6 of their last 8 home tilts.
+
+📊 Key Metrics
+- Oilers Goals For/Game: 3.6 (Top 5 in NHL)
+- Kings Goals Against/Game: 3.1 (Bottom 12)
+- Home Advantage: +0.3 goals
+
+🩼 Injuries
+Kings: Drew Doughty (Out)
+
+🔑 The Edge:
+Connor McDavid is averaging 1.60 pts/g and 3.8 SOG/g over his last 10 games and the Kings are missing the right-shot D-man who normally takes the McDavid matchup. Leon Draisaitl is averaging 1.30 pts/g and the Oilers' top power-play unit converts at over 28%, which punishes a Kings PK that ranks bottom-10 in the league. Stuart Skinner is posting a 91.2% SV% over his last 10 starts, and Anze Kopitar's even-strength line is going to need to bury its few looks to make this competitive.
+Projected Score: [Use the calculated scores provided above]
+
+⚡ X-Factor: If Darcy Kuemper steals one in net, the Kings can frustrate the Oilers' top six and the chalk pick gets uncomfortable.
+
+NHL VOCABULARY HINTS (use only stats / phrasing the data above supports):
+  • Skater stats: "G/g" / "A/g" / "pts/g" / "SOG/g" (shots on goal per game) / "TOI" (time on ice as MM:SS).
+  • Goalie stats: "SV%" / "GAA" / "saves/g". These are the only goalie stats surfaced; do not invent W-L records, quality starts, or shutouts.
+  • Score format is "Oilers 4 - Kings 2" — never PPG (NBA), never tries (NRL), never goals.behinds (AFL), never pass yds (NFL).
+  • Legitimate NHL position groupings: "top six" / "fourth line" / "first PP unit" / "PK" (penalty kill) / "right-shot D" / "shutdown pair" — only cite specific percentages (PP%, PK%) if the analytics block provides them.
+  • Overtime / shootout decides ties in the regular season, so a "draw" is impossible — pick HOME or AWAY.
 ` : ''}
 
 Respond in this exact JSON format:

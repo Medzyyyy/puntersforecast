@@ -262,15 +262,105 @@ export interface NHLPlayerStatRow {
   shotsOnTarget: number | null; // used for shots-against on goalies
 }
 
+// ── NHL Active Roster (full names) ─────────────────────────────────────────
+// The boxscore returns abbreviated names like "C. McDavid" only. The roster
+// endpoint returns proper firstName + lastName. We cache rosters per triCode
+// for 6 hours and use them to (a) enrich abbreviated boxscore names into full
+// names before storage and (b) feed the verifier with full-name roster strings.
+
+interface NHLRosterPlayer {
+  playerId: number;
+  firstName: string;
+  lastName: string;
+  positionCode: string;
+  sweaterNumber: number | null;
+}
+
+interface NHLRoster {
+  forwards: NHLRosterPlayer[];
+  defensemen: NHLRosterPlayer[];
+  goalies: NHLRosterPlayer[];
+}
+
+async function fetchNHLRosterUncached(triCode: string): Promise<NHLRoster | null> {
+  const data = await fetchNHLJson(`https://api-web.nhle.com/v1/roster/${triCode}/current`);
+  if (!data) return null;
+  const map = (arr: any[]): NHLRosterPlayer[] => (Array.isArray(arr) ? arr : []).map(p => ({
+    playerId: Number(p.id ?? 0),
+    firstName: p.firstName?.default ?? '',
+    lastName: p.lastName?.default ?? '',
+    positionCode: p.positionCode ?? '',
+    sweaterNumber: typeof p.sweaterNumber === 'number' ? p.sweaterNumber : null,
+  })).filter(p => p.playerId > 0 && p.lastName);
+  return {
+    forwards: map(data.forwards),
+    defensemen: map(data.defensemen),
+    goalies: map(data.goalies),
+  };
+}
+
+export const fetchNHLRoster = memoizee(fetchNHLRosterUncached, {
+  maxAge: 6 * 60 * 60 * 1000,
+  promise: true,
+  normalizer: ([t]) => t,
+});
+
+/**
+ * Build a Map<playerId, "First Last"> from a roster payload, used to upgrade
+ * abbreviated boxscore names ("C. McDavid") to full names ("Connor McDavid").
+ */
+function buildPlayerIdNameMap(roster: NHLRoster | null): Map<number, string> {
+  const m = new Map<number, string>();
+  if (!roster) return m;
+  for (const group of [roster.forwards, roster.defensemen, roster.goalies]) {
+    for (const p of group) {
+      const full = `${p.firstName} ${p.lastName}`.trim();
+      if (full) m.set(p.playerId, full);
+    }
+  }
+  return m;
+}
+
+/**
+ * Top-N roster string for an NHL team (used by the verified player pool).
+ * Returns full names ("- C: Connor McDavid", "- LW: Zach Hyman", ...) so the
+ * validator's roster-name extractor finds them. Order: forwards → defensemen
+ * → goalies, capped at `limit`.
+ */
+export async function getTeamTopPlayers(teamName: string, limit: number = 12): Promise<string> {
+  const triCode = NHL_NAME_TO_ABBR[teamName];
+  if (!triCode) return `Roster data unavailable for ${teamName}`;
+  const roster = await fetchNHLRoster(triCode);
+  if (!roster) return `Roster data unavailable for ${teamName}`;
+  const ordered: NHLRosterPlayer[] = [
+    ...roster.forwards,
+    ...roster.defensemen,
+    ...roster.goalies,
+  ];
+  if (ordered.length === 0) return `Roster data unavailable for ${teamName}`;
+  const lines = ordered.slice(0, limit).map(p => {
+    const full = `${p.firstName} ${p.lastName}`.trim();
+    const pos = p.positionCode || 'F';
+    return `- ${pos}: ${full}${p.sweaterNumber != null ? ` (#${p.sweaterNumber})` : ''}`;
+  });
+  return lines.join('\n');
+}
+
 /**
  * Parse NHL boxscore playerByGameStats into player_game_stats rows.
  * Returns an array ready for storage.savePlayerGameStats().
+ *
+ * If `nameById` is provided, abbreviated boxscore names ("C. McDavid") are
+ * upgraded to full names ("Connor McDavid") so the verified player pool and
+ * PLAYER IMPACT block expose names that match what fans (and the LLM) actually
+ * use. Falls back to the abbreviated name when the playerId is unknown.
  */
 export function parseNHLPlayerStats(
   boxscoreData: any,
   matchId: string,
   homeTeamId: string,
   awayTeamId: string,
+  nameById?: Map<number, string>,
 ): NHLPlayerStatRow[] {
   const rows: NHLPlayerStatRow[] = [];
 
@@ -282,7 +372,10 @@ export function parseNHLPlayerStats(
     if (!Array.isArray(players)) return;
     for (const p of players) {
       const nameObj = p.name ?? {};
-      const name: string = nameObj.default ?? nameObj.cs ?? '';
+      const abbreviated: string = nameObj.default ?? nameObj.cs ?? '';
+      const pid = typeof p.playerId === 'number' ? p.playerId : null;
+      const fullName = (pid && nameById?.get(pid)) || '';
+      const name = fullName || abbreviated;
       if (!name) continue;
 
       if (isGoalie) {
@@ -341,6 +434,11 @@ export function parseNHLPlayerStats(
 
 /**
  * Fetch NHL boxscore and return parsed player stats rows.
+ *
+ * Also fetches both team rosters (cached) so abbreviated boxscore names
+ * ("C. McDavid") are upgraded to full names ("Connor McDavid") before being
+ * stored in playerGameStats. This is what makes the verified player pool
+ * recognise the names the LLM is going to write in the verdict.
  */
 export async function fetchNHLPlayerStats(
   gameId: string | number,
@@ -350,7 +448,26 @@ export async function fetchNHLPlayerStats(
 ): Promise<NHLPlayerStatRow[]> {
   const data = await fetchNHLJson(`${NHL_GAMECENTER_BASE}/${gameId}/boxscore`);
   if (!data) return [];
-  return parseNHLPlayerStats(data, matchId, homeTeamId, awayTeamId);
+
+  // Best-effort name enrichment via current rosters. If either roster fetch
+  // fails we still return abbreviated names so this never strands a backfill.
+  const homeAbbr: string = data?.homeTeam?.abbrev ?? '';
+  const awayAbbr: string = data?.awayTeam?.abbrev ?? '';
+  let nameById: Map<number, string> | undefined;
+  try {
+    const [homeRoster, awayRoster] = await Promise.all([
+      homeAbbr ? fetchNHLRoster(homeAbbr) : Promise.resolve(null),
+      awayAbbr ? fetchNHLRoster(awayAbbr) : Promise.resolve(null),
+    ]);
+    const merged = new Map<number, string>();
+    for (const [k, v] of buildPlayerIdNameMap(homeRoster)) merged.set(k, v);
+    for (const [k, v] of buildPlayerIdNameMap(awayRoster)) merged.set(k, v);
+    if (merged.size > 0) nameById = merged;
+  } catch {
+    // non-fatal — fall through with abbreviated names
+  }
+
+  return parseNHLPlayerStats(data, matchId, homeTeamId, awayTeamId, nameById);
 }
 
 // ── Team Stats (NHLe Stats REST API) ──────────────────────────────────────

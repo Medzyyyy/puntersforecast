@@ -466,6 +466,75 @@ export async function backfillNFLPlayerStats(
 }
 
 /**
+ * Backfill player stats for completed NHL matches via the NHL gamecenter API.
+ *
+ * Mirrors the NFL/EPL backfills: walks recent FINAL NHL matches that have an
+ * externalId, skips any whose pair of teams already have stats, and saves new
+ * rows from `fetchNHLPlayerStats` (which now upgrades abbreviated names like
+ * "C. McDavid" to full names via the cached current-roster endpoint).
+ */
+export async function backfillNHLPlayerStats(
+  limit: number = 30,
+  dryRun: boolean = false,
+): Promise<{ processed: number; successful: number; failed: number; skipped: number }> {
+  console.log(`[NHL BACKFILL] Starting NHL player stats backfill (limit: ${limit}, dryRun: ${dryRun})`);
+  let processed = 0, successful = 0, failed = 0, skipped = 0;
+
+  const completedMatches = await db
+    .select({
+      id: matches.id,
+      externalId: matches.externalId,
+      homeTeamId: matches.homeTeamId,
+      awayTeamId: matches.awayTeamId,
+    })
+    .from(matches)
+    .where(and(
+      eq(matches.league, 'NHL'),
+      eq(matches.status, 'FINAL'),
+      isNotNull(matches.externalId),
+    ))
+    .orderBy(sql`${matches.startTime} DESC`)
+    .limit(500);
+
+  console.log(`[NHL BACKFILL] Found ${completedMatches.length} completed NHL matches`);
+  const { fetchNHLPlayerStats } = await import('./nhl-api');
+
+  for (const match of completedMatches) {
+    if (processed >= limit) break;
+    const existing = await storage.getPlayerGameStatsByMatch(match.id);
+    const covered = new Set(existing.map((s: any) => s.teamId));
+    if (covered.has(match.homeTeamId) && covered.has(match.awayTeamId)) {
+      skipped++;
+      continue;
+    }
+    processed++;
+
+    try {
+      const rows = await fetchNHLPlayerStats(
+        match.externalId!,
+        match.id,
+        match.homeTeamId,
+        match.awayTeamId,
+      );
+      const filtered = rows.filter((r: any) => !covered.has(r.teamId));
+      if (filtered.length === 0) { failed++; continue; }
+
+      if (!dryRun) {
+        await storage.savePlayerGameStats(filtered);
+        console.log(`[NHL BACKFILL] Saved ${filtered.length} rows for ${match.id}`);
+      }
+      successful++;
+      await new Promise(r => setTimeout(r, 400));
+    } catch (err) {
+      console.error(`[NHL BACKFILL] Error on ${match.id}:`, err);
+      failed++;
+    }
+  }
+  console.log(`[NHL BACKFILL] Complete — processed=${processed} successful=${successful} failed=${failed} skipped=${skipped}`);
+  return { processed, successful, failed, skipped };
+}
+
+/**
  * Backfill player stats for completed AFL matches via afltables scraper.
  *
  * AFL teams have no ESPN IDs, so we resolve the game URL using the home team
