@@ -415,10 +415,11 @@ function colorizeTeamMentions(text: string, homeTeam?: string, awayTeam?: string
   });
 }
 
-function StructuredAnalysis({ text, testId, homeTeam, awayTeam, homeScore, awayScore, canSeePremium }: { text: string; testId?: string; homeTeam?: string; awayTeam?: string; homeScore?: number; awayScore?: number; canSeePremium?: boolean }) {
+function StructuredAnalysis({ text, testId, homeTeam, awayTeam, homeScore, awayScore, canSeePremium, hideAiProse }: { text: string; testId?: string; homeTeam?: string; awayTeam?: string; homeScore?: number; awayScore?: number; canSeePremium?: boolean; hideAiProse?: boolean }) {
   const sections = parseFullAnalysis(text);
 
   if (sections.length === 0) {
+    if (hideAiProse) return null;
     return (
       <div className="divide-y divide-border">
         {text.split('\n').filter(l => l.trim()).map((line, i) => (
@@ -514,6 +515,7 @@ function StructuredAnalysis({ text, testId, homeTeam, awayTeam, homeScore, awayS
 
         if (section.type === 'xfactor') {
           if (!canSeePremium) return null;
+          if (hideAiProse) return null;
           testIdPlaced = true;
           return (
             <div key={si} className="bg-muted/30">
@@ -528,6 +530,7 @@ function StructuredAnalysis({ text, testId, homeTeam, awayTeam, homeScore, awayS
           );
         }
 
+        if (hideAiProse) return null;
         testIdPlaced = true;
         return (
           <div key={si} className="px-4 py-3">
@@ -1349,6 +1352,23 @@ export default function MatchDetail() {
   const isLive = match.status === 'LIVE' || match.status === 'IN_PROGRESS';
   const isFinal = match.status === 'FINAL' || match.status === 'COMPLETED';
 
+  // Sports that have a deterministic, sourced Deep Dive card silence the
+  // LLM-generated prose blocks (THE MACHINE'S EDGE paragraph, X-FACTOR,
+  // misc continuation lines, raw-edge fallback signal). Structured numeric
+  // sections (metrics, projected score) and data-driven signal rows
+  // (HOT PROP, KEY OUT, programmatic edgeParts) still render.
+  const hasDeterministicDeepDive = !!(
+    (isMLB && mlbEnrichment) ||
+    (isAFL && aflEnrichment) ||
+    (isNBA && nbaEnrichment && (
+      nbaEnrichment.homeStanding ||
+      nbaEnrichment.awayStanding ||
+      nbaEnrichment.h2h ||
+      (nbaEnrichment.homeRecentForm?.length ?? 0) > 0 ||
+      (nbaEnrichment.awayRecentForm?.length ?? 0) > 0
+    ))
+  );
+
   const machinePickLabel =
     prediction?.machinePick === 'HOME' ? match.homeTeam :
     prediction?.machinePick === 'AWAY' ? match.awayTeam :
@@ -1579,7 +1599,9 @@ export default function MatchDetail() {
                   WHY THE MACHINE PICKED THIS below. */}
               {isAuthenticated && (() => {
                 // AI prose paragraph from prediction.fullAnalysis Edge section.
-                const proseEdge = (() => {
+                // Suppressed entirely for sports with a deterministic Deep Dive
+                // card so users never see hallucinated narrative.
+                const proseEdge = hasDeterministicDeepDive ? null : (() => {
                   if (!prediction?.fullAnalysis) return null;
                   const sections = parseFullAnalysis(prediction.fullAnalysis);
                   const edgeSection = sections.find(s => s.type === 'edge');
@@ -1649,7 +1671,7 @@ export default function MatchDetail() {
 
                 const baseParts = edgeParts && edgeParts.length > 0
                   ? edgeParts
-                  : (edge?.trim() ? [{ type: 'neutral', label: 'MATCH OUTLOOK', description: edge, side: 'neutral' as const }] : []);
+                  : (edge?.trim() && !hasDeterministicDeepDive ? [{ type: 'neutral', label: 'MATCH OUTLOOK', description: edge, side: 'neutral' as const }] : []);
 
                 // Per-player dedup: keep client KEY OUT entries unless the server already
                 // surfaced that exact player in its absence parts.
@@ -3375,7 +3397,7 @@ export default function MatchDetail() {
                 <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">FULL ANALYSIS</span>
                 <span className="font-mono text-[9px] text-muted-foreground/40 ml-auto">THE MACHINE</span>
               </div>
-              <StructuredAnalysis text={prediction.fullAnalysis} testId="text-full-analysis" homeTeam={match.homeTeam} awayTeam={match.awayTeam} homeScore={spreadPred?.predictedHomeScore} awayScore={spreadPred?.predictedAwayScore} canSeePremium={canSeePremium} />
+              <StructuredAnalysis text={prediction.fullAnalysis} testId="text-full-analysis" homeTeam={match.homeTeam} awayTeam={match.awayTeam} homeScore={spreadPred?.predictedHomeScore} awayScore={spreadPred?.predictedAwayScore} canSeePremium={canSeePremium} hideAiProse={hasDeterministicDeepDive} />
             </div>
           ) : !isFinal && !isLive ? (
             <div className="border-2 border-border" data-testid="card-analysis-pending">
