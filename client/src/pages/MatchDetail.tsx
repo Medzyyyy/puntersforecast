@@ -153,6 +153,20 @@ interface OverviewData {
     tips: Array<{ source: string; tip: string; confidence: number; margin: number | null }>;
     h2h: { homeWins: number; awayWins: number; draws: number; homeAvgScore: number; awayAvgScore: number; gamesConsidered: number } | null;
   } | null;
+  nbaEnrichment: {
+    homeStanding: { conference: 'East' | 'West'; conferenceRank: number; wins: number; losses: number; winPct: number; gamesBehind: number; ppg: number; oppPpg: number; differential: number; streak: string; last10: string; homeRecord: string; awayRecord: string } | null;
+    awayStanding: { conference: 'East' | 'West'; conferenceRank: number; wins: number; losses: number; winPct: number; gamesBehind: number; ppg: number; oppPpg: number; differential: number; streak: string; last10: string; homeRecord: string; awayRecord: string } | null;
+    h2h: {
+      homeWins: number;
+      awayWins: number;
+      totalMeetings: number;
+      homeAvgScore: number | null;
+      awayAvgScore: number | null;
+      lastMeeting: { date: string; homeTeam: string; awayTeam: string; homeScore: number; awayScore: number; season: number } | null;
+    } | null;
+    homeRecentForm: Array<{ date: string; opponent: string; venue: 'home' | 'away'; teamScore: number; oppScore: number; result: 'W' | 'L' }>;
+    awayRecentForm: Array<{ date: string; opponent: string; venue: 'home' | 'away'; teamScore: number; oppScore: number; result: 'W' | 'L' }>;
+  } | null;
   propTip: {
     playerName: string;
     market: string;
@@ -1328,9 +1342,10 @@ export default function MatchDetail() {
     );
   }
 
-  const { match, prediction, comparison, headToHead, injuries, community, edge, edgeParts, keyPlayers, mlbEnrichment, aflEnrichment, propTip } = data;
+  const { match, prediction, comparison, headToHead, injuries, community, edge, edgeParts, keyPlayers, mlbEnrichment, aflEnrichment, nbaEnrichment, propTip } = data;
   const isMLB = match.league === 'MLB';
   const isAFL = match.league === 'AFL';
+  const isNBA = match.league === 'NBA';
   const isLive = match.status === 'LIVE' || match.status === 'IN_PROGRESS';
   const isFinal = match.status === 'FINAL' || match.status === 'COMPLETED';
 
@@ -3088,6 +3103,199 @@ export default function MatchDetail() {
                       </div>
                     </div>
                   )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* ── NBA DEEP DIVE ─────────────────────────────── */}
+          {isNBA && nbaEnrichment && (() => {
+            const hs = nbaEnrichment.homeStanding;
+            const as_ = nbaEnrichment.awayStanding;
+            const h2hN = nbaEnrichment.h2h;
+            const homeForm = nbaEnrichment.homeRecentForm ?? [];
+            const awayForm = nbaEnrichment.awayRecentForm ?? [];
+            const hasContent = hs || as_ || (h2hN && h2hN.totalMeetings > 0) || homeForm.length > 0 || awayForm.length > 0;
+            if (!hasContent) return null;
+            const fmtDate = (s: string): string => {
+              if (!s) return '';
+              const d = new Date(s);
+              return isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+            };
+            return (
+              <div className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)]" data-testid="nba-deep-dive-section">
+                <div className="px-4 py-3 border-b-2 border-border bg-muted/30">
+                  <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">NBA DEEP DIVE</span>
+                </div>
+                <div className="p-4 space-y-5">
+
+                  {(hs || as_) && (
+                    <div data-testid="nba-standings">
+                      <Divider label="CONFERENCE STANDINGS" />
+                      <div className="space-y-2.5">
+                        {hs?.conferenceRank != null && as_?.conferenceRank != null && (
+                          <div>
+                            <div className="flex justify-between mb-1">
+                              <span className="font-mono text-xs font-bold" data-testid="nba-away-seed">
+                                {as_.conference} #{as_.conferenceRank}
+                              </span>
+                              <span className="font-mono text-[9px] text-muted-foreground tracking-widest">CONF SEED</span>
+                              <span className="font-mono text-xs font-bold" data-testid="nba-home-seed">
+                                {hs.conference} #{hs.conferenceRank}
+                              </span>
+                            </div>
+                            <SplitBar homeValue={Math.max(16 - hs.conferenceRank, 0)} awayValue={Math.max(16 - as_.conferenceRank, 0)} homeLabel="" awayLabel="" />
+                          </div>
+                        )}
+                        <div className="flex justify-between">
+                          <span className="font-mono text-xs text-muted-foreground" data-testid="nba-away-record">
+                            {as_ ? `${as_.wins}-${as_.losses}${as_.streak ? ` · ${as_.streak}` : ''}` : '—'}
+                          </span>
+                          <span className="font-mono text-[9px] text-muted-foreground tracking-widest">RECORD</span>
+                          <span className="font-mono text-xs text-muted-foreground" data-testid="nba-home-record">
+                            {hs ? `${hs.wins}-${hs.losses}${hs.streak ? ` · ${hs.streak}` : ''}` : '—'}
+                          </span>
+                        </div>
+                        {hs?.last10 && as_?.last10 && (
+                          <div className="flex justify-between">
+                            <span className="font-mono text-xs text-muted-foreground" data-testid="nba-away-last10">{as_.last10}</span>
+                            <span className="font-mono text-[9px] text-muted-foreground tracking-widest">LAST 10</span>
+                            <span className="font-mono text-xs text-muted-foreground" data-testid="nba-home-last10">{hs.last10}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {(hs || as_) && (
+                    <div data-testid="nba-season-splits">
+                      <Divider label="HOME / ROAD SPLITS" />
+                      <div className="space-y-2.5">
+                        <div className="flex justify-between">
+                          <span className="font-mono text-xs font-bold" data-testid="nba-away-road">
+                            {as_?.awayRecord || '—'}
+                          </span>
+                          <span className="font-mono text-[9px] text-muted-foreground tracking-widest">ROAD RECORD</span>
+                          <span className="font-mono text-xs font-bold" data-testid="nba-home-home">
+                            {hs?.homeRecord || '—'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {(hs || as_) && (
+                    <div data-testid="nba-scoring">
+                      <Divider label="SCORING" />
+                      <div className="space-y-3">
+                        {hs?.ppg != null && as_?.ppg != null && (
+                          <div>
+                            <div className="flex justify-between mb-1">
+                              <span className="font-mono text-xs font-bold" data-testid="nba-away-ppg">{as_.ppg.toFixed(1)}</span>
+                              <span className="font-mono text-[9px] text-muted-foreground tracking-widest">PPG</span>
+                              <span className="font-mono text-xs font-bold" data-testid="nba-home-ppg">{hs.ppg.toFixed(1)}</span>
+                            </div>
+                            <SplitBar homeValue={hs.ppg} awayValue={as_.ppg} homeLabel="" awayLabel="" />
+                          </div>
+                        )}
+                        {hs?.oppPpg != null && as_?.oppPpg != null && (
+                          <div>
+                            <div className="flex justify-between mb-1">
+                              <span className="font-mono text-xs font-bold" data-testid="nba-away-opp-ppg">{as_.oppPpg.toFixed(1)}</span>
+                              <span className="font-mono text-[9px] text-muted-foreground tracking-widest">OPP PPG</span>
+                              <span className="font-mono text-xs font-bold" data-testid="nba-home-opp-ppg">{hs.oppPpg.toFixed(1)}</span>
+                            </div>
+                            <SplitBar homeValue={as_.oppPpg > 0 ? 1 / as_.oppPpg : 0} awayValue={hs.oppPpg > 0 ? 1 / hs.oppPpg : 0} homeLabel="" awayLabel="" />
+                          </div>
+                        )}
+                        {hs?.differential != null && as_?.differential != null && (
+                          <div className="flex justify-between">
+                            <span className={`font-mono text-xs font-bold ${as_.differential >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`} data-testid="nba-away-net">
+                              {as_.differential >= 0 ? '+' : ''}{as_.differential.toFixed(1)}
+                            </span>
+                            <span className="font-mono text-[9px] text-muted-foreground tracking-widest">NET RTG</span>
+                            <span className={`font-mono text-xs font-bold ${hs.differential >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`} data-testid="nba-home-net">
+                              {hs.differential >= 0 ? '+' : ''}{hs.differential.toFixed(1)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {h2hN && h2hN.totalMeetings > 0 && (
+                    <div data-testid="nba-h2h">
+                      <Divider label={`HEAD TO HEAD (LAST ${h2hN.totalMeetings} MEETING${h2hN.totalMeetings === 1 ? '' : 'S'})`} />
+                      <div className="space-y-2">
+                        <div>
+                          <div className="flex justify-between mb-1">
+                            <span className="font-mono text-xs font-bold text-team-away" data-testid="nba-h2h-away-wins">{h2hN.awayWins}W</span>
+                            <span className="font-mono text-[9px] text-muted-foreground tracking-widest">SERIES</span>
+                            <span className="font-mono text-xs font-bold text-team-home" data-testid="nba-h2h-home-wins">{h2hN.homeWins}W</span>
+                          </div>
+                          {(h2hN.homeWins + h2hN.awayWins) > 0 && (
+                            <SplitBar homeValue={h2hN.homeWins} awayValue={h2hN.awayWins} homeLabel="" awayLabel="" />
+                          )}
+                        </div>
+                        {h2hN.homeAvgScore != null && h2hN.awayAvgScore != null && (
+                          <div className="flex justify-between">
+                            <span className="font-mono text-xs text-muted-foreground" data-testid="nba-h2h-away-avg">{h2hN.awayAvgScore} pts avg</span>
+                            <span className="font-mono text-[9px] text-muted-foreground tracking-widest">AVG SCORE</span>
+                            <span className="font-mono text-xs text-muted-foreground" data-testid="nba-h2h-home-avg">{h2hN.homeAvgScore} pts avg</span>
+                          </div>
+                        )}
+                        {h2hN.lastMeeting && (
+                          <div className="font-mono text-[10px] text-muted-foreground text-center pt-1" data-testid="nba-h2h-last-meeting">
+                            Last meeting · {fmtDate(h2hN.lastMeeting.date)} · {h2hN.lastMeeting.awayTeam.split(' ').pop()} {h2hN.lastMeeting.awayScore} – {h2hN.lastMeeting.homeScore} {h2hN.lastMeeting.homeTeam.split(' ').pop()}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {(homeForm.length > 0 || awayForm.length > 0) && (
+                    <div data-testid="nba-recent-form">
+                      <Divider label="RECENT FORM (LAST 5)" />
+                      <div className="grid grid-cols-2 gap-4">
+                        <div data-testid="nba-away-form">
+                          <div className="font-mono text-[9px] text-muted-foreground tracking-widest mb-2 text-team-away">{match.awayTeam.split(' ').pop()}</div>
+                          <div className="flex gap-1 mb-2">
+                            {awayForm.map((g, i) => <FormDot key={`af-${i}`} result={g.result} />)}
+                            {awayForm.length === 0 && <span className="font-mono text-[10px] text-muted-foreground">—</span>}
+                          </div>
+                          <div className="space-y-1">
+                            {awayForm.slice(0, 5).map((g, i) => (
+                              <div key={`afr-${i}`} className="font-mono text-[10px] text-muted-foreground flex justify-between gap-2">
+                                <span className="truncate">{g.venue === 'home' ? 'vs' : '@'} {g.opponent.split(' ').pop()}</span>
+                                <span className={g.result === 'W' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}>
+                                  {g.result} {g.teamScore}-{g.oppScore}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                        <div data-testid="nba-home-form">
+                          <div className="font-mono text-[9px] text-muted-foreground tracking-widest mb-2 text-team-home text-right">{match.homeTeam.split(' ').pop()}</div>
+                          <div className="flex gap-1 mb-2 justify-end">
+                            {homeForm.map((g, i) => <FormDot key={`hf-${i}`} result={g.result} />)}
+                            {homeForm.length === 0 && <span className="font-mono text-[10px] text-muted-foreground">—</span>}
+                          </div>
+                          <div className="space-y-1">
+                            {homeForm.slice(0, 5).map((g, i) => (
+                              <div key={`hfr-${i}`} className="font-mono text-[10px] text-muted-foreground flex justify-between gap-2">
+                                <span className="truncate">{g.venue === 'home' ? 'vs' : '@'} {g.opponent.split(' ').pop()}</span>
+                                <span className={g.result === 'W' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}>
+                                  {g.result} {g.teamScore}-{g.oppScore}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="font-mono text-[9px] text-muted-foreground/40">Source: ESPN NBA · Live standings, season splits, head-to-head & recent form</div>
                 </div>
               </div>
             );

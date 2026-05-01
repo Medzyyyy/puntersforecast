@@ -7715,6 +7715,159 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
+      // ── NBA enrichment (live ESPN standings, season splits, H2H, recent form) ──
+      interface NBAStandingEnrichment {
+        conference: 'East' | 'West';
+        conferenceRank: number;
+        wins: number;
+        losses: number;
+        winPct: number;
+        gamesBehind: number;
+        ppg: number;
+        oppPpg: number;
+        differential: number;
+        streak: string;
+        last10: string;
+        homeRecord: string;
+        awayRecord: string;
+      }
+      interface NBARecentGame {
+        date: string;
+        opponent: string;
+        venue: 'home' | 'away';
+        teamScore: number;
+        oppScore: number;
+        result: 'W' | 'L';
+      }
+      interface NBAH2HEnrichment {
+        homeWins: number;
+        awayWins: number;
+        totalMeetings: number;
+        homeAvgScore: number | null;
+        awayAvgScore: number | null;
+        lastMeeting: {
+          date: string;
+          homeTeam: string;
+          awayTeam: string;
+          homeScore: number;
+          awayScore: number;
+          season: number;
+        } | null;
+      }
+      interface NBAEnrichmentData {
+        homeStanding: NBAStandingEnrichment | null;
+        awayStanding: NBAStandingEnrichment | null;
+        h2h: NBAH2HEnrichment | null;
+        homeRecentForm: NBARecentGame[];
+        awayRecentForm: NBARecentGame[];
+      }
+
+      let nbaEnrichment: NBAEnrichmentData | null = null;
+      if (league === 'NBA') {
+        try {
+          const { getNBATeamSeasonStats, getNBAH2H } = await import('./services/nba-stats');
+          const { getNBARecentMatches } = await import('./services/espn-team-stats');
+
+          const [homeStats, awayStats, h2hData, homeRecent, awayRecent] = await Promise.all([
+            getNBATeamSeasonStats(homeTeamName).catch(() => null),
+            getNBATeamSeasonStats(awayTeamName).catch(() => null),
+            getNBAH2H(homeTeamName, awayTeamName, 3, new Date(match.startTime).getFullYear()).catch(() => null),
+            getNBARecentMatches(homeTeamName, 5).catch(() => []),
+            getNBARecentMatches(awayTeamName, 5).catch(() => []),
+          ]);
+
+          // Robust home/away detection mirrors prediction-engine: try full name, then mascot, then token overlap.
+          // Returns null when classification is fully inconclusive so the caller can drop the row.
+          const teamPlaysHome = (m: { homeTeam: string; awayTeam: string }, teamName: string): boolean | null => {
+            const home = m.homeTeam.toLowerCase();
+            const away = m.awayTeam.toLowerCase();
+            const full = teamName.toLowerCase();
+            if (home === full) return true;
+            if (away === full) return false;
+            if (home.includes(full) && !away.includes(full)) return true;
+            if (away.includes(full) && !home.includes(full)) return false;
+            const tokens = teamName.toLowerCase().split(/\s+/).filter(t => t.length >= 4);
+            const mascot = tokens[tokens.length - 1] ?? '';
+            if (mascot && home.includes(mascot) && !away.includes(mascot)) return true;
+            if (mascot && away.includes(mascot) && !home.includes(mascot)) return false;
+            const homeMatches = tokens.filter(t => home.includes(t)).length;
+            const awayMatches = tokens.filter(t => away.includes(t)).length;
+            if (homeMatches === 0 && awayMatches === 0) return null;
+            if (homeMatches === awayMatches) return null;
+            return homeMatches > awayMatches;
+          };
+
+          const toRecentGame = (m: { homeTeam: string; awayTeam: string; homeScore: number; awayScore: number; date: string }, teamName: string): NBARecentGame | null => {
+            const isHome = teamPlaysHome(m, teamName);
+            if (isHome === null) return null;
+            const teamScore = isHome ? m.homeScore : m.awayScore;
+            const oppScore = isHome ? m.awayScore : m.homeScore;
+            return {
+              date: m.date,
+              opponent: isHome ? m.awayTeam : m.homeTeam,
+              venue: isHome ? 'home' : 'away',
+              teamScore,
+              oppScore,
+              result: teamScore >= oppScore ? 'W' : 'L',
+            };
+          };
+
+          const toStanding = (s: typeof homeStats): NBAStandingEnrichment | null => {
+            if (!s) return null;
+            return {
+              conference: s.conference,
+              conferenceRank: s.conferenceRank,
+              wins: s.wins,
+              losses: s.losses,
+              winPct: s.winPct,
+              gamesBehind: s.gamesBehind,
+              ppg: s.ppg,
+              oppPpg: s.oppPpg,
+              differential: s.differential,
+              streak: s.streak,
+              last10: s.last10,
+              homeRecord: s.homeRecord,
+              awayRecord: s.awayRecord,
+            };
+          };
+
+          let h2h: NBAH2HEnrichment | null = null;
+          if (h2hData && h2hData.totalMeetings > 0) {
+            const homeWins = h2hData.team1 === homeTeamName ? h2hData.team1Wins : h2hData.team2Wins;
+            const awayWins = h2hData.team1 === homeTeamName ? h2hData.team2Wins : h2hData.team1Wins;
+            const homeAvg = h2hData.team1 === homeTeamName ? h2hData.team1AvgScore : h2hData.team2AvgScore;
+            const awayAvg = h2hData.team1 === homeTeamName ? h2hData.team2AvgScore : h2hData.team1AvgScore;
+            const lastMeeting = h2hData.recentMeetings[0] ?? null;
+            h2h = {
+              homeWins,
+              awayWins,
+              totalMeetings: h2hData.totalMeetings,
+              homeAvgScore: homeAvg,
+              awayAvgScore: awayAvg,
+              lastMeeting: lastMeeting ? {
+                date: lastMeeting.date,
+                homeTeam: lastMeeting.homeTeam,
+                awayTeam: lastMeeting.awayTeam,
+                homeScore: lastMeeting.homeScore,
+                awayScore: lastMeeting.awayScore,
+                season: lastMeeting.season,
+              } : null,
+            };
+          }
+
+          const dropNulls = <T,>(xs: Array<T | null>): T[] => xs.filter((x): x is T => x !== null);
+          nbaEnrichment = {
+            homeStanding: toStanding(homeStats),
+            awayStanding: toStanding(awayStats),
+            h2h,
+            homeRecentForm: dropNulls(homeRecent.map(m => toRecentGame(m, homeTeamName))),
+            awayRecentForm: dropNulls(awayRecent.map(m => toRecentGame(m, awayTeamName))),
+          };
+        } catch (nbaErr) {
+          console.error('[OVERVIEW] NBA enrichment failed:', nbaErr);
+        }
+      }
+
       // ── Community consensus ──
       const community = await getCommunityStatsWithAuth(matchId);
 
@@ -7939,6 +8092,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         keyPlayers: keyPlayersData,
         mlbEnrichment,
         aflEnrichment,
+        nbaEnrichment,
         propTip: (() => {
           if (!propTip) return null;
           // Don't surface a prop tip for an injured player

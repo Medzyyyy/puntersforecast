@@ -53,6 +53,7 @@ The platform features a retro monochrome, terminal-inspired design using monospa
 *   **Player Impact Workflow System:** (Moderators + Admins) for managing player rosters, impact ratings, and injury information, with full audit trail.
 *   **Public Calibration Page (`/calibration`):** Reliability diagrams, Brier scores, and bin-level accuracy disclosure per league — the "data centre" transparency artifact. Surfaces honest miscalibration (e.g. NBA 75-80% confidence band actually hits ~47%). Powered by `/api/analytics/calibration` and `/api/analytics/league-accuracy`, both gated by `canAccessPremiumLeagues` and cached in-memory for 5 minutes.
 *   **Match Detail Reframe:** Verdict block uses "MODEL FORECAST / MODEL PICK / TEAM TRACK RECORD" labels with a per-league model-accuracy badge ("MODEL · NBA 61.4% over 603 graded") linking to `/calibration`. Permanent "RESEARCH OUTPUT · NOT BETTING ADVICE" disclaimer below every forecast.
+*   **Deep Dive Cards (deterministic, sourced):** Per-sport data cards on the match detail page that replace LLM-narrative with hard ESPN/feed data. MLB DEEP DIVE (pitching matchup + season record + projected total), AFL DEEP DIVE (ladder + tips consensus + H2H), and NBA DEEP DIVE (conference standings, home/road splits, PPG/OppPPG/Net Rtg, H2H with last meeting scoreboard, last-5 form). Pulled live in `/api/matches/:id/overview` from `getNBATeamSeasonStats`, `getNBAH2H`, `getNBARecentMatches`. Each section degrades to hidden when its source feed fails.
 
 ### External Dependencies
 
