@@ -624,10 +624,10 @@ function computeKeyFactors(data: OverviewData): KeyFactor[] {
 
   // 2 — Season record
   if (home.wins + home.losses > 0 || away.wins + away.losses > 0) {
-    const hw = home.winPct != null ? ` ${pct(home.winPct)}` : '';
-    const aw = away.winPct != null ? ` ${pct(away.winPct)}` : '';
-    const side: KeyFactor['side'] = (home.winPct ?? 0) > (away.winPct ?? 0) + 10 ? 'home'
-      : (away.winPct ?? 0) > (home.winPct ?? 0) + 10 ? 'away' : 'neutral';
+    const hw = home.winPct != null ? ` ${pct(home.winPct * 100)}` : '';
+    const aw = away.winPct != null ? ` ${pct(away.winPct * 100)}` : '';
+    const side: KeyFactor['side'] = (home.winPct ?? 0) * 100 > (away.winPct ?? 0) * 100 + 10 ? 'home'
+      : (away.winPct ?? 0) * 100 > (home.winPct ?? 0) * 100 + 10 ? 'away' : 'neutral';
     factors.push({
       label: 'SEASON',
       detail: `${sh} ${home.wins}-${home.losses}${hw} · ${sa} ${away.wins}-${away.losses}${aw}`,
