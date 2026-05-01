@@ -64,6 +64,45 @@ function getTeamName(teamInfo: any): string {
  * Calculate offensive rating based on available data
  * Uses ESPN team info stats when available, falls back to recent results
  */
+// Per-league baselines for the recent-results fallback in offensive/defensive
+// ratings. The fallback formula is `(avgScored - baseline) * scale` (offensive)
+// and `(baseline - avgConceded) * scale` (defensive), both added to a starting
+// rating of 50 and clamped to 0-100. Each entry is calibrated so that a team
+// scoring at the league average sits near 50, and a team one standard-deviation
+// above/below the league average lands a few rating points away from 50 — never
+// pegged at the 0 or 100 clamp on routine variance.
+//
+// Previously every non-NBA sport used a single hard-coded `(x - 1.5) * 20`
+// formula that was calibrated for EPL goals/game, which pegged AFL/NRL teams to
+// the clamps and gave nonsense values for MLB/NFL.
+const LEAGUE_RATING_BASELINES: Record<string, { baseline: number; scale: number }> = {
+  EPL: { baseline: 1.5, scale: 20 },
+  MLS: { baseline: 1.5, scale: 20 },
+  NRL: { baseline: 22, scale: 2 },
+  AFL: { baseline: 85, scale: 0.5 },
+  NHL: { baseline: 3.0, scale: 15 },
+  MLB: { baseline: 4.5, scale: 10 },
+  NFL: { baseline: 23, scale: 2 },
+};
+
+const _warnedUnknownLeagues = new Set<string>();
+const _MAX_WARNED_UNKNOWN_LEAGUES = 64; // hard cap so a misbehaving caller can't grow this set without bound
+function getLeagueRatingBaseline(league: string): { baseline: number; scale: number } {
+  // Normalize key so casing/whitespace variants collapse to one entry
+  // and the warning cache stays bounded by the real alphabet of leagues.
+  const key = (league ?? '').toString().trim().toUpperCase();
+  const entry = LEAGUE_RATING_BASELINES[key];
+  if (entry) return entry;
+  if (!_warnedUnknownLeagues.has(key) && _warnedUnknownLeagues.size < _MAX_WARNED_UNKNOWN_LEAGUES) {
+    _warnedUnknownLeagues.add(key);
+    console.warn(
+      `[ANALYTICS] Unknown league "${league}" in rating fallback — defaulting to EPL baseline (1.5/20). ` +
+      `Add an entry to LEAGUE_RATING_BASELINES if this league is supported.`
+    );
+  }
+  return LEAGUE_RATING_BASELINES.EPL;
+}
+
 function calculateOffensiveRating(
   teamInfo: any,
   recentResults: any[],
@@ -129,8 +168,11 @@ function calculateOffensiveRating(
       // NBA: 115+ PPG is excellent, 108-115 good, 100-108 average, <100 poor
       rating += (avgGoals - 108) * 2;
     } else {
-      // EPL: 2+ GPG is excellent, 1.5 good, <1 poor
-      rating += (avgGoals - 1.5) * 20;
+      // Per-league baseline + scale. Replaces the previous hard-coded
+      // `(avgGoals - 1.5) * 20` (EPL-only) formula that was clamping every
+      // AFL/NRL team to 100 and producing wrong-scale numbers for MLB/NFL.
+      const { baseline, scale } = getLeagueRatingBaseline(league);
+      rating += (avgGoals - baseline) * scale;
     }
   }
 
@@ -206,8 +248,11 @@ function calculateDefensiveRating(
       // NBA: <108 PPG conceded is excellent, 108-112 good, 112-116 average, >116 poor
       rating += (112 - avgConceded) * 2;
     } else {
-      // EPL: <1 GPG conceded excellent, 1-1.5 good, >2 poor
-      rating += (1.5 - avgConceded) * 20;
+      // Per-league baseline + scale (mirrors offensive fallback). Lower
+      // avgConceded → higher rating. Replaces the previous hard-coded
+      // `(1.5 - avgConceded) * 20` (EPL-only) formula.
+      const { baseline, scale } = getLeagueRatingBaseline(league);
+      rating += (baseline - avgConceded) * scale;
     }
   }
 
