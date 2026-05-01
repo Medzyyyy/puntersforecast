@@ -207,6 +207,12 @@ export function Header({ onMenuClick }: HeaderProps) {
                   >
                     Settings
                   </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => setLocation("/subscribe")}
+                    data-testid="link-subscription"
+                  >
+                    Subscription
+                  </DropdownMenuItem>
                   {(isAdmin || isModerator || isAnalyst) && (
                     <>
                       <DropdownMenuSeparator />

@@ -11,9 +11,10 @@ import { Link } from "wouter";
 import {
   ExternalLink, Download, Trash2, Smartphone, Share,
   MoreVertical, Key, Monitor, Bell, Shield, User, ChevronDown, ChevronUp,
-  Mail, CheckCircle2,
+  Mail, CheckCircle2, CreditCard,
 } from "lucide-react";
 import { usePWAInstall } from "@/hooks/usePWAInstall";
+import { useAuth } from "@/hooks/useAuth";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -66,7 +67,29 @@ function SettingRow({
 export default function Settings() {
   const { theme, setTheme } = useTheme();
   const { toast } = useToast();
+  const { isPremium } = useAuth();
   const darkMode = theme === "dark";
+  const [isOpeningPortal, setIsOpeningPortal] = useState(false);
+
+  const handleManageSubscription = async () => {
+    setIsOpeningPortal(true);
+    try {
+      const res = await apiRequest("POST", "/api/subscribe/billing-portal");
+      const data = await res.json();
+      if (data?.url) {
+        window.location.href = data.url;
+      } else {
+        throw new Error("No portal URL returned");
+      }
+    } catch (err: any) {
+      toast({
+        title: "Could not open billing portal",
+        description: err?.message || "Please try again.",
+        variant: "destructive",
+      });
+      setIsOpeningPortal(false);
+    }
+  };
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -259,6 +282,62 @@ export default function Settings() {
           </div>
         </div>
       )}
+
+      {/* ── SUBSCRIPTION ───────────────────────────────── */}
+      <div className="border-2 border-border" data-testid="subscription-panel">
+        <PanelHeader icon={CreditCard} label="SUBSCRIPTION" />
+        <div className="divide-y divide-border">
+          {isPremium ? (
+            <>
+              <SettingRow
+                label="Pro Researcher"
+                description="$9.99/month — full data centre access. Manage your card, view invoices, or cancel anytime via Stripe's secure billing portal."
+              >
+                <span
+                  className="font-mono text-[9px] tracking-[0.25em] font-bold px-2 py-1 border-2 border-foreground"
+                  data-testid="badge-subscription-active"
+                >
+                  ACTIVE
+                </span>
+              </SettingRow>
+              <div className="px-4 py-4">
+                <Button
+                  className="w-full font-mono"
+                  onClick={handleManageSubscription}
+                  disabled={isOpeningPortal}
+                  data-testid="button-manage-subscription"
+                >
+                  {isOpeningPortal ? "OPENING PORTAL..." : "MANAGE SUBSCRIPTION"}
+                </Button>
+                <p className="font-mono text-[10px] text-muted-foreground mt-2 leading-relaxed">
+                  Opens Stripe's billing portal in this window. You'll be redirected back when you're done.
+                </p>
+              </div>
+            </>
+          ) : (
+            <>
+              <SettingRow
+                label="Free Plan"
+                description="Upgrade to Pro Researcher ($9.99/month) for full access to premium leagues, calibration analytics, and the complete data centre."
+              >
+                <span
+                  className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground"
+                  data-testid="badge-subscription-free"
+                >
+                  FREE
+                </span>
+              </SettingRow>
+              <div className="px-4 py-4">
+                <Link href="/subscribe">
+                  <Button className="w-full font-mono" data-testid="button-upgrade-subscription">
+                    UPGRADE TO PRO RESEARCHER
+                  </Button>
+                </Link>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
 
       {/* ── APPEARANCE ─────────────────────────────────── */}
       <div className="border-2 border-border" data-testid="appearance-panel">
