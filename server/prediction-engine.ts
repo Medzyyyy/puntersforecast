@@ -792,9 +792,30 @@ interface NBABoxScoreBias {
 }
 
 // Magnitude anchor for /100 composite ratings (offensive/defensive/recent form).
-// Used in every sport's prompt block so the LLM has a calibrated reference for
-// what a number like 64/100 actually represents, rather than treating it as
-// authoritative on its own. Bands: <35 / 35-44 / 45-54 / 55-64 / 65+.
+// Used by every sport block that surfaces these /100 lines so the LLM has a
+// calibrated reference for what a number like 64/100 actually represents,
+// rather than treating the bare number as authoritative.
+//
+// Coverage matrix (where this helper is invoked in this file):
+//   NBA  — buildNBAAnalyticsGuidance (offensiveRating, defensiveRating, recentFormScore home+away)
+//   EPL  — buildEPLAnalyticsGuidance (same three, home+away)
+//   NFL  — buildNFLAnalyticsGuidance (same three, home+away)
+//   MLB  — buildMLBAnalyticsGuidance (same three, home+away — defensive labelled "Pitching Rating")
+//   NRL  — inherits NBA block via the default branch in getAnalyticsGuidance()
+//          dispatch (Task #230 will build a dedicated NRL block; until then NRL
+//          gets these magnitude anchors transitively through the NBA fallback).
+// Intentionally NOT invoked in:
+//   NHL  — buildNHLAnalyticsGuidance does not surface offensiveRating/defensiveRating/
+//          recentFormScore /100 lines at all. It uses Elo (own anchor "league avg
+//          1500, elite 1600+") plus a bespoke Goaltender Rating /10 with its own
+//          ELITE/ABOVE-AVG/AVERAGE/BELOW-AVG anchor, and external NHL API season
+//          stats (GPG, GAPG, PP%, PK%, save%). Nothing to anchor here.
+//   AFL  — buildAFLAnalyticsGuidance does not surface those /100 lines either.
+//          It uses Elo + ladder + recent form W/L/D + Squiggle consensus +
+//          season averages with its own bespoke kicking-accuracy anchor and
+//          per-game point-total anchor (calibrated to ~83 pts league avg).
+//          Nothing to anchor here.
+// Bands per task spec: <35 / 35-44 / 45-54 / 55-64 / 65+.
 function ratingMagnitude(x: number): string {
   if (x < 35) return 'WELL-BELOW-AVERAGE';
   if (x < 45) return 'BELOW-AVERAGE';
@@ -1879,6 +1900,11 @@ function computeGoaltenderRating(savePercent: number): number {
   return Math.max(0, Math.min(10, ((savePercent - 88) / (94 - 88)) * 10));
 }
 
+// NOTE (Task #228 magnitude anchors): This builder intentionally does NOT call
+// ratingMagnitude(). It does not surface analyticsResult.homeAnalytics.offensiveRating,
+// defensiveRating, or recentFormScore as /100 lines at all — NHL methodology uses
+// Elo (own anchor), GPG/GAPG, PP%/PK%, and a bespoke Goaltender Rating /10 with
+// its own ELITE/ABOVE-AVG/AVERAGE/BELOW-AVG anchor. Nothing to anchor here.
 function buildNHLAnalyticsGuidance(
   analyticsResult: any,
   homeTeam: Team,
@@ -2015,6 +2041,14 @@ type AFLGameTipsResult = {
   tips: Array<{ source: string; tip: string; confidence: number; margin: number | null }>;
 } | null;
 
+// NOTE (Task #228 magnitude anchors): This builder intentionally does NOT call
+// ratingMagnitude(). The AFL prompt has a different shape from NBA/EPL/NFL/MLB:
+// it uses Elo (own anchor) + ladder standings + Squiggle consensus + last-5
+// W/L/D form + season-average kicking-accuracy and per-game point totals
+// (calibrated to AFL league average ~83 pts/game with its own elite/average/
+// poor anchors). It does not surface analyticsResult.homeAnalytics.offensiveRating,
+// defensiveRating, or recentFormScore as /100 lines anywhere — verified by
+// inspection of the returned template. Nothing to anchor here.
 function buildAFLAnalyticsGuidance(
   analyticsResult: any,
   homeTeam: Team,
@@ -3423,6 +3457,10 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
       case 'NHL':
         return buildNHLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nhlHomeAdvanced, nhlAwayAdvanced);
       default:
+        // NRL falls through here today (Task #230 will introduce a dedicated NRL
+        // builder). It therefore inherits the NBA TEAM ANALYTICS BREAKDOWN block,
+        // which means the Task #228 magnitude anchors (offensive/defensive/recent
+        // form) ARE applied to NRL output transitively via this fallback.
         return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, null, null, null, null, null, null, homePattern, awayPattern);
     }
   };
