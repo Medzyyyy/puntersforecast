@@ -3478,7 +3478,11 @@ The Machine's pick is based purely on statistical analysis above.
           homeRuns: playerGameStats.homeRuns,
           rbi: playerGameStats.rbi,
           // NRL: tackles + passes are reused as tackles + passes (no rename).
+          // NFL: tackles is also used for defenders (totalTackles); interceptions
+          // is the defensive INT stat (NOT interceptionsThrown which is the QB
+          // pick stat).
           tackles: playerGameStats.tackles,
+          interceptions: playerGameStats.interceptions,
           passes: playerGameStats.passes,
           matchId: playerGameStats.matchId,
         };
@@ -3539,6 +3543,7 @@ The Machine's pick is based purely on statistical analysis above.
           //   tries -> goals, tryAssists -> assists, tackles -> tackles,
           //   passes -> passes, points -> points (see parseNRLPlayerStats).
           add('tackles', r.tackles);
+          add('intDef', r.interceptions);
           add('passes', r.passes);
           byPlayer.set(r.playerName, agg);
         }
@@ -3552,7 +3557,16 @@ The Machine's pick is based purely on statistical analysis above.
         const rankScore = (a: Agg) => {
           const s = a.sums;
           if (isNBA) return (s.points ?? 0);
-          if (isNFL) return (s.passYds ?? 0) + (s.rushYds ?? 0) + (s.recYds ?? 0);
+          if (isNFL) {
+            // Offense: yards are roughly comparable across pass / rush / rec.
+            // Defense: weight tackles + INTs so a star LB / safety can outrank
+            // a 4th-string RB. 1 tackle ≈ 5 yds; 1 INT ≈ 30 yds.
+            return (s.passYds ?? 0)
+              + (s.rushYds ?? 0)
+              + (s.recYds ?? 0)
+              + ((s.tackles ?? 0) * 5)
+              + ((s.intDef ?? 0) * 30);
+          }
           if (isMLB) return (s.hits ?? 0) * 1 + (s.hr ?? 0) * 4 + (s.rbi ?? 0);
           if (isAFLLeague) return (s.disposals ?? 0);
           // NRL: tries are by far the highest-leverage stat, then try assists,
@@ -3603,9 +3617,11 @@ The Machine's pick is based purely on statistical analysis above.
             // NFL is position-aware via the data signature itself rather than
             // a position label: a player who attempted passes is treated as a
             // passer; one who attempted rushes as a rusher; one with receptions
-            // as a receiver. A dual-threat QB will get both passing AND rushing
+            // as a receiver; one with only defensive stats (tackles / INTs) as
+            // a defender. A dual-threat QB will get both passing AND rushing
             // lines, which is exactly what we want for a Lamar / Allen verdict.
-            // Sacks aren't tracked in playerGameStats so defenders don't surface.
+            // Sacks are intentionally NOT surfaced — schema has no sacks column
+            // (would require a migration outside this task's scope).
             if ((s.passAtt ?? 0) > 0) {
               if ((s.passYds ?? 0) > 0) parts.push(`${fmt(s.passYds / g, 0)} pass yds/g`);
               if ((s.passTD ?? 0) > 0) parts.push(`${fmt(s.passTD / g, 1)} pass TD/g`);
@@ -3625,6 +3641,15 @@ The Machine's pick is based purely on statistical analysis above.
               if ((s.rec ?? 0) > 0) parts.push(`${fmt(s.rec / g, 1)} rec/g`);
               if ((s.recYds ?? 0) > 0) parts.push(`${fmt(s.recYds / g, 0)} rec yds/g`);
               if ((s.recTD ?? 0) > 0) parts.push(`${fmt(s.recTD / g, 1)} rec TD/g`);
+            }
+            // Defender-shaped row: tackles or defensive INTs and no offensive
+            // workload. We only add a "defender" line when the player has
+            // visible defensive stats so a dual-role LB/RB doesn't get a
+            // confusing duplicate. Sacks are not surfaced (no schema column).
+            const hasOffenseLoad = (s.passAtt ?? 0) > 0 || (s.rushAtt ?? 0) > 0 || (s.rec ?? 0) > 0;
+            if (!hasOffenseLoad) {
+              if ((s.tackles ?? 0) > 0) parts.push(`${fmt(s.tackles / g, 1)} tackles/g`);
+              if ((s.intDef ?? 0) > 0) parts.push(`${fmt(s.intDef / g, 2)} INT/g`);
             }
           } else if (isMLB) {
             if (s.hits != null) parts.push(`${fmt(s.hits / g)} H/g`);
@@ -3929,7 +3954,7 @@ Projected Score: [Use the calculated scores provided above]
 ⚡ X-Factor: If the Chiefs' offensive line gives up 3+ sacks like they did last week, the Broncos can stay in the game by bleeding clock with Javonte Williams.
 
 NFL VOCABULARY HINTS (use only stats / phrasing the data above supports):
-  • "pass yds" / "pass TD" / "INT" / "comp%" for QBs; "rush yds" / "YPC" / "rush TD" for RBs; "rec" / "rec yds" / "rec TD" for WRs/TEs. These are the only player stats in the PLAYER IMPACT block.
+  • "pass yds" / "pass TD" / "INT" / "comp%" for QBs; "rush yds" / "YPC" / "rush TD" for RBs; "rec" / "rec yds" / "rec TD" for WRs/TEs; "tackles/g" / "INT/g" for defenders (LB / DB / S). These are the only player stats in the PLAYER IMPACT block — sacks are NOT in the block, do not invent them.
   • Score format is e.g. "Chiefs 27 - Broncos 20" — never PPG (that's NBA), never tries (NRL), never goals.behinds (AFL).
   • "secondary" / "front seven" / "offensive line" / "red zone" / "third-down conversion" are legitimate NFL position groupings — only cite specific numbers if the analytics block provides them.
   • A tie is technically possible but vanishingly rare — only mention if the projected margin is exactly 0.

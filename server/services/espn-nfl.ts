@@ -248,6 +248,11 @@ export interface NFLPlayerStatRow {
   receivingTouchdowns: number | null;
   receptions: number | null;
   targets: number | null;
+  // Defensive stats — populated from the ESPN boxscore "defensive" stat group
+  // for the SAME endpoint already in use; no new data source. Sacks aren't
+  // mapped because there's no schema column for them yet.
+  tackles: number | null;
+  interceptions: number | null;
 }
 
 /**
@@ -324,6 +329,12 @@ export async function fetchNFLPlayerStats(
       const tgtsIdx = idxOf("receivingTargets", "TGTS");
       const recYdsIdx = idxOf("receivingYards", "YDS");
       const recTDIdx = idxOf("receivingTouchdowns", "TD");
+      // Defensive group: ESPN exposes total tackles ("totalTackles" / "TOT")
+      // and defensive interceptions ("defensiveInterceptions" / "INT") in the
+      // same "defensive" stat group. Sacks ("sacks" / "SACK") are also present
+      // but skipped because the schema has no sacks column yet.
+      const totTackleIdx = idxOf("totalTackles", "TOT");
+      const defIntIdx = idxOf("defensiveInterceptions", "INT");
 
       for (const a of athletes) {
         const ath = a.athlete ?? {};
@@ -352,6 +363,8 @@ export async function fetchNFLPlayerStats(
             receivingTouchdowns: null,
             receptions: null,
             targets: null,
+            tackles: null,
+            interceptions: null,
           };
           byPlayer.set(key, row);
         }
@@ -378,6 +391,13 @@ export async function fetchNFLPlayerStats(
           row.targets = num(tgtsIdx, stats);
           row.receivingYards = num(recYdsIdx, stats);
           row.receivingTouchdowns = num(recTDIdx, stats);
+        } else if (groupName.includes("defensiv") || groupName.includes("defense")) {
+          // Defenders show up here. We map total tackles → tackles and
+          // defensive INTs → interceptions (NOT interceptionsThrown which is
+          // the QB stat). One defender may also appear in special teams /
+          // returns groups, which we ignore for now.
+          if (totTackleIdx >= 0) row.tackles = num(totTackleIdx, stats);
+          if (defIntIdx >= 0) row.interceptions = num(defIntIdx, stats);
         }
       }
     }
