@@ -24,7 +24,7 @@ export default function AnnouncementBanner() {
   if (!isAuthenticated) {
     message = (
       <>
-        Free Pro Punter access through {PROMO_END_LABEL} — sign up & verify your
+        Free Pro Researcher access through {PROMO_END_LABEL} — sign up & verify your
         email to unlock.
       </>
     );
@@ -40,7 +40,7 @@ export default function AnnouncementBanner() {
   } else {
     message = (
       <>
-        Verify your email to unlock free Pro Punter access through{" "}
+        Verify your email to unlock free Pro Researcher access through{" "}
         {PROMO_END_LABEL}.
       </>
     );

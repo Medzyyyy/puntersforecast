@@ -57,7 +57,7 @@ export function PremiumGuard({ children }: PremiumGuardProps) {
             </div>
             <CardTitle className="text-3xl font-mono">Premium Feature</CardTitle>
             <CardDescription className="text-lg">
-              Upgrade to Pro Punter to unlock advanced analytics and exclusive features
+              Upgrade to Pro Researcher to unlock advanced analytics and exclusive features
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-8 pb-8">
@@ -130,7 +130,7 @@ export function PremiumGuard({ children }: PremiumGuardProps) {
               <Button size="lg" asChild className="w-full md:w-auto" data-testid="button-upgrade">
                 <Link href="/subscribe">
                   <Crown className="w-4 h-4 mr-2" />
-                  Upgrade to Pro Punter
+                  Upgrade to Pro Researcher
                 </Link>
               </Button>
             </div>

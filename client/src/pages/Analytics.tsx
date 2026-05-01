@@ -587,7 +587,7 @@ function AnalyticsContent() {
             </div>
             <div className="flex flex-col items-end gap-3">
               <div className="font-mono text-[10px] tracking-widest text-muted-foreground text-right">
-                PRO PUNTER EDGE<br />DEEP ANALYTICS
+                PRO RESEARCHER EDGE<br />DEEP ANALYTICS
               </div>
               {isAdmin && (
                 <div className="flex items-center gap-2">

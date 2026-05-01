@@ -518,7 +518,7 @@ export default function Admin() {
       queryClient.invalidateQueries({ queryKey: ['/api/admin/stats'] });
       toast({
         title: "Premium Granted",
-        description: "User has been upgraded to Pro Punter",
+        description: "User has been upgraded to Pro Researcher",
       });
       setSelectedUserId(null);
     },
@@ -1013,7 +1013,7 @@ export default function Admin() {
                 <div className="text-3xl font-mono font-bold" data-testid="text-total-users">{stats.totalUsers}</div>
               </div>
               <div className="border border-border p-4">
-                <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">PRO PUNTERS</div>
+                <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">PRO RESEARCHERS</div>
                 <div className="text-3xl font-mono font-bold text-yellow-500" data-testid="text-premium-users">{stats.premiumUsers}</div>
               </div>
               <div className="border border-border p-4">
