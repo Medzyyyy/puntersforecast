@@ -297,20 +297,23 @@ async function ensurePredictionsWithin12h() {
  *
  * Why: Predictions are generated up to 36h ahead.  If a key player gets
  * injured (or ruled out via a late injury report) after the prediction was
- * made, users see outdated analysis.  This job clears and regenerates the
- * prediction once the game is within 14h, but ONLY when no user picks have
- * been submitted yet — changing the machine's pick after users have already
- * locked in an AGREE/DISAGREE would be unfair.
+ * made — OR if the prompt logic itself has been improved (e.g. a new
+ * verified-player-pool was added for that league) — users would see
+ * outdated analysis.  This job clears and regenerates the prediction once
+ * the game is within 48h, but ONLY when no user picks have been submitted
+ * yet — changing the machine's pick after users have already locked in an
+ * AGREE/DISAGREE would be unfair.
  *
  * Rules:
- *  - Target: SCHEDULED matches starting within 14 h
+ *  - Target: SCHEDULED matches starting within 48 h
  *  - Eligible: prediction was generated > 6 h ago AND community counter shows 0 picks
- *  - Action: delete old prediction → regenerate (picks up latest ESPN injury data)
+ *  - Action: delete old prediction → regenerate (picks up latest ESPN injury
+ *    data and the latest prompt-template logic)
  */
 async function refreshStalePredictions() {
   try {
     const now = Date.now();
-    const REFRESH_WINDOW_MS = 14 * 60 * 60 * 1000;  // look at games within 14h
+    const REFRESH_WINDOW_MS = 48 * 60 * 60 * 1000;  // look at games within 48h
     const STALE_AFTER_MS   =  6 * 60 * 60 * 1000;  // prediction is "stale" after 6h
 
     const allMatches = await storage.getMatches();
