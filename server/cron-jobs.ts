@@ -30,6 +30,7 @@ import {
   backfillNFLPlayerStats,
   backfillAFLPlayerStats,
   backfillMLBPlayerStats,
+  backfillNHLPlayerStats,
 } from "./services/player-stats-backfill";
 
 // Module-level timestamp: tracks last time AFL team patterns were recomputed via
@@ -2032,6 +2033,12 @@ export async function nightlyDataSync(): Promise<void> {
     await backfillMLBPlayerStats(30);
   } catch (err) {
     console.error("[NIGHTLY-DATA-SYNC] MLB stats backfill failed:", err);
+  }
+  try {
+    console.log("[NIGHTLY-DATA-SYNC] Step 1/4g: NHL player-stats backfill (30 most recent games)");
+    await backfillNHLPlayerStats(30);
+  } catch (err) {
+    console.error("[NIGHTLY-DATA-SYNC] NHL stats backfill failed:", err);
   }
 
   // 2 + 3) Rosters and injuries
