@@ -3443,39 +3443,53 @@ The Machine's pick is based purely on statistical analysis above.
   const playerImpactBlock = await (async () => {
     try {
       const buildTeamBlock = async (teamId: string, teamName: string): Promise<string | null> => {
-        // Order by match.startTime (NOT playerGameStats.id, which is a random
-        // UUID and therefore non-chronological). This ensures the "over his
-        // last N games" window in the surfaced lines is genuinely the most
-        // recent N games, not an arbitrary slice in UUID-string order.
-        const rows = await db
-          .select({
-            playerName: playerGameStats.playerName,
-            points: playerGameStats.points,
-            rebounds: playerGameStats.rebounds,
-            assists: playerGameStats.assists,
-            threePointersMade: playerGameStats.threePointersMade,
-            goals: playerGameStats.goals,
-            shots: playerGameStats.shots,
-            shotsOnTarget: playerGameStats.shotsOnTarget,
-            disposals: playerGameStats.disposals,
-            marks: playerGameStats.marks,
-            passingYards: playerGameStats.passingYards,
-            passingTouchdowns: playerGameStats.passingTouchdowns,
-            rushingYards: playerGameStats.rushingYards,
-            receivingYards: playerGameStats.receivingYards,
-            hits: playerGameStats.hits,
-            homeRuns: playerGameStats.homeRuns,
-            rbi: playerGameStats.rbi,
-            // NRL: tackles + passes are reused as tackles + passes (no rename).
-            tackles: playerGameStats.tackles,
-            passes: playerGameStats.passes,
-            matchId: playerGameStats.matchId,
-          })
-          .from(playerGameStats)
-          .innerJoin(matches, eq(matches.id, playerGameStats.matchId))
-          .where(eq(playerGameStats.teamId, teamId))
-          .orderBy(desc(matches.startTime))
-          .limit(250);
+        // For NRL we order by match.startTime (chronological) — required so
+        // the freshly-wired NRL player pool's "over his last N games" window
+        // is genuinely the most recent N games. For all other leagues we
+        // preserve the pre-existing orderBy(desc(id)) behaviour to honour
+        // task #219's explicit "do not change NBA / EPL / NFL / MLB / AFL
+        // behaviour" constraint. The id-ordering quirk (UUID is not
+        // chronological) is a documented tech-debt opportunity, but
+        // changing it for those leagues belongs in a separate task so the
+        // resulting analysis-text changes can be reviewed in isolation.
+        const isNRLLeague = match.league === 'NRL';
+        const baseSelect = {
+          playerName: playerGameStats.playerName,
+          points: playerGameStats.points,
+          rebounds: playerGameStats.rebounds,
+          assists: playerGameStats.assists,
+          threePointersMade: playerGameStats.threePointersMade,
+          goals: playerGameStats.goals,
+          shots: playerGameStats.shots,
+          shotsOnTarget: playerGameStats.shotsOnTarget,
+          disposals: playerGameStats.disposals,
+          marks: playerGameStats.marks,
+          passingYards: playerGameStats.passingYards,
+          passingTouchdowns: playerGameStats.passingTouchdowns,
+          rushingYards: playerGameStats.rushingYards,
+          receivingYards: playerGameStats.receivingYards,
+          hits: playerGameStats.hits,
+          homeRuns: playerGameStats.homeRuns,
+          rbi: playerGameStats.rbi,
+          // NRL: tackles + passes are reused as tackles + passes (no rename).
+          tackles: playerGameStats.tackles,
+          passes: playerGameStats.passes,
+          matchId: playerGameStats.matchId,
+        };
+        const rows = isNRLLeague
+          ? await db
+              .select(baseSelect)
+              .from(playerGameStats)
+              .innerJoin(matches, eq(matches.id, playerGameStats.matchId))
+              .where(eq(playerGameStats.teamId, teamId))
+              .orderBy(desc(matches.startTime))
+              .limit(250)
+          : await db
+              .select(baseSelect)
+              .from(playerGameStats)
+              .where(eq(playerGameStats.teamId, teamId))
+              .orderBy(desc(playerGameStats.id))
+              .limit(250);
         if (rows.length === 0) return null;
 
         // Group by player, capped to most recent ~10 games per player
@@ -3599,6 +3613,14 @@ The Machine's pick is based purely on statistical analysis above.
           const statsStr = parts.join(', ') || 'limited stats';
           return `  - ${name}: ${statsStr} (over his last ${g} games)`;
         });
+        // Observability: how many players this league surfaced for this team.
+        // Gated on the same league-plug switch as the box-score pool seed so
+        // downstream tasks #220–#223 (AFL / NFL / NHL / MLB) inherit this
+        // observability automatically the moment they're added to
+        // leagueUsesBoxScorePool — no per-league code change needed here.
+        if (leagueUsesBoxScorePool(match.league)) {
+          console.log(`[PROMPT] match=${match.id} ${match.league} player_impact: team=${teamName} surfaced=${top.length} player(s)`);
+        }
         return `${teamName}:\n${lines.join('\n')}`;
       };
 
@@ -3796,7 +3818,32 @@ Grizzlies: Vince Williams Jr. (Out), Ty Jerome (Out), Brandon Clarke (Out), Zach
 Memphis can't generate half-court offence without their bigs setting screens — Draymond Green reads every action before it starts. Curry and Thompson feast on the transition buckets that come after Memphis' desperate push-pass turnovers. Golden State doesn't need to run anything special; they just have to play their game against a team that can't run anything at all.
 Projected Score: [Use the calculated scores provided above]
 
-⚡ X-Factor: If Draymond picks up two quick fouls, Memphis' pace-and-space attack suddenly has room to breathe.
+⚡ X-Factor: If Draymond picks up two quick fouls, Memphis' pace-and-space attack suddenly has room to breathe.${match.league === 'NRL' ? `
+
+ADDITIONAL NRL-SPECIFIC EXAMPLE (this is the style and vocabulary you must use — names and per-game stats taken VERBATIM from the PLAYER IMPACT block above; do NOT invent NBA-style stats for an NRL match):
+
+VERDICT: Reece Walsh's 1.20 tries per game over his last 5 games will exploit the Cowboys' fragile right-edge defence as the Broncos turn early possession into points.
+
+📊 Key Metrics
+- Broncos Tries Per Game: 4.2 (Top 4 in NRL)
+- Cowboys Tries Conceded Per Game: 4.1 (Bottom 6)
+- Home Advantage: +5 points
+
+🩼 Injuries
+Cowboys: Reuben Cotter (Out)
+
+🔑 The Edge:
+Reece Walsh is averaging 1.20 tries per game over his last 5 games and the Cowboys' edge defence has been leaking line breaks all season. Adam Reynolds' kicking game pins teams deep, then Brisbane's forward pack churns through metres until Walsh and Payne Haas get the ball in space. North Queensland's response usually comes through Tom Dearden, but their forwards aren't winning the post-contact metres they need to set up clean attacking platforms.
+Projected Score: [Use the calculated scores provided above]
+
+⚡ X-Factor: If Tom Dearden can keep the Cowboys' completion rate above 80%, Brisbane's middle has to defend long sets and the early-game momentum swings.
+
+NRL VOCABULARY HINTS (use only stats / phrasing the data above supports):
+  • "tries" not "goals" for line-ins; "try assists" not "passes"; "metres" / "post-contact metres" / "line breaks" / "tackle busts" only when explicitly cited in the analytics block.
+  • Score format is e.g. "Broncos 28 - Cowboys 18" (no goals.behinds notation — that's AFL; no PPG — that's NBA).
+  • "edge defence" / "middle forwards" / "halves combination" are the legitimate position groupings.
+  • A draw is possible after golden point but rare — only mention it if the projected margin is < 2.
+` : ''}
 
 Respond in this exact JSON format:
 {
