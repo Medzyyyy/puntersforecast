@@ -3178,7 +3178,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   const POOL_RECENT_GAMES = 6;
   const POOL_MIN_APPEARANCES = 1;
   const leagueUsesBoxScorePool = (lg: string): boolean =>
-    lg === 'NRL' || lg === 'AFL' || lg === 'NFL' || lg === 'NHL';
+    lg === 'NRL' || lg === 'AFL' || lg === 'NFL' || lg === 'NHL' || lg === 'MLB';
   const [poolBoxScoreHome, poolBoxScoreAway] = leagueUsesBoxScorePool(match.league)
     ? await Promise.all([
         getRecentBoxScorePlayers(homeTeam.id, POOL_RECENT_GAMES, POOL_MIN_APPEARANCES),
@@ -3188,6 +3188,39 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   if (leagueUsesBoxScorePool(match.league)) {
     console.log(`[PROMPT] match=${match.id} ${match.league} box-score pool seed: home=${poolBoxScoreHome.length}, away=${poolBoxScoreAway.length} (last ${POOL_RECENT_GAMES} games)`);
   }
+
+  // MLB-only: guarantee the probable starting pitchers are in the verified
+  // pool even when they haven't appeared in the last 6 games (e.g. a pitcher
+  // who throws once a week, or who's just been called up). The pitcher
+  // matchup is the single most-cited fact in any baseball preview, so the
+  // model MUST be able to name them. We append to the box-score arrays so
+  // buildKnownPlayerMap treats them with the same "actually plays for that
+  // team" trust level as a player who showed up in last week's box score.
+  // The names + season stats are also kept at function scope so the
+  // PLAYER IMPACT block can guarantee a line for the probable starter even
+  // when they have no recent per-game window data to aggregate.
+  let mlbHomePitcherName: string | null = null;
+  let mlbAwayPitcherName: string | null = null;
+  const poolBoxScoreHomeWithPitcher = [...poolBoxScoreHome];
+  const poolBoxScoreAwayWithPitcher = [...poolBoxScoreAway];
+  if (match.league === 'MLB' && mlbGamePitchers) {
+    mlbHomePitcherName = (mlbGamePitchers as MLBGamePitchers).home?.pitcher?.fullName
+      ?? (mlbGamePitchers as MLBGamePitchers).home?.pitcher?.displayName
+      ?? null;
+    mlbAwayPitcherName = (mlbGamePitchers as MLBGamePitchers).away?.pitcher?.fullName
+      ?? (mlbGamePitchers as MLBGamePitchers).away?.pitcher?.displayName
+      ?? null;
+    if (mlbHomePitcherName) {
+      poolBoxScoreHomeWithPitcher.push({ teamId: homeTeam.id, playerName: mlbHomePitcherName });
+    }
+    if (mlbAwayPitcherName) {
+      poolBoxScoreAwayWithPitcher.push({ teamId: awayTeam.id, playerName: mlbAwayPitcherName });
+    }
+    if (mlbHomePitcherName || mlbAwayPitcherName) {
+      console.log(`[PROMPT] match=${match.id} MLB probable pitchers added to pool: home=${mlbHomePitcherName ?? 'unknown'}, away=${mlbAwayPitcherName ?? 'unknown'}`);
+    }
+  }
+
   const verifiedPlayerPool = buildKnownPlayerMap({
     homeTeamId: homeTeam.id,
     homeTeamName: homeTeam.name,
@@ -3196,8 +3229,8 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     homeRoster: homeRoster as string,
     awayRoster: awayRoster as string,
     injuries: injuryData,
-    boxScoreHome: poolBoxScoreHome,
-    boxScoreAway: poolBoxScoreAway,
+    boxScoreHome: poolBoxScoreHomeWithPitcher,
+    boxScoreAway: poolBoxScoreAwayWithPitcher,
   });
   const homePoolPlayers: KnownPlayer[] = Array.from(verifiedPlayerPool.values()).filter(p => p.teamId === homeTeam.id);
   const awayPoolPlayers: KnownPlayer[] = Array.from(verifiedPlayerPool.values()).filter(p => p.teamId === awayTeam.id);
@@ -3479,6 +3512,20 @@ The Machine's pick is based purely on statistical analysis above.
           hits: playerGameStats.hits,
           homeRuns: playerGameStats.homeRuns,
           rbi: playerGameStats.rbi,
+          // MLB additional columns. Batters: atBats lets us compute batting
+          // average (hits / atBats); walks + strikeoutsBatter give plate
+          // discipline. Pitchers: inningsPitched is stored as "X.Y" where
+          // .1 = 1 out and .2 = 2 outs (MLB convention) — we parse it into
+          // total outs. earnedRuns + walksPitcher + hitsAllowed +
+          // strikeoutsPitcher derive ERA / WHIP / K/9.
+          atBats: playerGameStats.atBats,
+          walks: playerGameStats.walks,
+          strikeoutsBatter: playerGameStats.strikeoutsBatter,
+          inningsPitched: playerGameStats.inningsPitched,
+          earnedRuns: playerGameStats.earnedRuns,
+          strikeoutsPitcher: playerGameStats.strikeoutsPitcher,
+          walksPitcher: playerGameStats.walksPitcher,
+          hitsAllowed: playerGameStats.hitsAllowed,
           // NRL: tackles + passes are reused as tackles + passes (no rename).
           // NFL: tackles is also used for defenders (totalTackles); interceptions
           // is the defensive INT stat (NOT interceptionsThrown which is the QB
@@ -3550,6 +3597,24 @@ The Machine's pick is based purely on statistical analysis above.
           add('hits', r.hits);
           add('hr', r.homeRuns);
           add('rbi', r.rbi);
+          // MLB additional aggregations. Batter: ab/walks/kBatter for BA +
+          // OBP-ish context. Pitcher: er/walksP/hitsAllowed/kPitcher for
+          // ERA + WHIP + K/9. inningsPitched is stored per-game as "X.Y"
+          // (.1 = 1 out, .2 = 2 outs) — convert to total outs and divide
+          // by 3 to get true innings.
+          add('ab', r.atBats);
+          add('walks', r.walks);
+          add('kBatter', r.strikeoutsBatter);
+          add('er', r.earnedRuns);
+          add('walksP', r.walksPitcher);
+          add('hitsAllowed', r.hitsAllowed);
+          add('kPitcher', r.strikeoutsPitcher);
+          if (typeof r.inningsPitched === 'string' && /^\d+(\.\d)?$/.test(r.inningsPitched)) {
+            const [whole, frac] = r.inningsPitched.split('.');
+            const fullInnings = parseInt(whole, 10) || 0;
+            const partOuts = frac ? Math.min(2, parseInt(frac, 10) || 0) : 0;
+            agg.sums.outs = (agg.sums.outs ?? 0) + (fullInnings * 3 + partOuts);
+          }
           // NRL-relevant stats. Schema reuses generic columns for NRL:
           //   tries -> goals, tryAssists -> assists, tackles -> tackles,
           //   passes -> passes, points -> points (see parseNRLPlayerStats).
@@ -3590,7 +3655,20 @@ The Machine's pick is based purely on statistical analysis above.
               + ((s.sacks ?? 0) * 25)
               + ((s.intDef ?? 0) * 30);
           }
-          if (isMLB) return (s.hits ?? 0) * 1 + (s.hr ?? 0) * 4 + (s.rbi ?? 0);
+          if (isMLB) {
+            // MLB is split into batters vs pitchers by data signature:
+            // a pitcher has innings (outs) > 0 and typically no atBats; a
+            // batter has atBats > 0. A typical starter throws 6 IP with
+            // ~6 K and ~2 ER, so the pitcher term should land them above
+            // most depth bench bats but below a 2-HR night. Innings * 4
+            // (a 6-IP outing ≈ 24) + K * 1.5 + (ER negative) puts a clean
+            // 6-IP, 8-K, 1-ER start at ~33 — comparable to a 2-HR, 4-RBI
+            // hitter (12 + 4 = 16 from the batter weights below).
+            const battingScore = (s.hits ?? 0) + (s.hr ?? 0) * 4 + (s.rbi ?? 0);
+            const innings = (s.outs ?? 0) / 3;
+            const pitchingScore = innings * 4 + (s.kPitcher ?? 0) * 1.5 - (s.er ?? 0);
+            return battingScore + pitchingScore;
+          }
           if (isAFLLeague) return (s.disposals ?? 0);
           // NRL: tries are by far the highest-leverage stat, then try assists,
           // then total points (goal-kickers + try scorers). Tackles surface
@@ -3635,6 +3713,59 @@ The Machine's pick is based purely on statistical analysis above.
           .filter(([name, a]) => a.games >= 2 && rankScore(a) > 0 && isInPool(name))
           .sort((a, b) => rankScore(b[1]) - rankScore(a[1]))
           .slice(0, 5);
+
+        // MLB-only: guarantee the probable starting pitcher for THIS team is
+        // surfaced in PLAYER IMPACT, even if they have 0–1 recent box-score
+        // entries (which is common for a pitcher who throws once a week, was
+        // just called up, or is making their first start of the season). The
+        // pool already includes them, but without an entry in PLAYER IMPACT
+        // the model has no per-game numbers to anchor a sentence on. We
+        // synthesise an Agg from mlbGamePitchers season stats so a
+        // "ERA / WHIP / IP" line still appears.
+        if (match.league === 'MLB' && mlbGamePitchers) {
+          const isHomeTeam = teamId === homeTeam.id;
+          const probName = isHomeTeam ? mlbHomePitcherName : mlbAwayPitcherName;
+          const probSide = isHomeTeam
+            ? (mlbGamePitchers as MLBGamePitchers).home
+            : (mlbGamePitchers as MLBGamePitchers).away;
+          if (probName) {
+            const alreadyShown = top.some(([n]) => n === probName);
+            if (!alreadyShown) {
+              const existing = byPlayer.get(probName);
+              if (existing && rankScore(existing) > 0) {
+                // The pitcher had recent games but was filtered out by the
+                // top-5 cutoff or games>=2 floor — promote them in.
+                if (top.length >= 5) top.pop();
+                top.push([probName, existing]);
+              } else {
+                // No recent games (or only 1) — synthesise a single-game Agg
+                // from season totals so the PLAYER IMPACT formatter renders
+                // ERA / WHIP / K/9 against the season window.
+                const season = probSide?.stats;
+                if (season && season.inningsPitched && season.inningsPitched > 0) {
+                  // Estimate season starts from total IP at ~5.5 IP/start so
+                  // the formatter's IP/start divisor lands in a realistic
+                  // range. ERA / WHIP / K/9 are rate stats so they read
+                  // identically regardless of the games denominator.
+                  const estStarts = Math.max(1, Math.round(season.inningsPitched / 5.5));
+                  const synth: Agg = { games: estStarts, sums: {} };
+                  synth.sums.outs = Math.round(season.inningsPitched * 3);
+                  // ERA = ER * 9 / IP  =>  ER = ERA * IP / 9
+                  if (season.era != null) synth.sums.er = Math.round((season.era * season.inningsPitched) / 9);
+                  // WHIP = (H + BB) / IP  =>  total baserunners
+                  if (season.whip != null) {
+                    const baserunners = Math.round(season.whip * season.inningsPitched);
+                    synth.sums.hitsAllowed = Math.round(baserunners * 0.7);
+                    synth.sums.walksP = baserunners - (synth.sums.hitsAllowed ?? 0);
+                  }
+                  if (season.strikeouts != null) synth.sums.kPitcher = season.strikeouts;
+                  if (top.length >= 5) top.pop();
+                  top.push([probName, synth]);
+                }
+              }
+            }
+          }
+        }
 
         if (top.length === 0) return null;
 
@@ -3687,9 +3818,40 @@ The Machine's pick is based purely on statistical analysis above.
               if ((s.intDef ?? 0) > 0) parts.push(`${fmt(s.intDef / g, 2)} INT/g`);
             }
           } else if (isMLB) {
-            if (s.hits != null) parts.push(`${fmt(s.hits / g)} H/g`);
-            if (s.hr != null) parts.push(`${fmt(s.hr / g, 2)} HR/g`);
-            if (s.rbi != null) parts.push(`${fmt(s.rbi / g)} RBI/g`);
+            // MLB is split into batters vs pitchers by the data signature:
+            // a pitcher has outs > 0 and almost never atBats; a batter has
+            // atBats > 0 and no outs. Probable starters who haven't pitched
+            // yet in the recent window will appear with NO stats — we leave
+            // them with "limited stats" so the model can still name them
+            // (the season ERA / WHIP / W-L for the named starter is already
+            // surfaced separately in the MLB analytics block).
+            const isPitcher = (s.outs ?? 0) > 0 && (s.ab ?? 0) === 0;
+            if (isPitcher) {
+              const innings = (s.outs ?? 0) / 3;
+              const er = s.er ?? 0;
+              const ha = s.hitsAllowed ?? 0;
+              const wp = s.walksP ?? 0;
+              const kp = s.kPitcher ?? 0;
+              const era = innings > 0 ? (er * 9) / innings : 0;
+              const whip = innings > 0 ? (ha + wp) / innings : 0;
+              const k9 = innings > 0 ? (kp * 9) / innings : 0;
+              if (innings > 0) parts.push(`${fmt(era, 2)} ERA`);
+              if (innings > 0) parts.push(`${fmt(whip, 2)} WHIP`);
+              if (innings > 0) parts.push(`${fmt(k9, 1)} K/9`);
+              if (innings > 0) parts.push(`${fmt(innings / g, 1)} IP/start`);
+            } else {
+              const ab = s.ab ?? 0;
+              const hits = s.hits ?? 0;
+              const hr = s.hr ?? 0;
+              const ba = ab > 0 ? hits / ab : 0;
+              if (ab > 0) parts.push(`.${Math.round(ba * 1000).toString().padStart(3, '0')} BA`);
+              if (s.hr != null) parts.push(`${hr} HR`);
+              if (s.rbi != null) parts.push(`${s.rbi} RBI`);
+              if (s.hits != null) parts.push(`${fmt(s.hits / g, 1)} H/g`);
+              // OPS proxy: BA + (walks per PA). True OPS needs SLG/OBP we
+              // don't store, so keep it implicit and surface the components.
+              if ((s.walks ?? 0) > 0) parts.push(`${s.walks} BB`);
+            }
           } else if (isAFLLeague) {
             // AFL: disposals + marks + goals + tackles. afltables also gives
             // kicks/handballs/behinds/hitOuts but those are surfaced in the
@@ -4051,6 +4213,32 @@ NHL VOCABULARY HINTS (use only stats / phrasing the data above supports):
   • Score format is "Oilers 4 - Kings 2" — never PPG (NBA), never tries (NRL), never goals.behinds (AFL), never pass yds (NFL).
   • Legitimate NHL position groupings: "top six" / "fourth line" / "first PP unit" / "PK" (penalty kill) / "right-shot D" / "shutdown pair" — only cite specific percentages (PP%, PK%) if the analytics block provides them.
   • Overtime / shootout decides ties in the regular season, so a "draw" is impossible — pick HOME or AWAY.
+` : ''}${match.league === 'MLB' ? `
+
+ADDITIONAL MLB-SPECIFIC EXAMPLE (this is the style and vocabulary you must use — names and per-game stats taken VERBATIM from the PLAYER IMPACT block above; do NOT invent NBA-style stats for an MLB match):
+
+VERDICT: Aaron Judge is hitting .312 with 8 HR over his last 15 games and Boston's Garrett Crawford has carried a 5.10 ERA on the road, giving the Yankees the bat-vs-arm edge in the Bronx tonight.
+
+📊 Key Metrics
+- Yankees Runs/Game: 5.1 (Top 6 in MLB)
+- Red Sox Bullpen ERA: 4.62 (Bottom 10)
+- Home Advantage: +0.4 runs
+
+🩼 Injuries
+Red Sox: Triston Casas (Out)
+
+🔑 The Edge:
+Aaron Judge is averaging .312 BA with 8 HR over his last 15 games and the Red Sox are running Garrett Crawford out as the probable starter with a 5.10 ERA and 1.42 WHIP. Anthony Volpe is getting on base ahead of Judge often enough that the slugger keeps coming up with traffic. New York's Gerrit Cole has a 2.85 ERA and 9.8 K/9 over his last 5 starts, which is a tough top-of-the-order matchup for a Boston lineup missing Casas in the middle.
+Projected Score: [Use the calculated scores provided above]
+
+⚡ X-Factor: If Boston's bullpen can get to the 7th down only one or two, their lefty matchups against Judge late in the game could swing things — but that's a tall ask against this Yankees order.
+
+MLB VOCABULARY HINTS (use only stats / phrasing the data above supports):
+  • Hitter stats: "BA" (batting average, e.g. .312) / "HR" / "RBI" / "H/g" / "BB" (walks). Only cite OPS / OBP / SLG if the analytics block above provides them.
+  • Pitcher stats: "ERA" / "WHIP" / "K/9" / "IP/start". Quality-starts, holds, blown saves and W-L records are only valid if quoted from the analytics block.
+  • Score format is "Yankees 6 - Red Sox 3" — runs, never PPG (NBA), never tries (NRL), never goals.behinds (AFL), never pass yds (NFL).
+  • Legitimate MLB position groupings: "top of the order" / "the heart of the lineup" / "bullpen" / "starting rotation" / "lefty matchup" / "RHP vs LHB" — only cite specific splits if the analytics block provides them.
+  • A tie is impossible (extra innings decides every game) — pick HOME or AWAY.
 ` : ''}
 
 Respond in this exact JSON format:
