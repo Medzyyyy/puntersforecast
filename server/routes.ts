@@ -7084,12 +7084,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const overviewUserId: string | null = (req as any).session?.userId ?? null;
 
-      // ── Prediction + spread + prop tip + user pick ──
-      const [prediction, spreadRow, propTip, overviewUserPick] = await Promise.all([
+      // ── Prediction + spread + prop tip + user pick + factor weights ──
+      const [prediction, spreadRow, propTip, overviewUserPick, overviewFactorWeights] = await Promise.all([
         storage.getPredictionByMatchId(matchId),
         db.select().from(spreadPredictions).where(eq(spreadPredictions.matchId, matchId)).limit(1),
         storage.getPropTipByMatchId(matchId),
         overviewUserId ? storage.getUserPickForMatch(overviewUserId, matchId) : Promise.resolve(null),
+        getFactorWeightsForMatch(match.startTime, match.league),
       ]);
       const spread = spreadRow[0] ?? null;
 
@@ -8036,6 +8037,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           projectedHomeScore: spread?.predictedHomeScore ?? null,
           projectedAwayScore: spread?.predictedAwayScore ?? null,
           historicalSampleSize: prediction.historicalSampleSize ?? null,
+          factorWeights: overviewFactorWeights,
         } : null,
         comparison: {
           home: {

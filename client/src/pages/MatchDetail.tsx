@@ -55,6 +55,7 @@ interface OverviewData {
     projectedHomeScore: number | null;
     projectedAwayScore: number | null;
     historicalSampleSize: number | null;
+    factorWeights?: { elo: number; teamStats: number; injuries: number; h2hRestHome: number; isLive: boolean };
   } | null;
   comparison: {
     home: {
@@ -787,6 +788,200 @@ function computeKeyFactors(data: OverviewData): KeyFactor[] {
   }
 
   return factors;
+}
+
+// ── Synthesis headline (rule-based, no LLM) ───────────────────────────────────
+
+interface Synthesis {
+  tone: 'consensus' | 'tension' | 'contrarian' | 'coinflip' | 'thin';
+  headline: string;
+}
+
+function buildSynthesis(factors: KeyFactor[], data: OverviewData): Synthesis | null {
+  const pred = data.prediction;
+  if (!pred || factors.length < 3) return null;
+
+  const last = (name: string) => name.split(' ').pop()!;
+  const sh = last(data.match.homeTeam);
+  const sa = last(data.match.awayTeam);
+
+  const machinePick = pred.machinePick;
+  const isHomePick = machinePick === data.match.homeTeam || machinePick === 'HOME';
+  const isAwayPick = machinePick === data.match.awayTeam || machinePick === 'AWAY';
+  const pickSide: 'home' | 'away' | null = isHomePick ? 'home' : isAwayPick ? 'away' : null;
+  const pickLabel = pickSide === 'home' ? sh : pickSide === 'away' ? sa : null;
+  const oppLabel = pickSide === 'home' ? sa : pickSide === 'away' ? sh : null;
+
+  const home = factors.filter(f => f.side === 'home').length;
+  const away = factors.filter(f => f.side === 'away').length;
+  const directional = home + away;
+  const conf = pred.confidencePct ?? 50;
+
+  if (!pickSide || !pickLabel) {
+    return { tone: 'thin', headline: 'Limited model signal — confidence is low and factors are sparse.' };
+  }
+
+  const pickFactors = pickSide === 'home' ? home : away;
+  const oppFactors = pickSide === 'home' ? away : home;
+
+  // Pull the strongest single signal for color
+  const eloFactor = factors.find(f => f.label === 'ELO');
+  const seasonFactor = factors.find(f => f.label === 'SEASON');
+  const accFactor = factors.find(f => f.label === 'MACHINE');
+  const h2hFactor = factors.find(f => f.label.startsWith('H2H'));
+  const formFactor = factors.find(f => f.label.startsWith('FORM'));
+
+  const supports: string[] = [];
+  if (eloFactor && eloFactor.side === pickSide) supports.push('better rating');
+  if (seasonFactor && seasonFactor.side === pickSide) supports.push('better record');
+  if (formFactor && formFactor.side === pickSide) supports.push('hotter recent form');
+  if (h2hFactor && h2hFactor.side === pickSide) supports.push('owns the head-to-head');
+  if (accFactor && accFactor.side === pickSide) supports.push('strong machine track record');
+
+  const pushBack: string[] = [];
+  if (eloFactor && eloFactor.side !== 'neutral' && eloFactor.side !== pickSide) pushBack.push('rating');
+  if (seasonFactor && seasonFactor.side !== 'neutral' && seasonFactor.side !== pickSide) pushBack.push('record');
+  if (formFactor && formFactor.side !== 'neutral' && formFactor.side !== pickSide) pushBack.push('recent form');
+  if (h2hFactor && h2hFactor.side !== 'neutral' && h2hFactor.side !== pickSide) pushBack.push('head-to-head');
+
+  // 1 — Coin flip: low confidence or near-even split
+  if (conf < 54 || (Math.abs(home - away) <= 1 && directional >= 4 && pickFactors <= oppFactors + 1)) {
+    return {
+      tone: 'coinflip',
+      headline: `Near coin-flip — model leans ${pickLabel} at ${conf.toFixed(0)}% but the factors don't separate cleanly. Treat with caution.`,
+    };
+  }
+
+  // 2 — Strong consensus: pick has 3+ supporting signals and dominates
+  if (pickFactors >= 3 && pickFactors >= oppFactors * 2 && supports.length >= 2) {
+    const supportText = supports.slice(0, 3).join(', ');
+    const noteOpp = oppFactors === 0
+      ? `Nothing meaningful pushes back.`
+      : `Only ${oppLabel} ${pushBack[0] ?? 'one signal'} pushes back.`;
+    return {
+      tone: 'consensus',
+      headline: `The data agrees on ${pickLabel} — ${supportText}. ${noteOpp}`,
+    };
+  }
+
+  // 3 — Contrarian: pick has FEWER directional signals
+  if (oppFactors > pickFactors && pushBack.length >= 2) {
+    const pushText = pushBack.slice(0, 2).join(' and ');
+    return {
+      tone: 'contrarian',
+      headline: `Contrarian read — ${oppLabel} owns the ${pushText}, but the model still backs ${pickLabel} at ${conf.toFixed(0)}%. The edge is in signals not on this list.`,
+    };
+  }
+
+  // 4 — Tension: meaningful split with a lean
+  if (pickFactors >= 1 && oppFactors >= 1 && supports.length >= 1) {
+    const supportText = supports[0];
+    const pushText = pushBack[0] ?? 'a different angle';
+    return {
+      tone: 'tension',
+      headline: `Mixed picture — ${pickLabel} has the ${supportText}, ${oppLabel} has the ${pushText}. Model gives ${pickLabel} the edge at ${conf.toFixed(0)}%.`,
+    };
+  }
+
+  // 5 — Default lean
+  if (supports.length >= 1) {
+    return {
+      tone: 'consensus',
+      headline: `Model leans ${pickLabel} — ${supports[0]}, no significant pushback in the data.`,
+    };
+  }
+
+  return {
+    tone: 'thin',
+    headline: `Model leans ${pickLabel} at ${conf.toFixed(0)}% — confidence comes from signals beyond the surface stats.`,
+  };
+}
+
+// ── Confidence attribution (per-feature weight + direction) ───────────────────
+
+interface AttributionRow {
+  label: string;
+  weight: number; // 0-100
+  side: 'home' | 'away' | 'neutral';
+  note: string;
+}
+
+function buildAttribution(factors: KeyFactor[], data: OverviewData): AttributionRow[] | null {
+  const pred = data.prediction;
+  const fw = pred?.factorWeights;
+  if (!pred || !fw) return null;
+
+  const last = (name: string) => name.split(' ').pop()!;
+  const sh = last(data.match.homeTeam);
+  const sa = last(data.match.awayTeam);
+  const sign = (n: number) => n >= 0 ? `+${n}` : `${n}`;
+
+  const rows: AttributionRow[] = [];
+
+  // ELO weight
+  const elo = factors.find(f => f.label === 'ELO');
+  const eloDelta = (data.comparison.home.eloRating ?? 0) - (data.comparison.away.eloRating ?? 0);
+  rows.push({
+    label: 'ELO',
+    weight: fw.elo,
+    side: elo?.side ?? 'neutral',
+    note: data.comparison.home.eloRating && data.comparison.away.eloRating
+      ? `${eloDelta > 0 ? sh : sa} ${sign(Math.abs(eloDelta))}`
+      : 'no rating',
+  });
+
+  // Team stats weight (PPG/NET or season record as proxy)
+  const ppgFactor = factors.find(f => f.label === 'PPG / NET');
+  const seasonFactor = factors.find(f => f.label === 'SEASON');
+  const teamStatsRef = ppgFactor ?? seasonFactor;
+  let teamStatsNote = 'no data';
+  if (ppgFactor && data.comparison.home.ppg != null && data.comparison.away.ppg != null) {
+    const hNet = (data.comparison.home.ppg - (data.comparison.home.oppPpg ?? 0));
+    const aNet = (data.comparison.away.ppg - (data.comparison.away.oppPpg ?? 0));
+    const diff = hNet - aNet;
+    teamStatsNote = `${diff > 0 ? sh : sa} ${sign(Math.abs(Math.round(diff * 10) / 10))} net`;
+  } else if (seasonFactor) {
+    const hp = data.comparison.home.winPct ?? 0;
+    const ap = data.comparison.away.winPct ?? 0;
+    teamStatsNote = `${hp > ap ? sh : sa} ${(Math.abs(hp - ap) * 100).toFixed(0)}% gap`;
+  }
+  rows.push({
+    label: 'TEAM STATS',
+    weight: fw.teamStats,
+    side: teamStatsRef?.side ?? 'neutral',
+    note: teamStatsNote,
+  });
+
+  // Injuries weight
+  const homeOut = (data.keyPlayers?.home ?? []).filter(p => p.status === 'OUT' || p.status === 'DOUBTFUL').length;
+  const awayOut = (data.keyPlayers?.away ?? []).filter(p => p.status === 'OUT' || p.status === 'DOUBTFUL').length;
+  const injSide: 'home' | 'away' | 'neutral' = awayOut > homeOut ? 'home' : homeOut > awayOut ? 'away' : 'neutral';
+  rows.push({
+    label: 'INJURIES',
+    weight: fw.injuries,
+    side: injSide,
+    note: homeOut + awayOut === 0 ? 'no key absences' : `${sh} ${homeOut} out · ${sa} ${awayOut} out`,
+  });
+
+  // H2H + Rest + Home advantage (combined bucket)
+  const h2hFactor = factors.find(f => f.label.startsWith('H2H'));
+  const homeRecFactor = factors.find(f => f.label === 'HOME RECORD');
+  const combinedSide: 'home' | 'away' | 'neutral' = h2hFactor?.side ?? homeRecFactor?.side ?? 'neutral';
+  let combinedNote = 'home edge';
+  if (h2hFactor && data.headToHead) {
+    combinedNote = `H2H ${data.headToHead.homeWins}-${data.headToHead.awayWins}`;
+  } else if (homeRecFactor) {
+    combinedNote = `${sh} strong at home`;
+  }
+  rows.push({
+    label: 'H2H + HOME',
+    weight: fw.h2hRestHome,
+    side: combinedSide,
+    note: combinedNote,
+  });
+
+  // Sort by weight descending so the dominant feature reads first
+  return rows.sort((a, b) => b.weight - a.weight);
 }
 
 // ── Admin: Refresh Analysis button ────────────────────────────────────────────
@@ -1759,11 +1954,81 @@ export default function MatchDetail() {
               {(() => {
                 const factors = computeKeyFactors(data);
                 if (factors.length === 0) return null;
+                const synthesis = buildSynthesis(factors, data);
+                const attribution = buildAttribution(factors, data);
+                const conf = data.prediction?.confidencePct;
                 return (
                   <div className="border-t-2 border-border">
+                    {/* Synthesis headline — rule-based "what this all means" */}
+                    {synthesis && (
+                      <div className="px-4 py-3 border-b border-border bg-muted/10" data-testid="synthesis-headline">
+                        <div className="flex items-center gap-2 mb-1.5">
+                          <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">THE READ</span>
+                          <span className={`font-mono text-[8px] tracking-[0.2em] px-1.5 py-0.5 rounded-sm font-bold ${
+                            synthesis.tone === 'consensus' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' :
+                            synthesis.tone === 'tension' ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300' :
+                            synthesis.tone === 'contrarian' ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300' :
+                            synthesis.tone === 'coinflip' ? 'bg-muted text-muted-foreground' :
+                            'bg-muted text-muted-foreground'
+                          }`} data-testid={`synthesis-tone-${synthesis.tone}`}>
+                            {synthesis.tone === 'consensus' ? 'AGREEMENT' :
+                             synthesis.tone === 'tension' ? 'MIXED' :
+                             synthesis.tone === 'contrarian' ? 'CONTRARIAN' :
+                             synthesis.tone === 'coinflip' ? 'COIN FLIP' : 'THIN DATA'}
+                          </span>
+                        </div>
+                        <p className="font-mono text-xs leading-relaxed" data-testid="text-synthesis-headline">
+                          {colorizeTeamMentions(synthesis.headline, match.homeTeam, match.awayTeam)}
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Confidence attribution — per-feature weight + direction */}
+                    {attribution && conf != null && (
+                      <div className="border-b border-border">
+                        <div className="px-4 py-2.5 bg-muted/20 border-b border-border flex items-center gap-2">
+                          <BarChart2 className="w-3 h-3 text-muted-foreground" />
+                          <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">
+                            WHY {conf.toFixed(0)}% CONFIDENCE
+                          </span>
+                          {data.prediction?.factorWeights?.isLive && (
+                            <span className="font-mono text-[8px] tracking-[0.2em] px-1.5 py-0.5 rounded-sm font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                              LEARNED
+                            </span>
+                          )}
+                        </div>
+                        <div className="divide-y divide-border">
+                          {attribution.map((row, i) => (
+                            <div key={i} className="px-4 py-2 flex items-center gap-3" data-testid={`attribution-${row.label.toLowerCase().replace(/[^a-z]/g, '-')}`}>
+                              <div className="w-20 shrink-0 font-mono text-[9px] font-bold text-muted-foreground/60 tracking-wider">
+                                {row.label}
+                              </div>
+                              <div className="flex-1 min-w-0 h-1.5 bg-muted/40 rounded-sm overflow-hidden">
+                                <div
+                                  className={`h-full ${
+                                    row.side === 'home' ? 'bg-team-home' :
+                                    row.side === 'away' ? 'bg-team-away' :
+                                    'bg-muted-foreground/40'
+                                  }`}
+                                  style={{ width: `${Math.max(4, row.weight)}%` }}
+                                />
+                              </div>
+                              <div className="w-9 shrink-0 text-right font-mono text-[10px] font-bold tabular-nums">
+                                {row.weight}%
+                              </div>
+                              <div className="w-32 shrink-0 font-mono text-[9px] text-muted-foreground truncate">
+                                {row.note}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Existing factor list */}
                     <div className="px-4 py-3 bg-muted/20 border-b border-border flex items-center gap-2">
                       <BarChart2 className="w-3 h-3 text-muted-foreground" />
-                      <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">WHY THE MACHINE PICKED THIS</span>
+                      <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">SIGNALS</span>
                     </div>
                     <div className="divide-y divide-border">
                       {factors.map((factor, i) => (
