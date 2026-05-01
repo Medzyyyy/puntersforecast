@@ -425,6 +425,7 @@ export const playerGameStats = pgTable("player_game_stats", {
   receivingTouchdowns: integer("receiving_touchdowns"),
   receptions: integer("receptions"),
   targets: integer("targets"),
+  sacks: integer("sacks"),
 
   // MLB-specific stats (batting)
   atBats: integer("at_bats"),

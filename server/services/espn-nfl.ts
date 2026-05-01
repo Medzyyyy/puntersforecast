@@ -249,10 +249,10 @@ export interface NFLPlayerStatRow {
   receptions: number | null;
   targets: number | null;
   // Defensive stats — populated from the ESPN boxscore "defensive" stat group
-  // for the SAME endpoint already in use; no new data source. Sacks aren't
-  // mapped because there's no schema column for them yet.
+  // for the SAME endpoint already in use; no new data source.
   tackles: number | null;
   interceptions: number | null;
+  sacks: number | null;
 }
 
 /**
@@ -329,12 +329,12 @@ export async function fetchNFLPlayerStats(
       const tgtsIdx = idxOf("receivingTargets", "TGTS");
       const recYdsIdx = idxOf("receivingYards", "YDS");
       const recTDIdx = idxOf("receivingTouchdowns", "TD");
-      // Defensive group: ESPN exposes total tackles ("totalTackles" / "TOT")
-      // and defensive interceptions ("defensiveInterceptions" / "INT") in the
-      // same "defensive" stat group. Sacks ("sacks" / "SACK") are also present
-      // but skipped because the schema has no sacks column yet.
+      // Defensive group: ESPN exposes total tackles ("totalTackles" / "TOT"),
+      // defensive interceptions ("defensiveInterceptions" / "INT"), and sacks
+      // ("sacks" / "SACK") in the same "defensive" stat group.
       const totTackleIdx = idxOf("totalTackles", "TOT");
       const defIntIdx = idxOf("defensiveInterceptions", "INT");
+      const sacksIdx = idxOf("sacks", "SACK");
 
       for (const a of athletes) {
         const ath = a.athlete ?? {};
@@ -365,6 +365,7 @@ export async function fetchNFLPlayerStats(
             targets: null,
             tackles: null,
             interceptions: null,
+            sacks: null,
           };
           byPlayer.set(key, row);
         }
@@ -392,12 +393,21 @@ export async function fetchNFLPlayerStats(
           row.receivingYards = num(recYdsIdx, stats);
           row.receivingTouchdowns = num(recTDIdx, stats);
         } else if (groupName.includes("defensiv") || groupName.includes("defense")) {
-          // Defenders show up here. We map total tackles → tackles and
-          // defensive INTs → interceptions (NOT interceptionsThrown which is
-          // the QB stat). One defender may also appear in special teams /
-          // returns groups, which we ignore for now.
+          // Defenders show up here. We map total tackles → tackles, defensive
+          // INTs → interceptions (NOT interceptionsThrown which is the QB
+          // stat), and sacks → sacks. ESPN sometimes returns sacks as a
+          // decimal (e.g. "1.5" for a half-sack); we round to the nearest int
+          // because the schema column is integer (acceptable approximation
+          // when aggregated across multiple games).
           if (totTackleIdx >= 0) row.tackles = num(totTackleIdx, stats);
           if (defIntIdx >= 0) row.interceptions = num(defIntIdx, stats);
+          if (sacksIdx >= 0) {
+            const v = stats[sacksIdx];
+            if (v !== undefined && v !== null && v !== "-" && v !== "") {
+              const f = parseFloat(String(v));
+              if (Number.isFinite(f)) row.sacks = Math.round(f);
+            }
+          }
         }
       }
     }
