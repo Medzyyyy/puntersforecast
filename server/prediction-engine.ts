@@ -2293,6 +2293,70 @@ ${hasOdds ? '\nBetting market odds are provided below for comparison ONLY — do
 `;
 }
 
+/**
+ * Pull recent box-score player names for a team, deduplicated, restricted to
+ * players who actually appeared in the most recent N games for that team.
+ *
+ * Used as the per-league plug point for the verifiedPlayerPool in leagues
+ * that don't have a live web roster fetcher (NRL today; AFL / NFL / NHL / MLB
+ * follow-on tasks). Filtering to recent appearances ensures the pool reflects
+ * the active squad — not retired or transferred players still sitting in
+ * historical playerGameStats rows — so the validator doesn't reject names
+ * the LLM would otherwise reasonably cite.
+ *
+ * Returns the shape `buildKnownPlayerMap.boxScoreHome / boxScoreAway` accepts.
+ */
+async function getRecentBoxScorePlayers(
+  teamId: string,
+  recentGames: number = 6,
+  minAppearances: number = 1,
+): Promise<{ teamId: string; playerName: string }[]> {
+  // Order by match.startTime — NOT by playerGameStats.id, which is a random
+  // UUID (gen_random_uuid()) and therefore non-chronological. Joining keeps
+  // recency well-defined regardless of when the row was backfilled.
+  const rows = await db
+    .select({
+      playerName: playerGameStats.playerName,
+      matchId: playerGameStats.matchId,
+      startTime: matches.startTime,
+    })
+    .from(playerGameStats)
+    .innerJoin(matches, eq(matches.id, playerGameStats.matchId))
+    .where(eq(playerGameStats.teamId, teamId))
+    .orderBy(desc(matches.startTime))
+    .limit(400);
+  if (rows.length === 0) return [];
+
+  // Identify the most recent N distinct match ids in chronological order.
+  const seenMatchIds: string[] = [];
+  const seen = new Set<string>();
+  for (const r of rows) {
+    if (!seen.has(r.matchId)) {
+      seen.add(r.matchId);
+      seenMatchIds.push(r.matchId);
+      if (seenMatchIds.length >= recentGames) break;
+    }
+  }
+  const recentMatchSet = new Set(seenMatchIds);
+
+  // Tally appearances per DISTINCT (player, match) within the recent-match
+  // window — guards against duplicate rows inflating the count when
+  // minAppearances > 1.
+  const seenPlayerMatch = new Set<string>();
+  const appearancesByPlayer = new Map<string, number>();
+  for (const r of rows) {
+    if (!recentMatchSet.has(r.matchId)) continue;
+    const key = `${r.playerName}::${r.matchId}`;
+    if (seenPlayerMatch.has(key)) continue;
+    seenPlayerMatch.add(key);
+    appearancesByPlayer.set(r.playerName, (appearancesByPlayer.get(r.playerName) ?? 0) + 1);
+  }
+
+  return Array.from(appearancesByPlayer.entries())
+    .filter(([, n]) => n >= minAppearances)
+    .map(([playerName]) => ({ teamId, playerName }));
+}
+
 async function generatePredictionWithGroq(context: PredictionContext): Promise<PredictionResult> {
   const { match, homeTeam, awayTeam, spreadPredictionScores } = context;
 
@@ -3101,6 +3165,27 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   // historical drift where the prompt parsed roster strings one way and the
   // validator parsed them another way, letting names slip through. Built from
   // the same inputs the validator used previously: roster strings + injury data.
+  //
+  // PER-LEAGUE PLUG POINT: leagues without a live web roster source (NRL today;
+  // AFL / NFL / NHL / MLB in follow-on tasks) seed the pool from recent
+  // playerGameStats rows for each team via getRecentBoxScorePlayers. The same
+  // helper gives every sport a single, consistent pool source so adding a new
+  // league is one branch, not a new fetcher pipeline. The boxScoreHome /
+  // boxScoreAway inputs on buildKnownPlayerMap are exactly the seam the
+  // validator already accepts as proof a player plays for that team.
+  const POOL_RECENT_GAMES = 6;
+  const POOL_MIN_APPEARANCES = 1;
+  const leagueUsesBoxScorePool = (lg: string): boolean =>
+    lg === 'NRL';
+  const [poolBoxScoreHome, poolBoxScoreAway] = leagueUsesBoxScorePool(match.league)
+    ? await Promise.all([
+        getRecentBoxScorePlayers(homeTeam.id, POOL_RECENT_GAMES, POOL_MIN_APPEARANCES),
+        getRecentBoxScorePlayers(awayTeam.id, POOL_RECENT_GAMES, POOL_MIN_APPEARANCES),
+      ])
+    : [[] as { teamId: string; playerName: string }[], [] as { teamId: string; playerName: string }[]];
+  if (leagueUsesBoxScorePool(match.league)) {
+    console.log(`[PROMPT] match=${match.id} ${match.league} box-score pool seed: home=${poolBoxScoreHome.length}, away=${poolBoxScoreAway.length} (last ${POOL_RECENT_GAMES} games)`);
+  }
   const verifiedPlayerPool = buildKnownPlayerMap({
     homeTeamId: homeTeam.id,
     homeTeamName: homeTeam.name,
@@ -3109,6 +3194,8 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     homeRoster: homeRoster as string,
     awayRoster: awayRoster as string,
     injuries: injuryData,
+    boxScoreHome: poolBoxScoreHome,
+    boxScoreAway: poolBoxScoreAway,
   });
   const homePoolPlayers: KnownPlayer[] = Array.from(verifiedPlayerPool.values()).filter(p => p.teamId === homeTeam.id);
   const awayPoolPlayers: KnownPlayer[] = Array.from(verifiedPlayerPool.values()).filter(p => p.teamId === awayTeam.id);
@@ -3356,6 +3443,10 @@ The Machine's pick is based purely on statistical analysis above.
   const playerImpactBlock = await (async () => {
     try {
       const buildTeamBlock = async (teamId: string, teamName: string): Promise<string | null> => {
+        // Order by match.startTime (NOT playerGameStats.id, which is a random
+        // UUID and therefore non-chronological). This ensures the "over his
+        // last N games" window in the surfaced lines is genuinely the most
+        // recent N games, not an arbitrary slice in UUID-string order.
         const rows = await db
           .select({
             playerName: playerGameStats.playerName,
@@ -3375,11 +3466,15 @@ The Machine's pick is based purely on statistical analysis above.
             hits: playerGameStats.hits,
             homeRuns: playerGameStats.homeRuns,
             rbi: playerGameStats.rbi,
+            // NRL: tackles + passes are reused as tackles + passes (no rename).
+            tackles: playerGameStats.tackles,
+            passes: playerGameStats.passes,
             matchId: playerGameStats.matchId,
           })
           .from(playerGameStats)
+          .innerJoin(matches, eq(matches.id, playerGameStats.matchId))
           .where(eq(playerGameStats.teamId, teamId))
-          .orderBy(desc(playerGameStats.id))
+          .orderBy(desc(matches.startTime))
           .limit(250);
         if (rows.length === 0) return null;
 
@@ -3413,6 +3508,11 @@ The Machine's pick is based purely on statistical analysis above.
           add('hits', r.hits);
           add('hr', r.homeRuns);
           add('rbi', r.rbi);
+          // NRL-relevant stats. Schema reuses generic columns for NRL:
+          //   tries -> goals, tryAssists -> assists, tackles -> tackles,
+          //   passes -> passes, points -> points (see parseNRLPlayerStats).
+          add('tackles', r.tackles);
+          add('passes', r.passes);
           byPlayer.set(r.playerName, agg);
         }
 
@@ -3421,12 +3521,17 @@ The Machine's pick is based purely on statistical analysis above.
         const isNFL = match.league === 'NFL';
         const isMLB = match.league === 'MLB';
         const isAFLLeague = match.league === 'AFL';
+        const isNRL = match.league === 'NRL';
         const rankScore = (a: Agg) => {
           const s = a.sums;
           if (isNBA) return (s.points ?? 0);
           if (isNFL) return (s.passYds ?? 0) + (s.rushYds ?? 0) + (s.recYds ?? 0);
           if (isMLB) return (s.hits ?? 0) * 1 + (s.hr ?? 0) * 4 + (s.rbi ?? 0);
           if (isAFLLeague) return (s.disposals ?? 0);
+          // NRL: tries are by far the highest-leverage stat, then try assists,
+          // then total points (goal-kickers + try scorers). Tackles surface
+          // forwards / defensive workhorses as a tiebreaker.
+          if (isNRL) return (s.goals ?? 0) * 6 + (s.assists ?? 0) * 3 + (s.points ?? 0) * 0.5 + (s.tackles ?? 0) * 0.05;
           return (s.goals ?? 0) * 3 + (s.shots ?? 0); // soccer / NHL fallback
         };
 
@@ -3480,6 +3585,12 @@ The Machine's pick is based purely on statistical analysis above.
             if (s.disposals != null) parts.push(`${fmt(s.disposals / g)} disp/g`);
             if (s.marks != null) parts.push(`${fmt(s.marks / g)} marks/g`);
             if (s.goals != null) parts.push(`${fmt(s.goals / g)} G/g`);
+          } else if (isNRL) {
+            // NRL stat surfacing (column-reuse: goals=tries, assists=tryAssists).
+            if (s.goals != null) parts.push(`${fmt(s.goals / g, 2)} tries/g`);
+            if (s.assists != null) parts.push(`${fmt(s.assists / g, 2)} try assists/g`);
+            if (s.points != null) parts.push(`${fmt(s.points / g)} pts/g`);
+            if (s.tackles != null) parts.push(`${fmt(s.tackles / g, 0)} tackles/g`);
           } else {
             if (s.goals != null) parts.push(`${fmt(s.goals / g, 2)} G/g`);
             if (s.sot != null) parts.push(`${fmt(s.sot / g)} SoT/g`);
