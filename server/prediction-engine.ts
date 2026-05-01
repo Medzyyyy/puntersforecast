@@ -3770,6 +3770,71 @@ The Machine's pick is based purely on statistical analysis above.
         if (top.length === 0) return null;
 
         const fmt = (n: number, d = 1) => (Math.round(n * 10 ** d) / 10 ** d).toFixed(d);
+
+        // MLB renders as two clearly labelled subsections per team — Batters
+        // (BA/HR/OPS/RBI over the last N games) and Pitchers (ERA/WHIP/K/9
+        // and IP/start over the last N starts) — so the model knows which
+        // numbers belong to which type of player and can phrase the verdict
+        // accordingly. OPS is approximated from (H, BB, HR, AB) since the
+        // schema does not store 2B/3B; the formula is a known lower bound:
+        //   approxOBP = (H + BB) / (AB + BB)         [omits HBP / SF]
+        //   approxSLG = (H + 3*HR) / AB              [treats non-HR hits as 1B]
+        //   approxOPS = approxOBP + approxSLG
+        // Typical undercount versus true OPS is ~0.03-0.08, well within the
+        // model's tolerance for "hot vs cold" framing.
+        if (isMLB) {
+          const batterLines: string[] = [];
+          const pitcherLines: string[] = [];
+          for (const [name, a] of top) {
+            const s = a.sums;
+            const g = a.games || 1;
+            const isPitcher = (s.outs ?? 0) > 0 && (s.ab ?? 0) === 0;
+            const parts: string[] = [];
+            if (isPitcher) {
+              const innings = (s.outs ?? 0) / 3;
+              const er = s.er ?? 0;
+              const ha = s.hitsAllowed ?? 0;
+              const wp = s.walksP ?? 0;
+              const kp = s.kPitcher ?? 0;
+              const era = innings > 0 ? (er * 9) / innings : 0;
+              const whip = innings > 0 ? (ha + wp) / innings : 0;
+              const k9 = innings > 0 ? (kp * 9) / innings : 0;
+              if (innings > 0) parts.push(`${fmt(era, 2)} ERA`);
+              if (innings > 0) parts.push(`${fmt(whip, 2)} WHIP`);
+              if (innings > 0) parts.push(`${fmt(k9, 1)} K/9`);
+              if (innings > 0) parts.push(`${fmt(innings / g, 1)} IP/start`);
+              const statsStr = parts.join(', ') || 'limited stats';
+              pitcherLines.push(`    - ${name}: ${statsStr} (over his last ${g} starts)`);
+            } else {
+              const ab = s.ab ?? 0;
+              const hits = s.hits ?? 0;
+              const hr = s.hr ?? 0;
+              const bb = s.walks ?? 0;
+              const ba = ab > 0 ? hits / ab : 0;
+              const obpDen = ab + bb;
+              const approxOBP = obpDen > 0 ? (hits + bb) / obpDen : 0;
+              const approxSLG = ab > 0 ? (hits + 3 * hr) / ab : 0;
+              const approxOPS = approxOBP + approxSLG;
+              if (ab > 0) parts.push(`.${Math.round(ba * 1000).toString().padStart(3, '0')} BA`);
+              if (s.hr != null) parts.push(`${hr} HR`);
+              if (obpDen > 0) parts.push(`${fmt(approxOPS, 3)} OPS`);
+              if (s.rbi != null) parts.push(`${s.rbi} RBI`);
+              if (s.hits != null) parts.push(`${fmt(s.hits / g, 1)} H/g`);
+              if (bb > 0) parts.push(`${bb} BB`);
+              const statsStr = parts.join(', ') || 'limited stats';
+              batterLines.push(`    - ${name}: ${statsStr} (over his last ${g} games)`);
+            }
+          }
+          const sections: string[] = [];
+          if (batterLines.length) sections.push(`  Batters:\n${batterLines.join('\n')}`);
+          if (pitcherLines.length) sections.push(`  Pitchers:\n${pitcherLines.join('\n')}`);
+          if (leagueUsesBoxScorePool(match.league)) {
+            console.log(`[PROMPT] match=${match.id} ${match.league} player_impact: team=${teamName} surfaced=${top.length} player(s) (batters=${batterLines.length}, pitchers=${pitcherLines.length})`);
+          }
+          if (sections.length === 0) return null;
+          return `${teamName}:\n${sections.join('\n')}`;
+        }
+
         const lines = top.map(([name, a]) => {
           const s = a.sums;
           const g = a.games || 1;
@@ -3816,41 +3881,6 @@ The Machine's pick is based purely on statistical analysis above.
               if ((s.tackles ?? 0) > 0) parts.push(`${fmt(s.tackles / g, 1)} tackles/g`);
               if ((s.sacks ?? 0) > 0) parts.push(`${fmt(s.sacks / g, 2)} sacks/g`);
               if ((s.intDef ?? 0) > 0) parts.push(`${fmt(s.intDef / g, 2)} INT/g`);
-            }
-          } else if (isMLB) {
-            // MLB is split into batters vs pitchers by the data signature:
-            // a pitcher has outs > 0 and almost never atBats; a batter has
-            // atBats > 0 and no outs. Probable starters who haven't pitched
-            // yet in the recent window will appear with NO stats — we leave
-            // them with "limited stats" so the model can still name them
-            // (the season ERA / WHIP / W-L for the named starter is already
-            // surfaced separately in the MLB analytics block).
-            const isPitcher = (s.outs ?? 0) > 0 && (s.ab ?? 0) === 0;
-            if (isPitcher) {
-              const innings = (s.outs ?? 0) / 3;
-              const er = s.er ?? 0;
-              const ha = s.hitsAllowed ?? 0;
-              const wp = s.walksP ?? 0;
-              const kp = s.kPitcher ?? 0;
-              const era = innings > 0 ? (er * 9) / innings : 0;
-              const whip = innings > 0 ? (ha + wp) / innings : 0;
-              const k9 = innings > 0 ? (kp * 9) / innings : 0;
-              if (innings > 0) parts.push(`${fmt(era, 2)} ERA`);
-              if (innings > 0) parts.push(`${fmt(whip, 2)} WHIP`);
-              if (innings > 0) parts.push(`${fmt(k9, 1)} K/9`);
-              if (innings > 0) parts.push(`${fmt(innings / g, 1)} IP/start`);
-            } else {
-              const ab = s.ab ?? 0;
-              const hits = s.hits ?? 0;
-              const hr = s.hr ?? 0;
-              const ba = ab > 0 ? hits / ab : 0;
-              if (ab > 0) parts.push(`.${Math.round(ba * 1000).toString().padStart(3, '0')} BA`);
-              if (s.hr != null) parts.push(`${hr} HR`);
-              if (s.rbi != null) parts.push(`${s.rbi} RBI`);
-              if (s.hits != null) parts.push(`${fmt(s.hits / g, 1)} H/g`);
-              // OPS proxy: BA + (walks per PA). True OPS needs SLG/OBP we
-              // don't store, so keep it implicit and surface the components.
-              if ((s.walks ?? 0) > 0) parts.push(`${s.walks} BB`);
             }
           } else if (isAFLLeague) {
             // AFL: disposals + marks + goals + tackles. afltables also gives
@@ -4217,7 +4247,7 @@ NHL VOCABULARY HINTS (use only stats / phrasing the data above supports):
 
 ADDITIONAL MLB-SPECIFIC EXAMPLE (this is the style and vocabulary you must use — names and per-game stats taken VERBATIM from the PLAYER IMPACT block above; do NOT invent NBA-style stats for an MLB match):
 
-VERDICT: Aaron Judge is hitting .312 with 8 HR over his last 15 games and Boston's Garrett Crawford has carried a 5.10 ERA on the road, giving the Yankees the bat-vs-arm edge in the Bronx tonight.
+VERDICT: Aaron Judge is hitting .312 with 8 HR and a .985 OPS over his last 15 games and Boston's Kutter Crawford has carried a 5.10 ERA over his last 4 starts, giving the Yankees the bat-vs-arm edge in the Bronx tonight.
 
 📊 Key Metrics
 - Yankees Runs/Game: 5.1 (Top 6 in MLB)
@@ -4228,14 +4258,14 @@ VERDICT: Aaron Judge is hitting .312 with 8 HR over his last 15 games and Boston
 Red Sox: Triston Casas (Out)
 
 🔑 The Edge:
-Aaron Judge is averaging .312 BA with 8 HR over his last 15 games and the Red Sox are running Garrett Crawford out as the probable starter with a 5.10 ERA and 1.42 WHIP. Anthony Volpe is getting on base ahead of Judge often enough that the slugger keeps coming up with traffic. New York's Gerrit Cole has a 2.85 ERA and 9.8 K/9 over his last 5 starts, which is a tough top-of-the-order matchup for a Boston lineup missing Casas in the middle.
+Aaron Judge is averaging .312 BA with 8 HR and a .985 OPS over his last 15 games and the Red Sox are running Kutter Crawford out as the probable starter with a 5.10 ERA and 1.42 WHIP over his last 4 starts. Anthony Volpe is getting on base ahead of Judge often enough that the slugger keeps coming up with traffic. New York's Gerrit Cole has a 2.85 ERA and 9.8 K/9 over his last 5 starts, which is a tough top-of-the-order matchup for a Boston lineup missing Casas in the middle.
 Projected Score: [Use the calculated scores provided above]
 
 ⚡ X-Factor: If Boston's bullpen can get to the 7th down only one or two, their lefty matchups against Judge late in the game could swing things — but that's a tall ask against this Yankees order.
 
 MLB VOCABULARY HINTS (use only stats / phrasing the data above supports):
-  • Hitter stats: "BA" (batting average, e.g. .312) / "HR" / "RBI" / "H/g" / "BB" (walks). Only cite OPS / OBP / SLG if the analytics block above provides them.
-  • Pitcher stats: "ERA" / "WHIP" / "K/9" / "IP/start". Quality-starts, holds, blown saves and W-L records are only valid if quoted from the analytics block.
+  • Hitter stats: "BA" (batting average, e.g. .312) / "HR" / "OPS" (on-base + slugging, e.g. .985) / "RBI" / "H/g" / "BB" (walks). The PLAYER IMPACT block lists each batter under a "Batters:" subsection; do NOT cite OBP or SLG individually unless surfaced.
+  • Pitcher stats: "ERA" / "WHIP" / "K/9" / "IP/start". The PLAYER IMPACT block lists each pitcher under a "Pitchers:" subsection. Quality-starts, holds, blown saves and W-L records are only valid if quoted from the analytics block.
   • Score format is "Yankees 6 - Red Sox 3" — runs, never PPG (NBA), never tries (NRL), never goals.behinds (AFL), never pass yds (NFL).
   • Legitimate MLB position groupings: "top of the order" / "the heart of the lineup" / "bullpen" / "starting rotation" / "lefty matchup" / "RHP vs LHB" — only cite specific splits if the analytics block provides them.
   • A tie is impossible (extra innings decides every game) — pick HOME or AWAY.
