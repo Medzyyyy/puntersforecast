@@ -2314,6 +2314,113 @@ ${hasOdds ? '\nBetting market odds are provided below for comparison ONLY — do
 `;
 }
 
+// NRL guidance: Elo + magnitude-labelled /100 ratings + rugby-league story hooks.
+function buildNRLAnalyticsGuidance(
+  analyticsResult: any,
+  homeTeam: Team,
+  awayTeam: Team,
+  match: Match,
+  hasOdds: boolean,
+  _homeRanking: TeamRanking | undefined,
+  _awayRanking: TeamRanking | undefined,
+): string {
+  const homeElo = analyticsResult?.homeAnalytics?.eloRating ?? 1500;
+  const awayElo = analyticsResult?.awayAnalytics?.eloRating ?? 1500;
+  const eloDiff = homeElo - awayElo;
+
+  const homeAtk = analyticsResult?.homeAnalytics?.offensiveRating ?? 50;
+  const awayAtk = analyticsResult?.awayAnalytics?.offensiveRating ?? 50;
+  const homeDef = analyticsResult?.homeAnalytics?.defensiveRating ?? 50;
+  const awayDef = analyticsResult?.awayAnalytics?.defensiveRating ?? 50;
+  const homeForm = analyticsResult?.homeAnalytics?.recentFormScore ?? 50;
+  const awayForm = analyticsResult?.awayAnalytics?.recentFormScore ?? 50;
+  const homeInjury = analyticsResult?.homeAnalytics?.injuryImpact ?? 100;
+  const awayInjury = analyticsResult?.awayAnalytics?.injuryImpact ?? 100;
+  const homeAdv = analyticsResult?.homeAnalytics?.homeAdvantage ?? 5;
+
+  const homeScore = analyticsResult?.homeScore ?? null;
+  const awayScore = analyticsResult?.awayScore ?? null;
+  const projectedMargin = (homeScore != null && awayScore != null) ? (homeScore - awayScore).toFixed(1) : 'N/A';
+  const confidencePct = analyticsResult?.confidence ?? null;
+
+  const hooks: string[] = [];
+  if (Math.abs(eloDiff) > 30) {
+    const eloLeader = eloDiff > 0 ? homeTeam.name : awayTeam.name;
+    const eloTrailer = eloDiff > 0 ? awayTeam.name : homeTeam.name;
+    const eloDescriptor = Math.abs(eloDiff) > 150 ? 'a significant quality gap' : Math.abs(eloDiff) > 80 ? 'a clear class difference' : 'a meaningful but closeable gap';
+    hooks.push(`🏉 Elo gap: ${eloLeader} rated ${Math.abs(eloDiff).toFixed(0)} points higher than ${eloTrailer} — ${eloDescriptor}.`);
+  }
+  if (Math.abs(homeAtk - awayAtk) > 10) {
+    const atkLeader = homeAtk > awayAtk ? homeTeam.name : awayTeam.name;
+    hooks.push(`⚡ Attack: ${homeTeam.name} are ${ratingMagnitude(homeAtk)} on attack, ${awayTeam.name} are ${ratingMagnitude(awayAtk)} — ${atkLeader} should generate more try-scoring opportunities.`);
+  }
+  if (Math.abs(homeDef - awayDef) > 10) {
+    const defLeader = homeDef > awayDef ? homeTeam.name : awayTeam.name;
+    hooks.push(`🛡️ Defence: ${homeTeam.name} are ${ratingMagnitude(homeDef)} defensively, ${awayTeam.name} are ${ratingMagnitude(awayDef)} — ${defLeader}'s edge defence and goal-line scramble are the more reliable unit.`);
+  }
+  if (Math.abs(homeForm - awayForm) > 20) {
+    const formLeader = homeForm > awayForm ? homeTeam.name : awayTeam.name;
+    hooks.push(`📈 Form: ${homeTeam.name} are in ${ratingMagnitude(homeForm)} form, ${awayTeam.name} are in ${ratingMagnitude(awayForm)} form — ${formLeader} carries the better recent run into this round.`);
+  }
+  if (homeInjury < 80) hooks.push(`🩼 ${homeTeam.name} squad: missing key starters from their 17 — forward-pack rotation and halves combination both affected.`);
+  if (awayInjury < 80) hooks.push(`🩼 ${awayTeam.name} squad: missing key starters from their 17 — forward-pack rotation and halves combination both affected.`);
+  const hooksBlock = hooks.length > 0 ? hooks.join('\n') : '• Limited differentiating data — build your analysis from the Elo and ratings above.';
+
+  return `
+=================================================================
+NRL ANALYTICS ENGINE — ${homeTeam.name.toUpperCase()} vs ${awayTeam.name.toUpperCase()}
+=================================================================
+
+METHODOLOGY WEIGHTS (NRL-specific):
+  • Elo Rating Differential ...... 40%
+  • Recent Form (last 5 games) ... 25%
+  • Injury Impact ................. 20%
+  • Home Ground Advantage .......... 10%
+  • Head-to-Head History ............ 5%
+
+ELO RATINGS (current):
+  ${homeTeam.name}: ${homeElo.toFixed(0)} | ${awayTeam.name}: ${awayElo.toFixed(0)}
+  Differential: ${eloDiff >= 0 ? '+' : ''}${eloDiff.toFixed(0)} pts favour ${eloDiff >= 0 ? homeTeam.name : awayTeam.name}
+
+TEAM ANALYTICS BREAKDOWN:
+${homeTeam.name} (HOME):
+- Elo Rating: ${homeElo.toFixed(0)} (league avg: 1500, elite: 1600+)
+- Offensive Rating: ${homeAtk.toFixed(1)}/100 (${ratingMagnitude(homeAtk)})
+- Defensive Rating: ${homeDef.toFixed(1)}/100 (${ratingMagnitude(homeDef)})
+- Recent Form Score: ${homeForm.toFixed(1)}/100 (${ratingMagnitude(homeForm)})
+- Injury Impact: ${homeInjury.toFixed(1)}/100 (100=full-strength 17)
+- Home Advantage: +${homeAdv} points
+
+${awayTeam.name} (AWAY):
+- Elo Rating: ${awayElo.toFixed(0)} (league avg: 1500, elite: 1600+)
+- Offensive Rating: ${awayAtk.toFixed(1)}/100 (${ratingMagnitude(awayAtk)})
+- Defensive Rating: ${awayDef.toFixed(1)}/100 (${ratingMagnitude(awayDef)})
+- Recent Form Score: ${awayForm.toFixed(1)}/100 (${ratingMagnitude(awayForm)})
+- Injury Impact: ${awayInjury.toFixed(1)}/100 (100=full-strength 17)
+
+PROJECTED SCORES:
+  ${homeTeam.name}: ${homeScore ?? 'N/A'} | ${awayTeam.name}: ${awayScore ?? 'N/A'}
+  Projected margin: ${projectedMargin} pts${projectedMargin !== 'N/A' ? ` favour ${parseFloat(projectedMargin) >= 0 ? homeTeam.name : awayTeam.name}` : ''}
+  Analytics confidence: ${confidencePct != null ? `${confidencePct}%` : 'N/A'}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📌 STORY HOOKS (USE THESE — do not invent alternatives):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+These are the pre-computed facts you MUST reference in your Edge and Key Metrics.
+Pick the 2-3 most decisive ones and build your narrative around them.
+${hooksBlock}
+
+NRL-SPECIFIC RULES REMINDER:
+  • A draw is possible after golden point but rare — only mention it if the projected margin is < 2 pts.
+  • Score format: e.g. "Broncos 28 — Cowboys 18" (whole points; no goals.behinds, no PPG).
+  • Margin >18 pts = comfortable, 8-18 pts = competitive, <8 pts = tight one-score game.
+  • Legitimate NRL position groupings: edge defence / middle forwards / halves combination / fullback / hooker / outside backs.
+  • Legitimate NRL terminology: tries, try assists, completion rate, field position, metres / post-contact metres, line breaks, tackle busts. Use these only when the data above supports them.
+${hasOdds ? '\nBetting market odds are provided below for comparison ONLY — do not weight them over the analytics.' : '\nNo betting odds available for NRL — prediction is purely analytics-driven.'}
+=================================================================
+`;
+}
+
 /**
  * Pull recent box-score player names for a team, deduplicated, restricted to
  * players who actually appeared in the most recent N games for that team.
@@ -3430,8 +3537,9 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
         return buildAFLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, aflTips, aflStandings, aflH2H, aflHomeForm ?? [], aflAwayForm ?? [], aflHomeSeasonAvgs ?? null, aflAwaySeasonAvgs ?? null, aflHomePlayerStats ?? [], aflAwayPlayerStats ?? []);
       case 'NHL':
         return buildNHLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nhlHomeAdvanced, nhlAwayAdvanced);
+      case 'NRL':
+        return buildNRLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking);
       default:
-        // NRL falls through to NBA builder until a dedicated builder lands.
         return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, null, null, null, null, null, null, homePattern, awayPattern);
     }
   };
@@ -4197,6 +4305,7 @@ NRL VOCABULARY HINTS (use only stats / phrasing the data above supports):
   • Score format is e.g. "Broncos 28 - Cowboys 18" (no goals.behinds notation — that's AFL; no PPG — that's NBA).
   • "edge defence" / "middle forwards" / "halves combination" are the legitimate position groupings.
   • A draw is possible after golden point but rare — only mention it if the projected margin is < 2.
+  • NRL-ONLY VOCABULARY RULE: You MUST NOT reference soccer/football metrics (xG, xGA, possession %, PPDA, npxG), basketball metrics (eFG%, TOV%, ORB%, FTr, pace, ORtg/DRtg per 100 possessions, Four Factors, shot quality index), gridiron metrics (pass yds, rush yds, comp%, sacks/g), baseball metrics (ERA, OPS, WHIP), or AFL terminology (disposals, marks, hit-outs, behinds, goals.behinds). NRL is rugby league — stick to tries, try assists, completion rate, field position, metres, line breaks, and the position groupings above.
 ` : ''}${match.league === 'AFL' ? `
 
 ADDITIONAL AFL-SPECIFIC EXAMPLE (this is the style and vocabulary you must use — names and per-game stats taken VERBATIM from the PLAYER IMPACT block above; do NOT invent NBA-style stats for an AFL match):
