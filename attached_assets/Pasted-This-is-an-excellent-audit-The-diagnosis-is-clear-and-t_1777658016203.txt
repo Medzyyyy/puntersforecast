@@ -1,0 +1,134 @@
+This is an excellent audit. The diagnosis is clear and the problems are structural, not superficial. Here's what I'd give Replit AI next — broken into sequenced tasks so it doesn't try to fix everything at once and break things:
+
+---
+
+## Task 1 — Fix the broken rating formula (highest impact, do this first)
+
+```
+In server/analytics-engine.ts, the calculateOffensiveRating and calculateDefensiveRating functions use this fallback for every non-NBA sport:
+
+  (avgGoals - 1.5) * 20   // offensive
+  (1.5 - avgConceded) * 20  // defensive
+
+This formula was calibrated for EPL (1.5 goals/game baseline). It is wrong for every other sport:
+- AFL teams score 80+ points per game → everyone pegs to 100
+- NRL teams score ~22 points per game → everyone pegs to 100  
+- MLB teams score ~4.5 runs per game → wrong scale entirely
+- NHL teams score ~3 goals per game → close but still wrong
+
+Replace the single fallback with sport-specific baselines. Do NOT touch the NBA path.
+
+The new logic should be:
+
+const LEAGUE_BASELINES: Record<string, { baseline: number; scale: number }> = {
+  EPL: { baseline: 1.5, scale: 20 },
+  MLS: { baseline: 1.5, scale: 20 },
+  NRL: { baseline: 22, scale: 2 },
+  AFL: { baseline: 85, scale: 0.5 },
+  NHL: { baseline: 3.0, scale: 15 },
+  MLB: { baseline: 4.5, scale: 10 },
+  NFL: { baseline: 23, scale: 2 },
+};
+
+Use the league string from the match/team context already available in that function. If the league is not in the map, fall back to EPL values and log a warning.
+
+Do not change anything else. Do not touch the NBA path. Do not touch recentFormScore, injuryImpact, or eloRating.
+
+Show me the before and after of the calculateOffensiveRating and calculateDefensiveRating functions only.
+```
+
+---
+
+## Task 2 — Add magnitude anchors to every sport's prompt block
+
+```
+In server/prediction-engine.ts, every sport's analytics block dumps raw /100 ratings like this:
+
+  - Offensive Rating: 78.0/100 (attacking threat)
+  - Defensive Rating: 64.0/100 (defensive solidity)
+
+The LLM has no idea if 64 is good, average, or poor. Add a magnitude label inline, the same way we added xwOBA magnitude tags earlier today.
+
+Define one shared helper near the top of the analytics guidance section:
+
+// 50 is always league-average for the /100 composite scores.
+const ratingMagnitude = (x: number): string =>
+  x < 35 ? 'WELL-BELOW-AVERAGE' :
+  x < 45 ? 'BELOW-AVERAGE'      :
+  x < 55 ? 'LEAGUE-AVERAGE'     :
+  x < 65 ? 'ABOVE-AVERAGE'      :
+           'ELITE';
+
+Then in EVERY sport block (EPL lines 1241-1381, NBA lines 937-1118, NFL lines 1424-1553, MLB lines 1600-1828, NHL lines 1925-1995, AFL lines 2210-2294), change the rating lines to:
+
+  - Offensive Rating: 78.0/100 (ELITE — attacking threat)
+  - Defensive Rating: 64.0/100 (ABOVE-AVERAGE — defensive solidity)
+
+Apply this to offensiveRating, defensiveRating, and recentFormScore lines only. Do not touch eloRating or injuryImpact lines.
+
+Show me each sport block change one at a time, starting with EPL.
+```
+
+---
+
+## Task 3 — Fix the story hook framing
+
+```
+In server/prediction-engine.ts, the EPL story hooks (around lines 1283-1295) currently say things like:
+
+  "attacking rating 78/100 vs 54/100 — one side creates chances at a meaningfully higher rate"
+
+This causes the LLM to invent phrases like "24.0-point gap in offensive output" — treating a /100 composite score difference as if it were a real football statistic.
+
+Change the story hook templates so they:
+1. Never mention the numeric gap between two /100 scores
+2. Only describe each team's magnitude label individually
+3. Use sport-appropriate language
+
+New EPL hook format:
+
+  🎯 Attack vs Defence: {homeTeam} are {ratingMagnitude(homeOff)} offensively, {awayTeam} are {ratingMagnitude(awayOff)} — {higher/lower context in plain English}
+
+Also add this rule to the prompt instruction set (around line 4029 where other rules live):
+
+  "The /100 composite ratings are internal calibration scores, not points, goals, or any sport-specific unit. Never describe a difference between two /100 scores as a 'gap' in any sport-meaningful unit. Use only the magnitude labels (ELITE / ABOVE-AVERAGE / LEAGUE-AVERAGE / BELOW-AVERAGE / WELL-BELOW-AVERAGE) when referencing these scores."
+
+Show me only the EPL story hooks change and the new prompt rule. Do not touch other sports yet.
+```
+
+---
+
+## Task 4 — Build a real NRL prompt block
+
+```
+In server/prediction-engine.ts, the sport router at lines 3399-3415 has no case for 'NRL'. NRL matches silently fall through to the NBA template, which produces NBA-flavoured analysis for rugby league matches.
+
+Add a new case 'NRL' to the router that calls a new function buildNRLAnalyticsGuidance(...).
+
+The NRL block should follow the same structure as the AFL block (lines 2210-2294) since both are Australian football codes with similar data availability:
+- Elo rating (already computed)
+- offensiveRating / defensiveRating / recentFormScore with magnitude labels (after Task 2 fix)
+- NRL-specific language: "points per game", "tries", "completion rate" — not "goals" or "possessions"
+- No Four Factors, no xG, no Statcast — NRL has no advanced stats fetch in the codebase yet
+
+The story hooks for NRL should use this framing:
+  - Attack: avg points scored per game
+  - Defence: avg points conceded per game  
+  - Form: win/loss record last 5 games
+  - Do NOT reference any stat that isn't actually available in the data
+
+Also add to the prompt instruction set:
+  "For NRL: reference tries, points, completion rate, and field position. Do not reference possession percentage, expected goals, or any soccer/basketball metric."
+
+Show me the new buildNRLAnalyticsGuidance function and the router change only.
+```
+
+---
+
+## The order matters
+
+Give these to Replit AI **one task at a time**. If you paste all four at once it will attempt everything simultaneously, mix up the changes, and produce something that breaks across sports.
+
+After Task 1 ships, regenerate a Leeds vs Burnley equivalent and check if the offensive rating number is now calibrated. After Task 2, check the magnitude labels appear. After Task 3, check the LLM stops inventing "point gaps". Task 4 is independent and can go anytime.
+
+Want me to write the verification prompts to check each task actually worked?

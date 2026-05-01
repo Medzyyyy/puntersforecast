@@ -1,0 +1,172 @@
+## Proposed Patch
+
+Here's a minimal-edit diff addressing all four fixes. I'll work through each change with reasoning, then cover regression risks.
+
+---
+
+### Fix A — Eliminate "over his last 1 start" framing
+
+**A1 — Synthesized Agg: always season-framed**
+
+The synthesized Agg is built entirely from season totals, so `g` is a lie regardless. Mark it at construction time.
+
+```typescript
+// server/prediction-engine.ts  ~line 3725
+// OLD
+const estStarts = Math.max(1, Math.round(season.inningsPitched / 5.5));
+const synth: Agg = { games: estStarts, sums: {} };
+
+// NEW
+// Synthesized from season stats — never treat this as a recent-game window.
+// g is kept for rankScore compat but isSeasonSynth suppresses the window label.
+const estStarts = Math.max(1, Math.round(season.inningsPitched / 5.5));
+const synth: Agg = { games: estStarts, sums: {}, isSeasonSynth: true };
+```
+
+You'll need `isSeasonSynth?: boolean` on your `Agg` type (one-liner addition to the interface).
+
+**A2 — Formatter: season framing when g < 3 OR isSeasonSynth**
+
+```typescript
+// server/prediction-engine.ts  ~line 3811
+// OLD
+pitcherLines.push(`    - ${name}: ${statsStr} (over his last ${g} starts)`);
+
+// NEW
+// Don't surface a tiny recent-game window — it's noise and reads badly.
+// Any synthesized Agg, or a box-score window under 3, gets season framing instead.
+const windowLabel =
+  (agg.isSeasonSynth || g < 3)
+    ? `season — ~${Math.round((agg.sums.outs ?? 0) / 3 * 10) / 10} IP, est. ${g} start${g === 1 ? '' : 's'}`
+    : `over his last ${g} starts`;
+pitcherLines.push(`    - ${name}: ${statsStr} (${windowLabel})`);
+```
+
+**A3 — Prompt instruction at ~line 4029**
+
+```typescript
+// OLD
+"Copy BOTH the number AND the 'over his last N games' window VERBATIM."
+
+// NEW
+// Two valid window formats exist in PLAYER IMPACT:
+//   • "over his last N starts" — real box-score sample (N >= 3, always)
+//   • "season — X.X IP, est. N starts" — derived from season totals
+// Copy BOTH the number AND the window label VERBATIM. Never invent a window.
+"Copy BOTH the number AND the window label ('over his last N starts' OR 'season — X.X IP') VERBATIM. Never write 'over his last 1 start'."
+```
+
+---
+
+### Fix B — Side-aware pitcher tagging
+
+**B1 — Tagging in `buildTeamBlock` output**
+
+The probable starter is already force-inserted at line 3725. At the point you push to `top`, you have `probName` and the opposing team name. Add the tag to the formatted line, not to the Agg (keeps Agg clean):
+
+```typescript
+// server/prediction-engine.ts  ~line 3811 (inside isPitcher block, after windowLabel)
+// OLD
+pitcherLines.push(`    - ${name}: ${statsStr} (${windowLabel})`);
+
+// NEW
+// Tag the probable starter so the LLM knows which offense this pitcher faces.
+// opposingTeamName is in scope from the outer generatePrediction call.
+const sideTag = isProbableStarter
+  ? ` [STARTING for ${teamName} — opposes ${opposingTeamName} offense]`
+  : '';
+pitcherLines.push(`    - ${name}: ${statsStr} (${windowLabel})${sideTag}`);
+```
+
+You'll need to pass `opposingTeamName` into `buildTeamBlock` (it already receives `teamName`; add one param). Set `isProbableStarter` by checking `name === probName` — which you already resolve at line 3725.
+
+**B2 — Prompt rule addition (near line 4029)**
+
+```typescript
+// NEW rule, add after the window-verbatim instruction:
+// "When citing an opposing starter's ERA, WHIP, or K/9, frame it as a headwind
+//  for the side you are recommending, not as evidence that side wins.
+//  A low ERA (e.g. 1.35) for the opposing pitcher is a deficit for your pick's offense."
+```
+
+---
+
+### Fix C — xwOBA magnitude tags
+
+Tag at the point the team xwOBA line is assembled (wherever you currently write `.XXX xwOBA`). Add a helper inline — no new abstraction needed:
+
+```typescript
+// server/prediction-engine.ts  ~line 3840 (wherever teamXwOBA is formatted)
+// OLD
+const xwobaStr = `${xwoba.toFixed(3)} xwOBA`;
+
+// NEW
+// League-average MLB xwOBA ≈ .315. Tag magnitude so the LLM doesn't misread .322 as "struggling".
+const xwobaTag =
+  xwoba < 0.295 ? '(WELL-BELOW-AVERAGE)' :
+  xwoba < 0.305 ? '(BELOW-AVERAGE)'      :
+  xwoba < 0.325 ? '(LEAGUE-AVERAGE)'     :
+  xwoba < 0.340 ? '(ABOVE-AVERAGE)'      :
+                  '(ELITE)';
+const xwobaStr = `${xwoba.toFixed(3)} xwOBA ${xwobaTag}`;
+```
+
+No prompt rule change needed — the tag is self-describing. Optionally add: *"Do not contradict the xwOBA magnitude tag in parentheses."*
+
+---
+
+### Fix D — Validator backup
+
+Keep the prompt fix as primary. Add a cheap regex backstop in `validateNames()`:
+
+```typescript
+// server/services/player-name-validator.ts
+// Add near the end of validateNames(), before returning cleaned text.
+
+// Backstop: flag any pitcher sentence that slipped through with a tiny window.
+// The prompt should prevent this, but catch it defensively.
+const tinyWindowRx = /over his last [12] starts?/gi;
+if (tinyWindowRx.test(text)) {
+  warnings.push('VALIDATOR: pitcher sentence with n<3 window detected — review prompt output');
+  // Strip the offending sentence rather than surface it.
+  text = text.replace(/[^.!?]*over his last [12] starts?[^.!?]*[.!?]/gi, '');
+}
+```
+
+Return `warnings` alongside `text` so you can log/alert without hard-blocking.
+
+---
+
+## Reasoning for each choice
+
+| Fix | Why this approach |
+|---|---|
+| A — `isSeasonSynth` flag | Marks the lie at the source; formatter logic stays local, no cross-module leakage |
+| A — `g < 3` floor in formatter | Catches real box-score rows with thin samples; 3 is the minimum for ERA to be meaningful |
+| B — tag in formatted line | LLM reads the formatted block; tagging there is cheaper and more reliable than a system-prompt rule alone |
+| C — inline magnitude tag | Zero abstraction cost; self-documenting; works for any downstream model |
+| D — regex strip in validator | Defense-in-depth without restructuring validator logic |
+
+---
+
+## Regression risks
+
+**`mlbGamePitchers` is null (non-MLB games or missing data)**
+The synthesized Agg block is behind `if (match.league === 'MLB' && mlbGamePitchers)` — no change needed. `isSeasonSynth` will simply never be set.
+
+**Position player with g < 3**
+The `g < 3` check in the formatter is inside `if (isPitcher)`. Position players are unaffected. If you later add a similar floor for hitters, it needs its own branch with different framing (PA-based, not IP-based).
+
+**AFL/NRL/NHL formatters that share `buildTeamBlock`**
+If non-MLB sports call the same formatter path, the `windowLabel` change is harmless — they won't have `isSeasonSynth` set and their g values are presumably real. The `sideTag` is behind `isProbableStarter` which is MLB-specific. The xwOBA tagger only fires if `xwoba` is defined. **Safe for other sports as written.**
+
+**`opposingTeamName` param addition to `buildTeamBlock`**
+Every call site must be updated. Check for calls where only one team block is built (e.g. partial data fallback paths) — pass `''` or `'unknown opponent'` as a default to avoid TypeScript errors.
+
+---
+
+## Should the n ≥ 3 floor extend to NHL goalies and NFL QBs?
+
+**NHL goalies: yes.** GAA and SV% over 1–2 starts are as noisy as pitcher ERA — a shutout or a blowout dominates the sample. Apply the same `g < 3 → season framing` rule.
+
+**NFL pass-attempt samples: different problem.** NFL starters almost always have a real multi-game window (17-game season, bye weeks aside). The failure mode there is more likely a *stale* window (early-season) than a *tiny* one. A `g < 3` floor doesn't hurt but also won't fire often. More useful would be a week-of-season awareness tag — but that's out of scope here.
