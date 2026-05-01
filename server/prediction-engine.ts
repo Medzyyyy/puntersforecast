@@ -22,6 +22,7 @@ import { getTeamTopPlayers as getTeamTopPlayersNHL } from "./services/nhl-api";
 import { getSoccerTeamStats, formatSoccerAnalyticsForPrompt, type SoccerTeamStats } from "./services/soccer-analytics";
 import { getFBrefMatchStats, formatFBrefForPrompt, hasFBrefData, type FBrefSquadStats } from "./services/fbref";
 import { getNBAAdvancedStats, getNFLAdvancedStats, getNHLAdvancedStats, type NBAAdvancedStats, type NFLAdvancedStats, type NHLAdvancedStats } from "./services/espn-advanced-stats";
+import { getNBAStandings, getNBATeamSeasonStats, getNBAH2H, type NBAStanding, type NBATeamSeasonStats, type NBAH2HResult } from "./services/nba-stats";
 import { getBaseballSavantStats, type BaseballSavantStats } from "./services/baseball-savant";
 import { 
   fetchNBANews, 
@@ -814,7 +815,7 @@ function ordinalSuffix(n: number): string {
   }
 }
 
-function buildNBAAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined, homeAdvanced?: NBAAdvancedStats | null, awayAdvanced?: NBAAdvancedStats | null, homeBoxScore?: TeamPerformanceMetrics | null, awayBoxScore?: TeamPerformanceMetrics | null, homeScoreBias?: NBABoxScoreBias | null, awayScoreBias?: NBABoxScoreBias | null, homePattern?: TeamBettingPatterns | null, awayPattern?: TeamBettingPatterns | null): string {
+function buildNBAAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined, homeAdvanced?: NBAAdvancedStats | null, awayAdvanced?: NBAAdvancedStats | null, homeBoxScore?: TeamPerformanceMetrics | null, awayBoxScore?: TeamPerformanceMetrics | null, homeScoreBias?: NBABoxScoreBias | null, awayScoreBias?: NBABoxScoreBias | null, homePattern?: TeamBettingPatterns | null, awayPattern?: TeamBettingPatterns | null, nbaStandings?: NBAStanding[] | null, nbaHomeSeasonStats?: NBATeamSeasonStats | null, nbaAwaySeasonStats?: NBATeamSeasonStats | null, nbaH2H?: NBAH2HResult | null, nbaHomeRecentForm?: Array<{ homeTeam: string; awayTeam: string; homeScore: number; awayScore: number; date: string }>, nbaAwayRecentForm?: Array<{ homeTeam: string; awayTeam: string; homeScore: number; awayScore: number; date: string }>): string {
   const rankingsSection = (homeRanking || awayRanking) ? `
 
 📊 TEAM POWER RANKINGS (Memory-Validated Performance):
@@ -864,6 +865,129 @@ ${(homeScoreBias && homeScoreBias.sampleSize >= 3) || (awayScoreBias && awayScor
   };
 
   const boxScoreSection = buildBoxScoreSection();
+
+  // ── Live conference standings (one fetch returns both confs) ──────────────
+  const buildLadderSection = (): string => {
+    if (!nbaStandings || nbaStandings.length === 0) return '';
+    const east = nbaStandings.filter(s => s.conference === 'East').sort((a, b) => a.conferenceRank - b.conferenceRank);
+    const west = nbaStandings.filter(s => s.conference === 'West').sort((a, b) => a.conferenceRank - b.conferenceRank);
+    const fmtRow = (s: NBAStanding): string => {
+      const gb = s.gamesBehind === 0 ? '—' : s.gamesBehind.toFixed(1);
+      return `  ${String(s.conferenceRank).padStart(2)}. ${s.teamName.padEnd(24)} ${String(s.wins).padStart(2)}-${String(s.losses).padStart(2)}  GB ${gb.padStart(4)}  PPG ${s.ppg.toFixed(1)}/${s.oppPpg.toFixed(1)} (${s.differential >= 0 ? '+' : ''}${s.differential.toFixed(1)})  L10 ${s.last10}  Strk ${s.streak}`;
+    };
+    const homeStanding = nbaHomeSeasonStats;
+    const awayStanding = nbaAwaySeasonStats;
+    const focusedNote = (homeStanding && awayStanding)
+      ? `\n${homeTeam.name} sits ${homeStanding.conferenceRank}${ordinalSuffix(homeStanding.conferenceRank)} in the ${homeStanding.conference}; ${awayTeam.name} sits ${awayStanding.conferenceRank}${ordinalSuffix(awayStanding.conferenceRank)} in the ${awayStanding.conference}.`
+      : '';
+    return `
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🏆 LIVE NBA CONFERENCE STANDINGS (ESPN, current season):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+EASTERN CONFERENCE (top 8 = playoff seeding):
+${east.slice(0, 15).map(fmtRow).join('\n')}
+
+WESTERN CONFERENCE (top 8 = playoff seeding):
+${west.slice(0, 15).map(fmtRow).join('\n')}
+${focusedNote}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+`;
+  };
+  const ladderSection = buildLadderSection();
+
+  // ── Per-team season averages with home/away splits ────────────────────────
+  const buildSeasonAveragesSection = (): string => {
+    if (!nbaHomeSeasonStats && !nbaAwaySeasonStats) return '';
+    const fmtTeam = (s: NBATeamSeasonStats | null | undefined, teamName: string, venue: 'HOME' | 'AWAY'): string => {
+      if (!s) return `${teamName} (${venue}): No live season stats available.`;
+      const diffSign = s.differential >= 0 ? '+' : '';
+      return [
+        `${teamName} (${venue}) — ${s.conference} #${s.conferenceRank} | ${s.wins}-${s.losses} (${s.winPct.toFixed(1)}%) | GB ${s.gamesBehind === 0 ? '—' : s.gamesBehind.toFixed(1)}`,
+        `  • PPG ${s.ppg.toFixed(1)} | Opp PPG ${s.oppPpg.toFixed(1)} | Net ${diffSign}${s.differential.toFixed(1)} pts/game`,
+        `  • Home record ${s.homeRecord} | Road record ${s.awayRecord} | Last 10 ${s.last10} | Streak ${s.streak}`,
+      ].join('\n');
+    };
+    return `
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📈 NBA SEASON AVERAGES & HOME/ROAD SPLITS:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${fmtTeam(nbaHomeSeasonStats, homeTeam.name, 'HOME')}
+
+${fmtTeam(nbaAwaySeasonStats, awayTeam.name, 'AWAY')}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+`;
+  };
+  const seasonAveragesSection = buildSeasonAveragesSection();
+
+  // ── Head-to-head over last 3 seasons ──────────────────────────────────────
+  const buildH2HSection = (): string => {
+    if (!nbaH2H || nbaH2H.totalMeetings === 0) return '';
+    const homeWinsInSeries = nbaH2H.team1 === homeTeam.name ? nbaH2H.team1Wins : nbaH2H.team2Wins;
+    const awayWinsInSeries = nbaH2H.team1 === homeTeam.name ? nbaH2H.team2Wins : nbaH2H.team1Wins;
+    const meetings = nbaH2H.recentMeetings.slice(0, 5).map(m => {
+      const dt = m.date ? new Date(m.date).toISOString().slice(0, 10) : '';
+      return `  • ${dt} — ${m.homeTeam} ${m.homeScore} – ${m.awayScore} ${m.awayTeam} (${m.season})`;
+    }).join('\n');
+    return `
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🤝 HEAD-TO-HEAD (last 3 seasons, ${nbaH2H.totalMeetings} meeting${nbaH2H.totalMeetings === 1 ? '' : 's'}):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Series: ${homeTeam.name} ${homeWinsInSeries} – ${awayWinsInSeries} ${awayTeam.name}${(nbaH2H.team1AvgScore != null && nbaH2H.team2AvgScore != null) ? `\nAvg score in series: ${nbaH2H.team1} ${nbaH2H.team1AvgScore} vs ${nbaH2H.team2} ${nbaH2H.team2AvgScore}` : ''}
+
+Recent meetings:
+${meetings}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+`;
+  };
+  const h2hSection = buildH2HSection();
+
+  // ── Last-5 recent form scoreboards per team ───────────────────────────────
+  // Robust home/away detection: try mascot, then full-name, then any token overlap.
+  const teamPlaysHome = (m: { homeTeam: string; awayTeam: string }, teamName: string): boolean => {
+    const home = m.homeTeam.toLowerCase();
+    const away = m.awayTeam.toLowerCase();
+    const full = teamName.toLowerCase();
+    if (home === full) return true;
+    if (away === full) return false;
+    const tokens = teamName.toLowerCase().split(/\s+/).filter(t => t.length >= 4);
+    const mascot = tokens[tokens.length - 1] ?? '';
+    if (mascot && home.includes(mascot) && !away.includes(mascot)) return true;
+    if (mascot && away.includes(mascot) && !home.includes(mascot)) return false;
+    const homeMatches = tokens.filter(t => home.includes(t)).length;
+    const awayMatches = tokens.filter(t => away.includes(t)).length;
+    return homeMatches >= awayMatches;
+  };
+  const buildRecentFormSection = (): string => {
+    const homeForm = nbaHomeRecentForm ?? [];
+    const awayForm = nbaAwayRecentForm ?? [];
+    if (homeForm.length === 0 && awayForm.length === 0) return '';
+    const fmtRow = (m: { homeTeam: string; awayTeam: string; homeScore: number; awayScore: number; date: string }, teamName: string): string => {
+      const dt = m.date ? new Date(m.date).toISOString().slice(0, 10) : '';
+      const isHome = teamPlaysHome(m, teamName);
+      const teamScore = isHome ? m.homeScore : m.awayScore;
+      const oppScore = isHome ? m.awayScore : m.homeScore;
+      const opponent = isHome ? m.awayTeam : m.homeTeam;
+      const venue = isHome ? 'vs' : '@';
+      const result = teamScore > oppScore ? 'W' : teamScore < oppScore ? 'L' : 'D';
+      return `  • ${dt} ${result} ${teamScore}-${oppScore} ${venue} ${opponent}`;
+    };
+    const homeBlock = homeForm.length > 0
+      ? `${homeTeam.name} — Last ${homeForm.length}:\n${homeForm.map(m => fmtRow(m, homeTeam.name)).join('\n')}`
+      : `${homeTeam.name}: No recent form data available.`;
+    const awayBlock = awayForm.length > 0
+      ? `${awayTeam.name} — Last ${awayForm.length}:\n${awayForm.map(m => fmtRow(m, awayTeam.name)).join('\n')}`
+      : `${awayTeam.name}: No recent form data available.`;
+    return `
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📅 RECENT FORM (last 5 completed games per team):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${homeBlock}
+
+${awayBlock}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+`;
+  };
+  const recentFormSection = buildRecentFormSection();
 
   // ── Official NBA CDN rolling Four Factors section ──────────────────────────
   const buildCDNFourFactorsSection = (): string => {
@@ -1014,6 +1138,147 @@ These are the pre-computed facts you MUST reference in your Edge and Key Metrics
 Pick the 2-3 most decisive ones and build your narrative around them.
 ${(() => {
   const hooks: string[] = [];
+
+  // ── LIVE NBA STATS HOOKS (lead with these — real ladder/season/H2H facts) ──
+  if (nbaHomeSeasonStats && nbaAwaySeasonStats) {
+    const h = nbaHomeSeasonStats;
+    const a = nbaAwaySeasonStats;
+    // Conference-rank gap
+    if (h.conference === a.conference) {
+      const rankGap = Math.abs(h.conferenceRank - a.conferenceRank);
+      if (rankGap >= 3) {
+        const higher = h.conferenceRank < a.conferenceRank ? homeTeam.name : awayTeam.name;
+        const lower = h.conferenceRank < a.conferenceRank ? awayTeam.name : homeTeam.name;
+        const hi = Math.min(h.conferenceRank, a.conferenceRank);
+        const lo = Math.max(h.conferenceRank, a.conferenceRank);
+        hooks.push(`🏆 Standings gap (${h.conference}): ${higher} sit ${hi}${ordinalSuffix(hi)} vs ${lower} ${lo}${ordinalSuffix(lo)} — ${rankGap >= 8 ? 'a dramatic seeding chasm' : rankGap >= 5 ? 'a clear class divide' : 'a meaningful seeding gap'}`);
+      }
+    } else {
+      hooks.push(`🏆 Conference standing: ${homeTeam.name} ${h.conferenceRank}${ordinalSuffix(h.conferenceRank)} ${h.conference} vs ${awayTeam.name} ${a.conferenceRank}${ordinalSuffix(a.conferenceRank)} ${a.conference} — cross-conference matchup`);
+    }
+    // Win% gap
+    const wpGap = Math.abs(h.winPct - a.winPct);
+    if (wpGap >= 8) {
+      const better = h.winPct > a.winPct ? homeTeam.name : awayTeam.name;
+      const worse = h.winPct > a.winPct ? awayTeam.name : homeTeam.name;
+      hooks.push(`📊 Win-pct gap: ${better} ${Math.max(h.winPct, a.winPct).toFixed(1)}% vs ${worse} ${Math.min(h.winPct, a.winPct).toFixed(1)}% — ${wpGap >= 20 ? 'one team is in a different tier' : 'a clear quality differential'}`);
+    }
+    // Net differential gap (PPG - OppPPG per game)
+    const diffGap = Math.abs(h.differential - a.differential);
+    if (diffGap >= 3) {
+      const better = h.differential > a.differential ? homeTeam.name : awayTeam.name;
+      const worse = h.differential > a.differential ? awayTeam.name : homeTeam.name;
+      const bigSign = Math.max(h.differential, a.differential) >= 0 ? '+' : '';
+      const smallSign = Math.min(h.differential, a.differential) >= 0 ? '+' : '';
+      hooks.push(`⚖️ Season net (PPG − Opp PPG): ${better} ${bigSign}${Math.max(h.differential, a.differential).toFixed(1)} vs ${worse} ${smallSign}${Math.min(h.differential, a.differential).toFixed(1)} — ${diffGap >= 8 ? 'a dramatic two-way gap over the full season' : 'a consistent edge across all games'}`);
+    }
+    // Pace (PPG sum) — game total signal
+    const totalPpg = h.ppg + a.oppPpg;
+    const altTotalPpg = a.ppg + h.oppPpg;
+    const projTotal = (totalPpg + altTotalPpg) / 2;
+    if (projTotal > 0) {
+      hooks.push(`🎯 Projected total signal: blending both teams' PPG and Opp PPG → ~${projTotal.toFixed(0)} pts (use as anchor for over/under takes)`);
+    }
+    // Home/road split mismatch — when home team thrives at home OR road team thrives away
+    const parseRecord = (r: string): { w: number; l: number; pct: number } | null => {
+      const m = r?.match(/(\d+)-(\d+)/);
+      if (!m) return null;
+      const w = parseInt(m[1], 10);
+      const l = parseInt(m[2], 10);
+      const t = w + l;
+      return t > 0 ? { w, l, pct: (w / t) * 100 } : null;
+    };
+    const homeAtHome = parseRecord(h.homeRecord);
+    const awayOnRoad = parseRecord(a.awayRecord);
+    if (homeAtHome && awayOnRoad) {
+      if (homeAtHome.pct >= 70) hooks.push(`🏠 Home fortress: ${homeTeam.name} ${homeAtHome.w}-${homeAtHome.l} (${homeAtHome.pct.toFixed(0)}%) at home this season — they protect this floor`);
+      if (awayOnRoad.pct <= 35) hooks.push(`✈️ Road struggles: ${awayTeam.name} just ${awayOnRoad.w}-${awayOnRoad.l} (${awayOnRoad.pct.toFixed(0)}%) on the road — they don't travel well`);
+      else if (awayOnRoad.pct >= 65) hooks.push(`✈️ Strong travelers: ${awayTeam.name} ${awayOnRoad.w}-${awayOnRoad.l} (${awayOnRoad.pct.toFixed(0)}%) on the road — venue won't slow them`);
+    }
+    // Last-10 momentum
+    const homeL10 = parseRecord(h.last10);
+    const awayL10 = parseRecord(a.last10);
+    if (homeL10 && awayL10) {
+      const l10Gap = Math.abs(homeL10.w - awayL10.w);
+      if (l10Gap >= 3) {
+        const hot = homeL10.w > awayL10.w ? homeTeam.name : awayTeam.name;
+        const cold = homeL10.w > awayL10.w ? awayTeam.name : homeTeam.name;
+        const hotRec = homeL10.w > awayL10.w ? h.last10 : a.last10;
+        const coldRec = homeL10.w > awayL10.w ? a.last10 : h.last10;
+        hooks.push(`📈 Last-10 momentum: ${hot} ${hotRec} vs ${cold} ${coldRec} — ${l10Gap >= 5 ? 'one team is rolling, the other is sliding' : 'a clear recent form edge'}`);
+      }
+    }
+    // Streak signals — lean on raw streak strings (W3, L4, etc.)
+    const streakHook = (s: string, name: string) => {
+      const m = s?.match(/^([WL])(\d+)$/);
+      if (!m) return;
+      const dir = m[1];
+      const len = parseInt(m[2], 10);
+      if (dir === 'W' && len >= 3) hooks.push(`🔥 ${name} ride a ${len}-game win streak — confidence and chemistry compounding`);
+      if (dir === 'L' && len >= 3) hooks.push(`❄️ ${name} on a ${len}-game skid — locker-room pressure and late-game execution likely shaky`);
+    };
+    streakHook(h.streak, homeTeam.name);
+    streakHook(a.streak, awayTeam.name);
+  }
+
+  // H2H hooks — recent series direction
+  if (nbaH2H && nbaH2H.totalMeetings > 0) {
+    const t1IsHome = nbaH2H.team1 === homeTeam.name;
+    const homeWinsH2H = t1IsHome ? nbaH2H.team1Wins : nbaH2H.team2Wins;
+    const awayWinsH2H = t1IsHome ? nbaH2H.team2Wins : nbaH2H.team1Wins;
+    const seriesGap = Math.abs(homeWinsH2H - awayWinsH2H);
+    if (seriesGap >= 2) {
+      const dom = homeWinsH2H > awayWinsH2H ? homeTeam.name : awayTeam.name;
+      const sub = homeWinsH2H > awayWinsH2H ? awayTeam.name : homeTeam.name;
+      hooks.push(`🤝 H2H trend (last 3 seasons): ${dom} lead the series ${Math.max(homeWinsH2H, awayWinsH2H)}-${Math.min(homeWinsH2H, awayWinsH2H)} over ${sub} — recent matchup ownership`);
+    } else if (nbaH2H.totalMeetings >= 2) {
+      hooks.push(`🤝 H2H trend: ${homeTeam.name} ${homeWinsH2H}-${awayWinsH2H} ${awayTeam.name} across ${nbaH2H.totalMeetings} recent meetings — a true coin-flip series`);
+    }
+    // Most recent meeting — concrete scoreboard
+    const last = nbaH2H.recentMeetings[0];
+    if (last && last.date) {
+      const dt = new Date(last.date).toISOString().slice(0, 10);
+      hooks.push(`📅 Last meeting (${dt}): ${last.homeTeam} ${last.homeScore} – ${last.awayScore} ${last.awayTeam} — anchor your narrative on this scoreboard, not abstract ratings`);
+    }
+  }
+
+  // Recent form scoreboards — count wins in last 5 (same robust home/away logic as the section)
+  const teamPlaysHomeIn = (m: { homeTeam: string; awayTeam: string }, teamName: string): boolean => {
+    const home = m.homeTeam.toLowerCase();
+    const away = m.awayTeam.toLowerCase();
+    const full = teamName.toLowerCase();
+    if (home === full) return true;
+    if (away === full) return false;
+    const tokens = teamName.toLowerCase().split(/\s+/).filter(t => t.length >= 4);
+    const mascot = tokens[tokens.length - 1] ?? '';
+    if (mascot && home.includes(mascot) && !away.includes(mascot)) return true;
+    if (mascot && away.includes(mascot) && !home.includes(mascot)) return false;
+    const hM = tokens.filter(t => home.includes(t)).length;
+    const aM = tokens.filter(t => away.includes(t)).length;
+    return hM >= aM;
+  };
+  const countWins = (form: typeof nbaHomeRecentForm, teamName: string): number => {
+    if (!form || form.length === 0) return -1;
+    let w = 0;
+    for (const m of form) {
+      const isHome = teamPlaysHomeIn(m, teamName);
+      const teamScore = isHome ? m.homeScore : m.awayScore;
+      const oppScore = isHome ? m.awayScore : m.homeScore;
+      if (teamScore > oppScore) w++;
+    }
+    return w;
+  };
+  const homeWinsL5 = countWins(nbaHomeRecentForm, homeTeam.name);
+  const awayWinsL5 = countWins(nbaAwayRecentForm, awayTeam.name);
+  if (homeWinsL5 >= 0 && awayWinsL5 >= 0) {
+    const formGap = Math.abs(homeWinsL5 - awayWinsL5);
+    if (formGap >= 2) {
+      const hot = homeWinsL5 > awayWinsL5 ? homeTeam.name : awayTeam.name;
+      const cold = homeWinsL5 > awayWinsL5 ? awayTeam.name : homeTeam.name;
+      hooks.push(`📅 Last 5 games: ${hot} ${Math.max(homeWinsL5, awayWinsL5)}-${5 - Math.max(homeWinsL5, awayWinsL5)} vs ${cold} ${Math.min(homeWinsL5, awayWinsL5)}-${5 - Math.min(homeWinsL5, awayWinsL5)} — concrete recent results, not abstract form score`);
+    }
+  }
+
   const homeElo = analyticsResult.homeAnalytics.eloRating || 1500;
   const awayElo = analyticsResult.awayAnalytics.eloRating || 1500;
   const eloDiff = Math.abs(homeElo - awayElo);
@@ -1121,7 +1386,7 @@ ${(() => {
   return hooks.length > 0 ? hooks.join('\n') : '• Limited data available — build your analysis from what IS provided above';
 })()}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-${cdnFourFactorsSection}${boxScoreSection}
+${ladderSection}${seasonAveragesSection}${h2hSection}${recentFormSection}${cdnFourFactorsSection}${boxScoreSection}
 ${analyticsResult.marketComparison?.disagrees ? `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 🎯 VALUE OPPORTUNITY ALERT! 🎯
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -2761,7 +3026,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     }
   };
   
-  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm, nbaHomeAdvanced, nbaAwayAdvanced, nflHomeAdvanced, nflAwayAdvanced, mlbHomeAdvanced, mlbAwayAdvanced, aflTips, aflStandings, aflH2H, aflHomeForm, aflAwayForm, nrlHomeForm, nrlAwayForm, aflHomeSeasonAvgs, aflAwaySeasonAvgs, nhlHomeAdvanced, nhlAwayAdvanced, aflHomePlayerStats, aflAwayPlayerStats, mlbGamePitchers, mlsHomeStats, mlsAwayStats, soccerHomeVenueRecord, soccerAwayVenueRecord, fbrefMatchStats, nrlStandings, nrlHomeSeasonStats, nrlAwaySeasonStats, nrlH2H] = await Promise.all([
+  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm, nbaHomeAdvanced, nbaAwayAdvanced, nflHomeAdvanced, nflAwayAdvanced, mlbHomeAdvanced, mlbAwayAdvanced, aflTips, aflStandings, aflH2H, aflHomeForm, aflAwayForm, nrlHomeForm, nrlAwayForm, aflHomeSeasonAvgs, aflAwaySeasonAvgs, nhlHomeAdvanced, nhlAwayAdvanced, aflHomePlayerStats, aflAwayPlayerStats, mlbGamePitchers, mlsHomeStats, mlsAwayStats, soccerHomeVenueRecord, soccerAwayVenueRecord, fbrefMatchStats, nrlStandings, nrlHomeSeasonStats, nrlAwaySeasonStats, nrlH2H, nbaStandings, nbaHomeSeasonStats, nbaAwaySeasonStats, nbaH2H, nbaHomeRecentForm, nbaAwayRecentForm] = await Promise.all([
     // Odds - only fetch for NBA/EPL (Odds API key needs renewal for other sports)
     (match.league === 'NBA' || match.league === 'EPL') 
       ? getOddsForMatch(match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl', homeTeam.name, awayTeam.name) 
@@ -2952,6 +3217,32 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
         return await getNRLH2H(homeTeam.name, awayTeam.name, 3, match.startTime.getFullYear());
       } catch { return null; }
     })() : Promise.resolve(null),
+    // NBA: live conference standings (one-shot ESPN fetch returns both confs).
+    match.league === 'NBA' ? getNBAStandings().catch(() => []) : Promise.resolve([]),
+    // NBA: per-team season averages with home/away splits, conf rank, last-10, streak.
+    match.league === 'NBA' ? getNBATeamSeasonStats(homeTeam.name).catch(() => null) : Promise.resolve(null),
+    match.league === 'NBA' ? getNBATeamSeasonStats(awayTeam.name).catch(() => null) : Promise.resolve(null),
+    // NBA: head-to-head over the last 3 seasons (counts + recent meeting scoreboards).
+    match.league === 'NBA' ? getNBAH2H(homeTeam.name, awayTeam.name, 3, match.startTime.getFullYear()).catch(() => null) : Promise.resolve(null),
+    // NBA: last 5 completed games per team (live ESPN schedule, falls back to DB).
+    match.league === 'NBA' ? (async () => {
+      try {
+        const { getNBARecentMatches } = await import('./services/espn-team-stats');
+        const live = await getNBARecentMatches(homeTeam.name, 5);
+        if (live.length > 0) return live;
+        const db = await getEPLRecentMatches(storage, homeTeam.id, homeTeam.name, 5, 'NBA');
+        return db.map(m => ({ homeTeam: m.homeTeam, awayTeam: m.awayTeam, homeScore: Number(m.homeScore), awayScore: Number(m.awayScore), date: m.dateEvent }));
+      } catch { return []; }
+    })() : Promise.resolve([]),
+    match.league === 'NBA' ? (async () => {
+      try {
+        const { getNBARecentMatches } = await import('./services/espn-team-stats');
+        const live = await getNBARecentMatches(awayTeam.name, 5);
+        if (live.length > 0) return live;
+        const db = await getEPLRecentMatches(storage, awayTeam.id, awayTeam.name, 5, 'NBA');
+        return db.map(m => ({ homeTeam: m.homeTeam, awayTeam: m.awayTeam, homeScore: Number(m.homeScore), awayScore: Number(m.awayScore), date: m.dateEvent }));
+      } catch { return []; }
+    })() : Promise.resolve([]),
   ]);
   
   if (isGameSoon && breakingNews.length > 0) {
@@ -3761,7 +4052,7 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
   const getAnalyticsGuidance = () => {
     switch (match.league) {
       case 'NBA':
-        return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nbaHomeAdvanced, nbaAwayAdvanced, nbaHomeBoxScore, nbaAwayBoxScore, nbaHomeScoreBias, nbaAwayScoreBias, homePattern, awayPattern);
+        return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nbaHomeAdvanced, nbaAwayAdvanced, nbaHomeBoxScore, nbaAwayBoxScore, nbaHomeScoreBias, nbaAwayScoreBias, homePattern, awayPattern, nbaStandings ?? [], nbaHomeSeasonStats ?? null, nbaAwaySeasonStats ?? null, nbaH2H ?? null, nbaHomeRecentForm ?? [], nbaAwayRecentForm ?? []);
       case 'EPL':
         // EPL: Understat xG (primary) + ESPN possession/pressing (supplementary) + FBref npxG/PPDA + DB home fortress
         return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, homeXGForm, awayXGForm, mlsHomeStats as SoccerTeamStats | null, mlsAwayStats as SoccerTeamStats | null, soccerHomeVenueRecord as TeamVenueRecord | null, soccerAwayVenueRecord as TeamVenueRecord | null, fbrefHome, fbrefAway);
