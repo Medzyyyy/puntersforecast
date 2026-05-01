@@ -791,6 +791,18 @@ interface NBABoxScoreBias {
   sampleSize: number;
 }
 
+// Magnitude anchor for /100 composite ratings (offensive/defensive/recent form).
+// Used in every sport's prompt block so the LLM has a calibrated reference for
+// what a number like 64/100 actually represents, rather than treating it as
+// authoritative on its own. Bands: <35 / 35-44 / 45-54 / 55-64 / 65+.
+function ratingMagnitude(x: number): string {
+  if (x < 35) return 'WELL-BELOW-AVERAGE';
+  if (x < 45) return 'BELOW-AVERAGE';
+  if (x < 55) return 'LEAGUE-AVERAGE';
+  if (x < 65) return 'ABOVE-AVERAGE';
+  return 'ELITE';
+}
+
 function buildNBAAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined, homeAdvanced?: NBAAdvancedStats | null, awayAdvanced?: NBAAdvancedStats | null, homeBoxScore?: TeamPerformanceMetrics | null, awayBoxScore?: TeamPerformanceMetrics | null, homeScoreBias?: NBABoxScoreBias | null, awayScoreBias?: NBABoxScoreBias | null, homePattern?: TeamBettingPatterns | null, awayPattern?: TeamBettingPatterns | null): string {
   const rankingsSection = (homeRanking || awayRanking) ? `
 
@@ -937,9 +949,9 @@ ${analyticsResult.keyFactors.map((f: string) => `✓ ${f}`).join('\n')}
 TEAM ANALYTICS BREAKDOWN:
 ${homeTeam.name} (HOME):
 - Elo Rating: ${analyticsResult.homeAnalytics.eloRating || 1500} (league avg: 1500, elite: 1600+)
-- Offensive Rating: ${analyticsResult.homeAnalytics.offensiveRating.toFixed(1)}/100
-- Defensive Rating: ${analyticsResult.homeAnalytics.defensiveRating.toFixed(1)}/100
-- Recent Form Score: ${analyticsResult.homeAnalytics.recentFormScore.toFixed(1)}/100
+- Offensive Rating: ${analyticsResult.homeAnalytics.offensiveRating.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.homeAnalytics.offensiveRating)})
+- Defensive Rating: ${analyticsResult.homeAnalytics.defensiveRating.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.homeAnalytics.defensiveRating)})
+- Recent Form Score: ${analyticsResult.homeAnalytics.recentFormScore.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.homeAnalytics.recentFormScore)})
 - Injury Impact: ${analyticsResult.homeAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
 - Home Advantage: +${analyticsResult.homeAnalytics.homeAdvantage} points
 
@@ -959,9 +971,9 @@ Shot Quality Zones:
 
 ${awayTeam.name} (AWAY):
 - Elo Rating: ${analyticsResult.awayAnalytics.eloRating || 1500} (league avg: 1500, elite: 1600+)
-- Offensive Rating: ${analyticsResult.awayAnalytics.offensiveRating.toFixed(1)}/100
-- Defensive Rating: ${analyticsResult.awayAnalytics.defensiveRating.toFixed(1)}/100
-- Recent Form Score: ${analyticsResult.awayAnalytics.recentFormScore.toFixed(1)}/100
+- Offensive Rating: ${analyticsResult.awayAnalytics.offensiveRating.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.awayAnalytics.offensiveRating)})
+- Defensive Rating: ${analyticsResult.awayAnalytics.defensiveRating.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.awayAnalytics.defensiveRating)})
+- Recent Form Score: ${analyticsResult.awayAnalytics.recentFormScore.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.awayAnalytics.recentFormScore)})
 - Injury Impact: ${analyticsResult.awayAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
 
 ADVANCED ANALYTICS - ${awayTeam.name}:
@@ -1241,17 +1253,17 @@ ${analyticsResult.keyFactors.map((f: string) => `✓ ${f}`).join('\n')}
 TEAM ANALYTICS BREAKDOWN:
 ${homeTeam.name} (HOME):
 - Elo Rating: ${analyticsResult.homeAnalytics.eloRating || 1500} (league avg: 1500, elite: 1600+)
-- Offensive Rating: ${analyticsResult.homeAnalytics.offensiveRating.toFixed(1)}/100 (attacking threat)
-- Defensive Rating: ${analyticsResult.homeAnalytics.defensiveRating.toFixed(1)}/100 (defensive solidity)
-- Recent Form Score: ${analyticsResult.homeAnalytics.recentFormScore.toFixed(1)}/100
+- Offensive Rating: ${analyticsResult.homeAnalytics.offensiveRating.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.homeAnalytics.offensiveRating)} — attacking threat)
+- Defensive Rating: ${analyticsResult.homeAnalytics.defensiveRating.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.homeAnalytics.defensiveRating)} — defensive solidity)
+- Recent Form Score: ${analyticsResult.homeAnalytics.recentFormScore.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.homeAnalytics.recentFormScore)})
 - Injury Impact: ${analyticsResult.homeAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy squad)
 - Home Advantage: +${analyticsResult.homeAnalytics.homeAdvantage} points
 
 ${awayTeam.name} (AWAY):
 - Elo Rating: ${analyticsResult.awayAnalytics.eloRating || 1500} (league avg: 1500, elite: 1600+)
-- Offensive Rating: ${analyticsResult.awayAnalytics.offensiveRating.toFixed(1)}/100 (attacking threat)
-- Defensive Rating: ${analyticsResult.awayAnalytics.defensiveRating.toFixed(1)}/100 (defensive solidity)
-- Recent Form Score: ${analyticsResult.awayAnalytics.recentFormScore.toFixed(1)}/100
+- Offensive Rating: ${analyticsResult.awayAnalytics.offensiveRating.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.awayAnalytics.offensiveRating)} — attacking threat)
+- Defensive Rating: ${analyticsResult.awayAnalytics.defensiveRating.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.awayAnalytics.defensiveRating)} — defensive solidity)
+- Recent Form Score: ${analyticsResult.awayAnalytics.recentFormScore.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.awayAnalytics.recentFormScore)})
 - Injury Impact: ${analyticsResult.awayAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy squad)
 
 FOOTBALL-SPECIFIC ANALYSIS:
@@ -1424,17 +1436,17 @@ ${analyticsResult.keyFactors.map((f: string) => `✓ ${f}`).join('\n')}
 TEAM ANALYTICS BREAKDOWN:
 ${homeTeam.name} (HOME):
 - Elo Rating: ${analyticsResult.homeAnalytics.eloRating || 1500} (league avg: 1500, elite: 1600+)
-- Offensive Rating: ${analyticsResult.homeAnalytics.offensiveRating.toFixed(1)}/100 (scoring efficiency)
-- Defensive Rating: ${analyticsResult.homeAnalytics.defensiveRating.toFixed(1)}/100 (points allowed)
-- Recent Form Score: ${analyticsResult.homeAnalytics.recentFormScore.toFixed(1)}/100
+- Offensive Rating: ${analyticsResult.homeAnalytics.offensiveRating.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.homeAnalytics.offensiveRating)} — scoring efficiency)
+- Defensive Rating: ${analyticsResult.homeAnalytics.defensiveRating.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.homeAnalytics.defensiveRating)} — points allowed)
+- Recent Form Score: ${analyticsResult.homeAnalytics.recentFormScore.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.homeAnalytics.recentFormScore)})
 - Injury Impact: ${analyticsResult.homeAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
 ${(() => { const nflVenue = getNFLHomeAdvantageByTeam(homeTeam.name, match.venue); return `- Home Advantage: +${nflVenue.pts} points [${nflVenue.venueType === 'dome' ? 'dome — controlled environment, lower weather factor' : nflVenue.venueType === 'cold-outdoor' ? 'cold-weather outdoor — historically higher home advantage' : 'outdoor stadium'}]\n- Venue: ${nflVenue.stadium}`; })()}
 
 ${awayTeam.name} (AWAY):
 - Elo Rating: ${analyticsResult.awayAnalytics.eloRating || 1500} (league avg: 1500, elite: 1600+)
-- Offensive Rating: ${analyticsResult.awayAnalytics.offensiveRating.toFixed(1)}/100 (scoring efficiency)
-- Defensive Rating: ${analyticsResult.awayAnalytics.defensiveRating.toFixed(1)}/100 (points allowed)
-- Recent Form Score: ${analyticsResult.awayAnalytics.recentFormScore.toFixed(1)}/100
+- Offensive Rating: ${analyticsResult.awayAnalytics.offensiveRating.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.awayAnalytics.offensiveRating)} — scoring efficiency)
+- Defensive Rating: ${analyticsResult.awayAnalytics.defensiveRating.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.awayAnalytics.defensiveRating)} — points allowed)
+- Recent Form Score: ${analyticsResult.awayAnalytics.recentFormScore.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.awayAnalytics.recentFormScore)})
 - Injury Impact: ${analyticsResult.awayAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
 
 NFL-SPECIFIC ANALYSIS:
@@ -1627,17 +1639,17 @@ ${analyticsResult.keyFactors.map((f: string) => `✓ ${f}`).join('\n')}
 TEAM ANALYTICS BREAKDOWN:
 ${homeTeam.name} (HOME):
 - Elo Rating: ${analyticsResult.homeAnalytics.eloRating || 1500} (league avg: 1500, elite: 1550+)
-- Offensive Rating: ${analyticsResult.homeAnalytics.offensiveRating.toFixed(1)}/100 (run production)
-- Pitching Rating: ${analyticsResult.homeAnalytics.defensiveRating.toFixed(1)}/100 (run prevention)
-- Recent Form Score: ${analyticsResult.homeAnalytics.recentFormScore.toFixed(1)}/100
+- Offensive Rating: ${analyticsResult.homeAnalytics.offensiveRating.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.homeAnalytics.offensiveRating)} — run production)
+- Pitching Rating: ${analyticsResult.homeAnalytics.defensiveRating.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.homeAnalytics.defensiveRating)} — run prevention)
+- Recent Form Score: ${analyticsResult.homeAnalytics.recentFormScore.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.homeAnalytics.recentFormScore)})
 - Injury Impact: ${analyticsResult.homeAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
 - Home Advantage: +${analyticsResult.homeAnalytics.homeAdvantage} runs
 
 ${awayTeam.name} (AWAY):
 - Elo Rating: ${analyticsResult.awayAnalytics.eloRating || 1500} (league avg: 1500, elite: 1550+)
-- Offensive Rating: ${analyticsResult.awayAnalytics.offensiveRating.toFixed(1)}/100 (run production)
-- Pitching Rating: ${analyticsResult.awayAnalytics.defensiveRating.toFixed(1)}/100 (run prevention)
-- Recent Form Score: ${analyticsResult.awayAnalytics.recentFormScore.toFixed(1)}/100
+- Offensive Rating: ${analyticsResult.awayAnalytics.offensiveRating.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.awayAnalytics.offensiveRating)} — run production)
+- Pitching Rating: ${analyticsResult.awayAnalytics.defensiveRating.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.awayAnalytics.defensiveRating)} — run prevention)
+- Recent Form Score: ${analyticsResult.awayAnalytics.recentFormScore.toFixed(1)}/100 (${ratingMagnitude(analyticsResult.awayAnalytics.recentFormScore)})
 - Injury Impact: ${analyticsResult.awayAnalytics.injuryImpact.toFixed(1)}/100 (100=fully healthy)
 
 BASEBALL-SPECIFIC ANALYSIS:
