@@ -3176,7 +3176,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
   const POOL_RECENT_GAMES = 6;
   const POOL_MIN_APPEARANCES = 1;
   const leagueUsesBoxScorePool = (lg: string): boolean =>
-    lg === 'NRL' || lg === 'AFL';
+    lg === 'NRL' || lg === 'AFL' || lg === 'NFL';
   const [poolBoxScoreHome, poolBoxScoreAway] = leagueUsesBoxScorePool(match.league)
     ? await Promise.all([
         getRecentBoxScorePlayers(homeTeam.id, POOL_RECENT_GAMES, POOL_MIN_APPEARANCES),
@@ -3465,8 +3465,15 @@ The Machine's pick is based purely on statistical analysis above.
           marks: playerGameStats.marks,
           passingYards: playerGameStats.passingYards,
           passingTouchdowns: playerGameStats.passingTouchdowns,
+          passAttempts: playerGameStats.passAttempts,
+          passCompletions: playerGameStats.passCompletions,
+          interceptionsThrown: playerGameStats.interceptionsThrown,
           rushingYards: playerGameStats.rushingYards,
+          rushingTouchdowns: playerGameStats.rushingTouchdowns,
+          rushingAttempts: playerGameStats.rushingAttempts,
           receivingYards: playerGameStats.receivingYards,
+          receivingTouchdowns: playerGameStats.receivingTouchdowns,
+          receptions: playerGameStats.receptions,
           hits: playerGameStats.hits,
           homeRuns: playerGameStats.homeRuns,
           rbi: playerGameStats.rbi,
@@ -3516,8 +3523,15 @@ The Machine's pick is based purely on statistical analysis above.
           add('marks', r.marks);
           add('passYds', r.passingYards);
           add('passTD', r.passingTouchdowns);
+          add('passAtt', r.passAttempts);
+          add('passComp', r.passCompletions);
+          add('intThrown', r.interceptionsThrown);
           add('rushYds', r.rushingYards);
+          add('rushTD', r.rushingTouchdowns);
+          add('rushAtt', r.rushingAttempts);
           add('recYds', r.receivingYards);
+          add('recTD', r.receivingTouchdowns);
+          add('rec', r.receptions);
           add('hits', r.hits);
           add('hr', r.homeRuns);
           add('rbi', r.rbi);
@@ -3586,10 +3600,32 @@ The Machine's pick is based purely on statistical analysis above.
             if (s.assists != null) parts.push(`${fmt(s.assists / g)} AST`);
             if (s.threes != null) parts.push(`${fmt(s.threes / g)} 3PM`);
           } else if (isNFL) {
-            if ((s.passYds ?? 0) > 0) parts.push(`${fmt(s.passYds / g, 0)} pass yds/g`);
-            if ((s.passTD ?? 0) > 0) parts.push(`${fmt(s.passTD / g, 1)} pass TD/g`);
-            if ((s.rushYds ?? 0) > 0) parts.push(`${fmt(s.rushYds / g, 0)} rush yds/g`);
-            if ((s.recYds ?? 0) > 0) parts.push(`${fmt(s.recYds / g, 0)} rec yds/g`);
+            // NFL is position-aware via the data signature itself rather than
+            // a position label: a player who attempted passes is treated as a
+            // passer; one who attempted rushes as a rusher; one with receptions
+            // as a receiver. A dual-threat QB will get both passing AND rushing
+            // lines, which is exactly what we want for a Lamar / Allen verdict.
+            // Sacks aren't tracked in playerGameStats so defenders don't surface.
+            if ((s.passAtt ?? 0) > 0) {
+              if ((s.passYds ?? 0) > 0) parts.push(`${fmt(s.passYds / g, 0)} pass yds/g`);
+              if ((s.passTD ?? 0) > 0) parts.push(`${fmt(s.passTD / g, 1)} pass TD/g`);
+              if ((s.intThrown ?? 0) > 0) parts.push(`${fmt(s.intThrown / g, 1)} INT/g`);
+              const att = s.passAtt;
+              const cmp = s.passComp ?? 0;
+              if (att > 0) parts.push(`${fmt((cmp / att) * 100, 0)}% comp`);
+            }
+            if ((s.rushAtt ?? 0) > 0) {
+              if ((s.rushYds ?? 0) > 0) parts.push(`${fmt(s.rushYds / g, 0)} rush yds/g`);
+              const att = s.rushAtt;
+              const yds = s.rushYds ?? 0;
+              if (att > 0) parts.push(`${fmt(yds / att, 1)} YPC`);
+              if ((s.rushTD ?? 0) > 0) parts.push(`${fmt(s.rushTD / g, 1)} rush TD/g`);
+            }
+            if ((s.rec ?? 0) > 0 || (s.recYds ?? 0) > 0) {
+              if ((s.rec ?? 0) > 0) parts.push(`${fmt(s.rec / g, 1)} rec/g`);
+              if ((s.recYds ?? 0) > 0) parts.push(`${fmt(s.recYds / g, 0)} rec yds/g`);
+              if ((s.recTD ?? 0) > 0) parts.push(`${fmt(s.recTD / g, 1)} rec TD/g`);
+            }
           } else if (isMLB) {
             if (s.hits != null) parts.push(`${fmt(s.hits / g)} H/g`);
             if (s.hr != null) parts.push(`${fmt(s.hr / g, 2)} HR/g`);
@@ -3872,6 +3908,31 @@ AFL VOCABULARY HINTS (use only stats / phrasing the data above supports):
   • Score format is "Bulldogs 14.10 (94) — Geelong 11.8 (74)" — goals.behinds (total). Never PPG (that's NBA), never tries (that's NRL).
   • Use "the contest" / "at the coalface" / "stoppages" / "forward 50" / "ruck contest" for AFL flavour.
   • A draw is genuinely possible — if the projected margin is under 4 points, mention the draw scenario.
+` : ''}${match.league === 'NFL' ? `
+
+ADDITIONAL NFL-SPECIFIC EXAMPLE (this is the style and vocabulary you must use — names and per-game stats taken VERBATIM from the PLAYER IMPACT block above; do NOT invent NBA-style stats for an NFL match):
+
+VERDICT: Patrick Mahomes' 287 pass yds and 2.4 pass TD/g over his last 5 games will pick apart a Broncos secondary that's surrendered 280+ pass yds in 6 of 8 home games.
+
+📊 Key Metrics
+- Chiefs Pass Yds Per Game: 281 (Top 6 in NFL)
+- Broncos Pass Yds Allowed: 254/g (Bottom 10)
+- Home Advantage: +2.5 points
+
+🩼 Injuries
+Broncos: Patrick Surtain II (Questionable)
+
+🔑 The Edge:
+Patrick Mahomes is averaging 287 pass yds and 2.4 pass TD/g over his last 5 games and the Broncos are without their top corner. Travis Kelce is averaging 6.2 rec/g and 71 rec yds/g, and Denver's linebackers have struggled in coverage all year. Bo Nix has had moments but is averaging 1.0 INT/g, and a one-score game with Mahomes on the other sideline rarely ends well for the Broncos.
+Projected Score: [Use the calculated scores provided above]
+
+⚡ X-Factor: If the Chiefs' offensive line gives up 3+ sacks like they did last week, the Broncos can stay in the game by bleeding clock with Javonte Williams.
+
+NFL VOCABULARY HINTS (use only stats / phrasing the data above supports):
+  • "pass yds" / "pass TD" / "INT" / "comp%" for QBs; "rush yds" / "YPC" / "rush TD" for RBs; "rec" / "rec yds" / "rec TD" for WRs/TEs. These are the only player stats in the PLAYER IMPACT block.
+  • Score format is e.g. "Chiefs 27 - Broncos 20" — never PPG (that's NBA), never tries (NRL), never goals.behinds (AFL).
+  • "secondary" / "front seven" / "offensive line" / "red zone" / "third-down conversion" are legitimate NFL position groupings — only cite specific numbers if the analytics block provides them.
+  • A tie is technically possible but vanishingly rare — only mention if the projected margin is exactly 0.
 ` : ''}
 
 Respond in this exact JSON format:
