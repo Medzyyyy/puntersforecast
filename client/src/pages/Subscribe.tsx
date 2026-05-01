@@ -9,6 +9,7 @@ import { Check, Sparkles, TrendingUp, Shield, Zap, Users, Loader2, BarChart3, Se
 import { PremiumBadge } from "@/components/PremiumBadge";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
+import { useAuthModal } from "@/contexts/AuthModalContext";
 
 // Initialize Stripe (from javascript_stripe blueprint)
 if (!import.meta.env.VITE_STRIPE_PUBLIC_KEY) {
@@ -114,6 +115,7 @@ export default function Subscribe() {
   const [isCreatingSubscription, setIsCreatingSubscription] = useState(false);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const { showLoginModal } = useAuthModal();
 
   // No redirect needed - we'll show premium dashboard instead
 
@@ -125,7 +127,7 @@ export default function Subscribe() {
         description: "Please log in to subscribe to Pro Researcher.",
         variant: "destructive",
       });
-      window.location.href = '/api/login';
+      showLoginModal();
       return;
     }
 
@@ -182,7 +184,7 @@ export default function Subscribe() {
             <Button
               className="font-mono w-full"
               data-testid="button-login"
-              onClick={() => { window.location.href = '/api/login'; }}
+              onClick={showLoginModal}
             >
               LOGIN
             </Button>

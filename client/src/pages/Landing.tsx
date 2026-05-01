@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import { Target, TrendingUp, Trophy } from "lucide-react";
+import { useAuthModal } from "@/contexts/AuthModalContext";
 
 interface MachineStats {
   currentStreak: number;
@@ -20,6 +21,7 @@ interface BySportEntry {
 const SPORT_ORDER = ["NBA", "EPL", "AFL", "NFL", "MLB"];
 
 export default function Landing() {
+  const { showLoginModal } = useAuthModal();
   const { data: stats } = useQuery<MachineStats>({
     queryKey: ["/api/machine/stats"],
   });
@@ -65,11 +67,11 @@ export default function Landing() {
           </p>
 
           <div className="flex items-center gap-3 flex-wrap">
-            <Button asChild size="lg" className="font-mono" data-testid="button-get-started">
-              <a href="/api/login">GET STARTED</a>
+            <Button size="lg" className="font-mono" data-testid="button-get-started" onClick={showLoginModal}>
+              GET STARTED
             </Button>
-            <Button asChild size="lg" variant="outline" className="font-mono" data-testid="button-todays-picks">
-              <a href="/api/login">TODAY'S FORECASTS</a>
+            <Button size="lg" variant="outline" className="font-mono" data-testid="button-todays-picks" onClick={showLoginModal}>
+              TODAY'S FORECASTS
             </Button>
           </div>
         </div>

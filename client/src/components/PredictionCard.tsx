@@ -192,7 +192,7 @@ export const PredictionCard = memo(function PredictionCard({ data, isAuthenticat
       console.error("Pick mutation error:", error);
       if (isUnauthorizedError(error as Error)) {
         toast({ title: "Unauthorized", description: "You are logged out. Logging in again...", variant: "destructive" });
-        setTimeout(() => { window.location.href = "/api/login"; }, 500);
+        setTimeout(() => showLoginModal(), 500);
         return;
       }
       toast({ title: "Error", description: (error as Error).message || "Failed to record pick. Try again.", variant: "destructive" });

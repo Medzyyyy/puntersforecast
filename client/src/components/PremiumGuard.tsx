@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Crown, Lock, TrendingUp, Shield, Zap, Calendar } from "lucide-react";
 import { Link } from "wouter";
+import { useAuthModal } from "@/contexts/AuthModalContext";
 
 interface PremiumGuardProps {
   children: React.ReactNode;
@@ -10,6 +11,7 @@ interface PremiumGuardProps {
 
 export function PremiumGuard({ children }: PremiumGuardProps) {
   const { isPremium, isAuthenticated, isLoading, isAdmin, isModerator, isSuperAdmin } = useAuth();
+  const { showLoginModal } = useAuthModal();
   const hasAccess = isPremium || isAdmin || isModerator || isSuperAdmin;
 
   if (isLoading) {
@@ -36,8 +38,8 @@ export function PremiumGuard({ children }: PremiumGuardProps) {
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col items-center gap-4 pb-8">
-            <Button size="lg" asChild data-testid="button-login">
-              <a href="/api/login">Sign In</a>
+            <Button size="lg" data-testid="button-login" onClick={showLoginModal}>
+              Sign In
             </Button>
           </CardContent>
         </Card>

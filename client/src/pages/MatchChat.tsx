@@ -133,9 +133,7 @@ export default function MatchChat() {
           description: "You are logged out. Logging in again...",
           variant: "destructive",
         });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
+        setTimeout(() => showLoginModal(), 500);
         return;
       }
       toast({
@@ -400,7 +398,7 @@ export default function MatchChat() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => (window.location.href = "/api/login")}
+                    onClick={showLoginModal}
                     data-testid="button-sign-in-chat"
                   >
                     Sign in for full features
