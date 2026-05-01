@@ -3752,11 +3752,15 @@ The Machine's pick is based purely on statistical analysis above.
                   synth.sums.outs = Math.round(season.inningsPitched * 3);
                   // ERA = ER * 9 / IP  =>  ER = ERA * IP / 9
                   if (season.era != null) synth.sums.er = Math.round((season.era * season.inningsPitched) / 9);
-                  // WHIP = (H + BB) / IP  =>  total baserunners
+                  // WHIP = (H + BB) / IP. The MLB formatter computes WHIP
+                  // from (hitsAllowed + walksP) / innings, so only the SUM
+                  // matters for the surfaced number. Park the entire
+                  // baserunner total in hitsAllowed and leave walksP = 0
+                  // rather than guessing a H/BB split that the source data
+                  // does not give us.
                   if (season.whip != null) {
-                    const baserunners = Math.round(season.whip * season.inningsPitched);
-                    synth.sums.hitsAllowed = Math.round(baserunners * 0.7);
-                    synth.sums.walksP = baserunners - (synth.sums.hitsAllowed ?? 0);
+                    synth.sums.hitsAllowed = Math.round(season.whip * season.inningsPitched);
+                    synth.sums.walksP = 0;
                   }
                   if (season.strikeouts != null) synth.sums.kPitcher = season.strikeouts;
                   if (top.length >= 5) top.pop();
