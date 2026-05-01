@@ -1289,17 +1289,26 @@ ${(() => {
   const homeAtk = analyticsResult.homeAnalytics.offensiveRating || 50;
   const awayAtk = analyticsResult.awayAnalytics.offensiveRating || 50;
   const atkDiff = Math.abs(homeAtk - awayAtk);
-  if (atkDiff > 10) hooks.push(`🎯 Attack vs Defence: ${homeAtk > awayAtk ? homeTeam.name : awayTeam.name} attacking rating ${Math.max(homeAtk, awayAtk).toFixed(0)}/100 vs ${Math.min(homeAtk, awayAtk).toFixed(0)}/100 — one side creates chances at a meaningfully higher rate`);
-  
+  if (atkDiff > 10) {
+    const atkLeader = homeAtk > awayAtk ? homeTeam.name : awayTeam.name;
+    hooks.push(`🎯 Attack vs Defence: ${homeTeam.name} are ${ratingMagnitude(homeAtk)} offensively, ${awayTeam.name} are ${ratingMagnitude(awayAtk)} — ${atkLeader} is the more dangerous attacking side.`);
+  }
+
   const homeDef = analyticsResult.homeAnalytics.defensiveRating || 50;
   const awayDef = analyticsResult.awayAnalytics.defensiveRating || 50;
   const defDiff = Math.abs(homeDef - awayDef);
-  if (defDiff > 10) hooks.push(`🛡️ Defensive edge: ${homeDef > awayDef ? homeTeam.name : awayTeam.name} defensive rating ${Math.max(homeDef, awayDef).toFixed(0)}/100 — their backline is significantly more organized`);
-  
+  if (defDiff > 10) {
+    const defLeader = homeDef > awayDef ? homeTeam.name : awayTeam.name;
+    hooks.push(`🛡️ Defensive edge: ${homeTeam.name} are ${ratingMagnitude(homeDef)} defensively, ${awayTeam.name} are ${ratingMagnitude(awayDef)} — ${defLeader}'s backline is the more organised unit.`);
+  }
+
   const homeForm = analyticsResult.homeAnalytics.recentFormScore || 0;
   const awayForm = analyticsResult.awayAnalytics.recentFormScore || 0;
   const formDiff = Math.abs(homeForm - awayForm);
-  if (formDiff > 20) hooks.push(`📈 Form gap: ${homeForm > awayForm ? homeTeam.name : awayTeam.name} in ${Math.max(homeForm, awayForm) > 70 ? 'strong' : 'decent'} form (${Math.max(homeForm, awayForm).toFixed(0)}/100) vs ${homeForm > awayForm ? awayTeam.name : homeTeam.name} ${Math.min(homeForm, awayForm) < 30 ? 'in poor form' : 'inconsistent'} (${Math.min(homeForm, awayForm).toFixed(0)}/100)`);
+  if (formDiff > 20) {
+    const formLeader = homeForm > awayForm ? homeTeam.name : awayTeam.name;
+    hooks.push(`📈 Form gap: ${homeTeam.name} are in ${ratingMagnitude(homeForm)} form, ${awayTeam.name} are in ${ratingMagnitude(awayForm)} form — ${formLeader} arrives with the better recent run.`);
+  }
   
   const homeInjury = analyticsResult.homeAnalytics.injuryImpact || 100;
   const awayInjury = analyticsResult.awayAnalytics.injuryInjury || analyticsResult.awayAnalytics.injuryImpact || 100;
@@ -4126,6 +4135,11 @@ TASK: Generate a prediction with the following structure:
      ✗ Cross-player transposition: "Tatum is averaging 26.7 PPG over his last 10 games" when the block shows "Tatum: 24.3 PPG (over his last 10 games)" and "Brown: 26.7 PPG (over his last 10 games)" — you grabbed Brown's number and put it on Tatum.
      Before writing any stat sentence, find the EXACT line in the PLAYER IMPACT block for that player and copy the number from THAT line only.
    - If a number is NOT available, describe it qualitatively: "superior defensive efficiency" not "DRTG 108.5"
+   - /100 COMPOSITE RATINGS (offensive rating, defensive rating, recent form score, pitching rating, health score, injury impact) ARE ABSTRACT INDEX SCORES, NOT SPORT-MEANINGFUL UNITS. You MAY NOT subtract two of these scores and frame the difference as a gap in goals, points, runs, tries, or any real-world unit. Use ONLY the magnitude labels already supplied in the analytics block (WELL-BELOW-AVERAGE, BELOW-AVERAGE, LEAGUE-AVERAGE, ABOVE-AVERAGE, ELITE) — describe each team's level individually, never the numeric difference. Specific examples that get rejected:
+     ✗ "a 24.0-point gap in offensive output" (built from 78/100 minus 54/100 — 24 is not goals or points)
+     ✗ "their defensive rating of 64/100 will keep the score down" (a /100 index does not predict goals conceded)
+     ✗ "a 30-point form gap" (recentFormScore is /100, not actual points)
+     ✓ "Leeds are ELITE offensively, Burnley are LEAGUE-AVERAGE — Leeds is the more dangerous attacking side."
    - NEVER use "dominate", "comprehensive win", or "walk all over" unless the injury data shows the opponent is missing 10+ PPG — if the analytics show a modest edge, describe a modest edge
    - NEVER write fabricated narrative dressing around real numbers. The following are all FABRICATIONS unless backed by a specific data point:
      ✗ "the decisive moment will come in the [first/second/third/fourth] quarter" — you do not have quarter-by-quarter data
