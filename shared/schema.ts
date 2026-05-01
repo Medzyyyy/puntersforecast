@@ -425,7 +425,10 @@ export const playerGameStats = pgTable("player_game_stats", {
   receivingTouchdowns: integer("receiving_touchdowns"),
   receptions: integer("receptions"),
   targets: integer("targets"),
-  sacks: integer("sacks"),
+  // Sacks is `real` (Postgres float4) because ESPN reports half-sacks
+  // (0.5, 1.5) when two defenders share a sack. Storing as integer would
+  // round to whole numbers and distort per-game defender impact stats.
+  sacks: real("sacks"),
 
   // MLB-specific stats (batting)
   atBats: integer("at_bats"),

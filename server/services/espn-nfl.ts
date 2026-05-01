@@ -395,17 +395,16 @@ export async function fetchNFLPlayerStats(
         } else if (groupName.includes("defensiv") || groupName.includes("defense")) {
           // Defenders show up here. We map total tackles → tackles, defensive
           // INTs → interceptions (NOT interceptionsThrown which is the QB
-          // stat), and sacks → sacks. ESPN sometimes returns sacks as a
-          // decimal (e.g. "1.5" for a half-sack); we round to the nearest int
-          // because the schema column is integer (acceptable approximation
-          // when aggregated across multiple games).
+          // stat), and sacks → sacks. ESPN can return sacks as a decimal
+          // (e.g. "1.5" for a half-sack when two defenders share a sack);
+          // the sacks column is `real` so we preserve the fractional value.
           if (totTackleIdx >= 0) row.tackles = num(totTackleIdx, stats);
           if (defIntIdx >= 0) row.interceptions = num(defIntIdx, stats);
           if (sacksIdx >= 0) {
             const v = stats[sacksIdx];
             if (v !== undefined && v !== null && v !== "-" && v !== "") {
               const f = parseFloat(String(v));
-              if (Number.isFinite(f)) row.sacks = Math.round(f);
+              if (Number.isFinite(f)) row.sacks = f;
             }
           }
         }
