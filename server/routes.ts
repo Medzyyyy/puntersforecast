@@ -12261,7 +12261,108 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // ── End Developer API Endpoints ────────────────────────────────────────────
   // NOTE: POST /api/webhooks/stripe-developer is registered in index.ts BEFORE express.json()
-  // so that the raw body is preserved for Stripe signature verification.
+  // so that the raw body is preserved for Stripe signature verification. The same webhook
+  // handler now also processes consumer Pro Researcher subscription events — they're
+  // distinguished by `metadata.kind === 'consumer'` on the checkout session.
+
+  // ── Consumer Pro Researcher Subscription ($9.99/month) ─────────────────────
+  // (Price ID is declared at module scope below so the webhook handler — which lives
+  // outside this function — can also use it for safe consumer/developer routing.)
+
+  // POST /api/subscribe/checkout — create a Stripe Checkout session for Pro Researcher.
+  // Redirects the user to Stripe's hosted checkout page. On success, Stripe redirects
+  // back to /subscribe/success and the webhook flips the user's subscriptionStatus to active.
+  app.post('/api/subscribe/checkout', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.session?.userId;
+      if (!userId) return res.status(401).json({ error: 'Authentication required' });
+
+      const user = await storage.getUser(userId);
+      if (!user) return res.status(404).json({ error: 'User not found' });
+
+      if (!process.env.STRIPE_SECRET_KEY) {
+        return res.status(503).json({ error: 'Payment system not configured' });
+      }
+
+      // Already premium? Don't let them double-subscribe — point them at the billing portal.
+      if (user.subscriptionStatus === 'active' || user.subscriptionStatus === 'trialing') {
+        return res.status(400).json({
+          error: 'You already have an active subscription. Use Manage Subscription to update or cancel.',
+        });
+      }
+
+      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: '2025-10-29.clover' });
+      const origin = req.headers.origin || `${req.protocol}://${req.get('host')}`;
+
+      let customerId = user.stripeCustomerId;
+      if (!customerId) {
+        const customer = await stripe.customers.create({
+          email: user.email,
+          metadata: { userId },
+        });
+        customerId = customer.id;
+        await storage.updateStripeCustomerId(userId, customerId);
+      }
+
+      const session = await stripe.checkout.sessions.create({
+        customer: customerId,
+        mode: 'subscription',
+        line_items: [{ price: PRO_RESEARCHER_PRICE_ID, quantity: 1 }],
+        // `kind: 'consumer'` is what the webhook uses to route this through the
+        // consumer (users table) flow rather than the developer (apiKeys table) flow.
+        metadata: {
+          userId,
+          kind: 'consumer',
+          tier: 'pro_researcher',
+          priceLabel: '$9.99/mo',
+          planLabel: 'Pro Researcher',
+        },
+        payment_method_collection: 'always',
+        success_url: `${origin}/subscribe/success`,
+        cancel_url: `${origin}/subscribe`,
+      });
+
+      res.json({ url: session.url });
+    } catch (err: unknown) {
+      console.error('[Subscribe] Stripe checkout error:', err instanceof Error ? err.message : err);
+      res.status(500).json({ error: 'Failed to create checkout session' });
+    }
+  });
+
+  // POST /api/subscribe/billing-portal — open Stripe Customer Portal so the user can
+  // update card, view invoices, or cancel their Pro Researcher subscription.
+  app.post('/api/subscribe/billing-portal', isAuthenticated, async (req: any, res) => {
+    try {
+      if (!process.env.STRIPE_SECRET_KEY) {
+        return res.status(503).json({ error: 'Billing not configured' });
+      }
+
+      const userId = req.session?.userId;
+      if (!userId) return res.status(401).json({ error: 'Not authenticated' });
+
+      const user = await storage.getUser(userId);
+      if (!user?.stripeCustomerId) {
+        return res.status(400).json({
+          error: 'No active subscription to manage.',
+        });
+      }
+
+      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { apiVersion: '2025-10-29.clover' as any });
+      const origin = req.headers.origin || `${req.protocol}://${req.get('host')}`;
+
+      const portalSession = await stripe.billingPortal.sessions.create({
+        customer: user.stripeCustomerId,
+        return_url: `${origin}/subscribe`,
+      });
+
+      res.json({ url: portalSession.url });
+    } catch (err: any) {
+      console.error('[Subscribe] Billing portal error:', err);
+      res.status(500).json({ error: 'Failed to open billing portal' });
+    }
+  });
+
+  // ── End Consumer Subscription Endpoints ────────────────────────────────────
 
   // ── Prediction Ledger — tamper-proof public audit trail ────────────────────
 
@@ -12508,8 +12609,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
   return httpServer;
 }
 
+// Stripe Price ID for the Pro Researcher consumer plan ($9.99/month recurring).
+// Created in Stripe dashboard under product prod_URH3bZCLROFpFN. Declared at module
+// scope so both the /api/subscribe/checkout route and the webhook handler can
+// reference it — the webhook uses it as the authoritative discriminator between
+// consumer and developer subscription events (a user may have both, and they both
+// write to users.stripeSubscriptionId, so the price-id gate is what keeps the two
+// flows from clobbering each other's premium state).
+export const PRO_RESEARCHER_PRICE_ID = 'price_1TSOVZFTkjcuVDFkVhj92NaO';
+
 // Exported Stripe developer webhook handler — called from index.ts which registers it
 // with express.raw() BEFORE global express.json() so the raw body is preserved.
+// Despite the name, this handler now routes BOTH consumer and developer subscription
+// events. Routing rules:
+//   • checkout.session.completed → metadata.kind === 'consumer' picks the consumer branch
+//   • customer.subscription.updated/deleted → subscription.items[0].price.id matching
+//     PRO_RESEARCHER_PRICE_ID picks the consumer branch; everything else falls through
+//     to the developer (api-key-based) branch.
 export async function handleStripeDeveloperWebhook(req: any, res: any): Promise<void> {
   try {
     if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET) {
@@ -12540,13 +12656,43 @@ export async function handleStripeDeveloperWebhook(req: any, res: any): Promise<
       const session = event.data.object;
       const userId = session.metadata?.userId;
       const apiKey = session.metadata?.apiKey;
+      const kind = session.metadata?.kind;
       const subscriptionId = session.subscription;
       const allowedSportsRaw: string | undefined = session.metadata?.allowedSports;
       const allowedSports: string[] | null = allowedSportsRaw
         ? allowedSportsRaw.split(',').map((s: string) => s.trim()).filter(Boolean)
         : null;
 
-      if (userId && apiKey) {
+      // ── Consumer Pro Researcher subscription ─────────────────────────────
+      // metadata.kind === 'consumer' is set by /api/subscribe/checkout. We update
+      // the users row (subscriptionStatus / subscriptionTier / stripeSubscriptionId)
+      // so isPremium flips to true on the next request.
+      if (userId && kind === 'consumer') {
+        try {
+          const existingUser = await storage.getUser(userId);
+          // Idempotency: if already on the same subscription with active status, skip.
+          const alreadyProcessed = existingUser?.stripeSubscriptionId === subscriptionId
+            && existingUser?.subscriptionStatus === 'active';
+
+          if (alreadyProcessed) {
+            console.log(`[Stripe Webhook] consumer checkout.session.completed already processed for user ${userId} — skipping`);
+          } else {
+            await storage.updateUserSubscription(userId, {
+              subscriptionStatus: 'active',
+              subscriptionTier: session.metadata?.tier || 'pro_researcher',
+              subscriptionExpiresAt: null,
+            });
+            if (subscriptionId) {
+              await storage.updateStripeSubscriptionId(userId, subscriptionId);
+            }
+            console.log(`[Stripe Webhook] Consumer subscription activated for user ${userId} (sub ${subscriptionId})`);
+          }
+        } catch (consumerErr) {
+          console.error('[Stripe Webhook] Consumer subscription activation failed:', consumerErr);
+        }
+        // Consumer flow handled — fall through to res.json({ received: true }) below
+        // by letting the rest of this branch (developer flow) be skipped.
+      } else if (userId && apiKey) {
         // Idempotency: if this key is already on the target tier and bound to this same
         // subscription, the webhook is being retried — no-op so we don't re-send emails.
         const existingKey = await storage.getApiKeyByKey(apiKey);
@@ -12607,6 +12753,47 @@ export async function handleStripeDeveloperWebhook(req: any, res: any): Promise<
       const subscriptionId: string = sub.id;
       const status: string = sub.status;
       const trialEndUnix: number | null = sub.trial_end ?? null;
+      const customerId: string | undefined = sub.customer;
+
+      // ── Consumer Pro Researcher: gate by price ID (NOT by user.stripeSubscriptionId).
+      // The price-id check is the only safe discriminator because both consumer and
+      // developer flows write to users.stripeSubscriptionId, so a developer-sub event
+      // could otherwise trip this branch and clobber consumer premium state.
+      const subPriceId: string | undefined = sub.items?.data?.[0]?.price?.id;
+      const isConsumerSub = subPriceId === PRO_RESEARCHER_PRICE_ID;
+
+      if (isConsumerSub && customerId) {
+        try {
+          const consumerUser = await storage.getUserByStripeCustomerId(customerId);
+          if (consumerUser) {
+            // Map Stripe subscription status onto our internal status.
+            // active / trialing → premium. past_due → still premium (Stripe is retrying).
+            // unpaid / canceled / incomplete_expired → downgrade to free.
+            const dunningTerminal = status === 'unpaid' || status === 'canceled' || status === 'incomplete_expired';
+            const newStatus = dunningTerminal ? 'free'
+              : status === 'trialing' ? 'trialing'
+              : (status === 'active' || status === 'past_due') ? 'active'
+              : consumerUser.subscriptionStatus;
+
+            if (newStatus !== consumerUser.subscriptionStatus) {
+              await storage.updateUserSubscription(consumerUser.id, {
+                subscriptionStatus: newStatus,
+                subscriptionTier: dunningTerminal ? null : (consumerUser.subscriptionTier || 'pro_researcher'),
+                subscriptionExpiresAt: null,
+              });
+              // On terminal transition, also clear the stored subscription id so
+              // subsequent customer.subscription.deleted (which guards on status !== 'free')
+              // doesn't end up as a permanent stale pointer.
+              if (dunningTerminal && consumerUser.stripeSubscriptionId === subscriptionId) {
+                await storage.updateStripeSubscriptionId(consumerUser.id, null);
+              }
+              console.log(`[Stripe Webhook] Consumer sub ${subscriptionId} → ${newStatus} (was ${consumerUser.subscriptionStatus})`);
+            }
+          }
+        } catch (consumerErr) {
+          console.error('[Stripe Webhook] Consumer subscription.updated handling failed:', consumerErr);
+        }
+      }
 
       const matchingKey = await findKeyBySubscription(subscriptionId);
       if (matchingKey) {
@@ -12668,6 +12855,36 @@ export async function handleStripeDeveloperWebhook(req: any, res: any): Promise<
     if (event.type === 'customer.subscription.deleted') {
       const sub: any = event.data.object;
       const subscriptionId: string = sub.id;
+      const customerId: string | undefined = sub.customer;
+
+      // ── Consumer Pro Researcher: cancellation → downgrade to free ───────
+      // Same price-id gate as subscription.updated above — never trust
+      // user.stripeSubscriptionId alone, since the developer flow writes there too.
+      const subPriceId: string | undefined = sub.items?.data?.[0]?.price?.id;
+      const isConsumerSub = subPriceId === PRO_RESEARCHER_PRICE_ID;
+
+      if (isConsumerSub && customerId) {
+        try {
+          const consumerUser = await storage.getUserByStripeCustomerId(customerId);
+          if (consumerUser && consumerUser.subscriptionStatus !== 'free') {
+            await storage.updateUserSubscription(consumerUser.id, {
+              subscriptionStatus: 'free',
+              subscriptionTier: null,
+              subscriptionExpiresAt: null,
+            });
+            // Only clear the stored subscription id if it still points at THIS sub —
+            // if the user has since signed up for a different (e.g. developer) sub,
+            // that one's id may already be stored and we mustn't wipe it.
+            if (consumerUser.stripeSubscriptionId === subscriptionId) {
+              await storage.updateStripeSubscriptionId(consumerUser.id, null);
+            }
+            console.log(`[Stripe Webhook] Consumer subscription cancelled — downgraded user ${consumerUser.id} to free`);
+          }
+        } catch (consumerErr) {
+          console.error('[Stripe Webhook] Consumer subscription.deleted handling failed:', consumerErr);
+        }
+      }
+
       const matchingKey = await findKeyBySubscription(subscriptionId);
       if (matchingKey && matchingKey.tier !== 'free') {
         // Was the user mid-trial when this fired? Drives the email copy.
