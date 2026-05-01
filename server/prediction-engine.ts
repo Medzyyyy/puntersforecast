@@ -3862,7 +3862,7 @@ VERDICT: Marcus Bontempelli's 30.1 disposals and 0.83 goals per game over his la
 Cats: Patrick Dangerfield (Out)
 
 🔑 The Edge:
-Marcus Bontempelli is averaging 30.1 disposals and 0.83 goals per game over his last 6 games and the Cats are missing the midfield strength to slow him down. Tim English's hit-out work feeds the Bulldogs' clearance game, and Aaron Naughton's 1.5 marks per game inside 50 punishes one-on-ones. Geelong's response usually starts with Jeremy Cameron up forward, but without Dangerfield winning the contested ball through the middle, the supply line dries up by the third quarter.
+Marcus Bontempelli is averaging 30.1 disposals and 0.83 goals per game over his last 6 games and the Cats are missing the midfield strength to slow him down. Tim English provides the ruck platform, and Aaron Naughton's 5.2 marks per game punishes any one-on-one. Geelong's response usually starts with Jeremy Cameron up forward, but without Dangerfield winning the contested ball through the middle, the supply line dries up by the third quarter.
 Projected Score: [Use the calculated scores provided above]
 
 ⚡ X-Factor: If Geelong can win the early hit-out battle and slow the Bulldogs' clearance work, the contest stays close into the last quarter.
