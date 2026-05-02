@@ -55,11 +55,6 @@ const LEAGUE_LABEL: Record<string, string> = {
   EPL: "Premier League",
   AFL: "AFL",
   NRL: "NRL",
-  MLS: "MLS",
-  BUNDESLIGA: "Bundesliga",
-  LA_LIGA: "La Liga",
-  SERIE_A: "Serie A",
-  LIGUE_1: "Ligue 1",
 };
 
 function brierLabel(brier: number | null): { text: string; tone: string } {

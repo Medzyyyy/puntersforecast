@@ -595,7 +595,15 @@ export async function backfillAFLPlayerStats(
 
       const buildRows = (players: any[], teamId: string) =>
         players
-          .filter(p => p.name && !covered.has(teamId))
+          .filter(
+            (p) =>
+              p.name &&
+              typeof p.name === 'string' &&
+              p.name.length > 1 &&
+              !/^\d+$/.test(p.name) &&
+              /[A-Za-z]/.test(p.name) &&
+              !covered.has(teamId),
+          )
           .map(p => ({
             matchId: match.id,
             teamId,

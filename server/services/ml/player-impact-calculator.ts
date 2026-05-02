@@ -103,7 +103,7 @@ export interface TeamInjuryImpact {
 const GAME_WINDOW = 15;
 const MIN_GAMES_REQUIRED = 3;
 
-const SOCCER_LEAGUES = new Set(['EPL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS']);
+const SOCCER_LEAGUES = new Set(['EPL']);
 
 /** NBA: league-average raw box score contribution per 36 minutes */
 const NBA_LEAGUE_AVG_BOX = 28.5;

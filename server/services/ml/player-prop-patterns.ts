@@ -139,10 +139,6 @@ const LEAGUE_PATTERN_CONFIG: Record<string, LeaguePatternConfig> = {
   NBA:        { seedThreshold: 5,    qualifyThreshold: 10,   minSeasonGames: 5, minContextGames: 3, significanceThresh: 0.12 },
   // Primary = goals (scoring, < 10/game)
   EPL:        { seedThreshold: 0.05, qualifyThreshold: 0.15, minSeasonGames: 5, minContextGames: 3, significanceThresh: 0.18 },
-  LA_LIGA:    { seedThreshold: 0.05, qualifyThreshold: 0.15, minSeasonGames: 5, minContextGames: 3, significanceThresh: 0.18 },
-  BUNDESLIGA: { seedThreshold: 0.05, qualifyThreshold: 0.15, minSeasonGames: 5, minContextGames: 3, significanceThresh: 0.18 },
-  UCL:        { seedThreshold: 0.04, qualifyThreshold: 0.12, minSeasonGames: 4, minContextGames: 3, significanceThresh: 0.20 },
-  MLS:        { seedThreshold: 0.05, qualifyThreshold: 0.15, minSeasonGames: 5, minContextGames: 3, significanceThresh: 0.18 },
   // Primary = disposals (passes column, 10-30/game for key players)
   AFL:        { seedThreshold: 8,    qualifyThreshold: 15,   minSeasonGames: 5, minContextGames: 3, significanceThresh: 0.15 },
   // Primary = hockeyPts (goals+assists; 0.3-1.2/game for scorers)
@@ -162,8 +158,7 @@ const LEAGUE_PATTERN_CONFIG: Record<string, LeaguePatternConfig> = {
  * patterns will automatically activate without code changes.
  */
 export const SUPPORTED_PROP_LEAGUES = new Set([
-  'NBA', 'EPL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS',
-  'AFL', 'NHL', 'NFL', 'MLB', 'NRL',
+  'NBA', 'EPL', 'AFL', 'NHL', 'NFL', 'MLB', 'NRL',
 ]);
 
 // Average score conceded per team per game — used for defensive context scaling.
@@ -171,10 +166,6 @@ export const SUPPORTED_PROP_LEAGUES = new Set([
 const LEAGUE_AVG_SCORE: Record<string, number> = {
   NBA:        112,
   EPL:        1.35,
-  LA_LIGA:    1.35,
-  BUNDESLIGA: 1.70,
-  UCL:        1.30,
-  MLS:        1.30,
   AFL:        88,   // avg pts allowed per game
   NHL:        2.80, // avg goals allowed per game
   NFL:        23,   // avg pts allowed per game
@@ -200,10 +191,6 @@ const LEAGUE_AVG_SCORE: Record<string, number> = {
 const LEAGUE_STATS: Record<string, StatType[]> = {
   NBA:        ['points', 'assists'],
   EPL:        ['goals', 'shots'],
-  LA_LIGA:    ['goals', 'shots'],
-  BUNDESLIGA: ['goals', 'shots'],
-  UCL:        ['goals', 'shots'],
-  MLS:        ['goals', 'shots'],
   AFL:        ['disposals', 'goals', 'tackles'],
   NHL:        ['hockeyPts', 'shots', 'goals'],
   NFL:        ['points', 'passes', 'tackles'],
@@ -319,7 +306,7 @@ async function fetchTeamPointsAllowed(teamId: string, league = 'NBA'): Promise<n
  * falling back to the playerImpact table if box scores are unavailable.
  * For non-NBA leagues, uses goals+assists as the importance proxy instead of BPM/minutes.
  */
-const SOCCER_LEAGUES_PROP = new Set(['EPL', 'LA_LIGA', 'BUNDESLIGA', 'UCL', 'MLS']);
+const SOCCER_LEAGUES_PROP = new Set(['EPL']);
 
 async function buildImportanceMap(teamId: string, league = 'NBA'): Promise<Map<string, number>> {
   const map = new Map<string, number>();

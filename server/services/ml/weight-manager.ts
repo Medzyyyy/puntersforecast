@@ -93,9 +93,6 @@ export interface LeagueMLConfig {
 //   EPL:      80 — large 380-game season, lower match-to-match variance vs hoops/gridiron
 //   NFL/AFL:  60 — short seasons (272/198), high per-game variance → need more before trusting
 //   NHL:      60 — 1312 games/season but high stochastic variance (goalie hot-streaks etc.)
-//   LA_LIGA:  60 — mirrors EPL schedule but regional variance slightly higher
-//   BUNDESLIGA:50 — 306-game season, moderate data accumulation rate
-//   MLS:      50 — 390 games but expansion-era data noisier
 //   NRL:      30 — 208-game season; league is older/stable, faster convergence expected
 export const LEAGUE_ML_CONFIG: Record<string, LeagueMLConfig> = {
   NBA:        { minTrainSamples: 100, minCalibrationSamples: 200, smoothingAlpha: 0.70, seasonGames: 1230 },
@@ -104,9 +101,6 @@ export const LEAGUE_ML_CONFIG: Record<string, LeagueMLConfig> = {
   NFL:        { minTrainSamples:  60, minCalibrationSamples: 120, smoothingAlpha: 0.55, seasonGames:  272 },
   AFL:        { minTrainSamples:  60, minCalibrationSamples: 120, smoothingAlpha: 0.55, seasonGames:  198 },
   NHL:        { minTrainSamples:  60, minCalibrationSamples: 120, smoothingAlpha: 0.60, seasonGames: 1312 },
-  LA_LIGA:    { minTrainSamples:  60, minCalibrationSamples: 120, smoothingAlpha: 0.60, seasonGames:  380 },
-  BUNDESLIGA: { minTrainSamples:  50, minCalibrationSamples: 100, smoothingAlpha: 0.60, seasonGames:  306 },
-  MLS:        { minTrainSamples:  50, minCalibrationSamples: 100, smoothingAlpha: 0.60, seasonGames:  390 },
   NRL:        { minTrainSamples:  30, minCalibrationSamples:  60, smoothingAlpha: 0.55, seasonGames:  208 },
 };
 

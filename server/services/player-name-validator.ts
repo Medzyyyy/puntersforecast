@@ -73,7 +73,7 @@ const STOPWORDS = new Set<string>([
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
   // League / sport tokens
-  "NBA", "NFL", "MLB", "NHL", "EPL", "AFL", "MLS",
+  "NBA", "NFL", "MLB", "NHL", "EPL", "AFL", "NRL",
   "League", "Conference", "Division", "Eastern", "Western",
   "Premier", "American", "National",
   // Common sports verbs / nouns that get capitalised at sentence start

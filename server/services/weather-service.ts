@@ -232,7 +232,7 @@ export async function getStoredWeather(matchId: string): Promise<WeatherConditio
  * Daily cron: fetch weather for all upcoming outdoor matches (next 5 days).
  */
 export async function fetchUpcomingMatchWeather(): Promise<void> {
-  const OUTDOOR_LEAGUES = ["NFL", "MLB", "EPL", "AFL", "MLS", "NRL"];
+  const OUTDOOR_LEAGUES = ["NFL", "MLB", "EPL", "AFL", "NRL"];
   const now = new Date();
   const horizon = new Date(now.getTime() + 5 * 24 * 60 * 60 * 1000);
 
@@ -268,7 +268,7 @@ export async function fetchUpcomingMatchWeather(): Promise<void> {
  * the loop or trigger an infinite retry.
  */
 export async function backfillHistoricalWeather(): Promise<void> {
-  const OUTDOOR_LEAGUES = new Set(["NFL", "MLB", "EPL", "AFL", "MLS", "NRL"]);
+  const OUTDOOR_LEAGUES = new Set(["NFL", "MLB", "EPL", "AFL", "NRL"]);
   const PAGE_SIZE = 100;
   let cursor: string | null = null;
   let totalVisited = 0;

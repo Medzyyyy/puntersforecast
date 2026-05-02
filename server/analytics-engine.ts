@@ -13,7 +13,6 @@ import { getCurrentElo, getEloProbability, formatDate } from "./services/ml/elo-
 import { calculateInjuryImpact as calculatePlayerBasedInjuryImpact } from "./services/ml/player-impact-calculator";
 import { getPlayerPropSignals, dedupeSignals, SUPPORTED_PROP_LEAGUES, type PropSignalsResult } from "./services/ml/player-prop-patterns";
 import { extractPatternFeatureDiff } from "./services/ml/feature-extraction";
-import { getMLSGeoContext } from "./services/mls-geo";
 
 interface AdvancedMetrics {
   fourFactors?: FourFactors;
@@ -670,9 +669,6 @@ function marginToWinProbability(margin: number, league: string): number {
     MLB:         2.2,  // ~2 runs std dev in MLB
     AFL:        38,    // AFL margins have σ≈38 pts (60-pt blowouts are routine)
     NHL:         1.2,  // ~1.2 goals std dev in NHL
-    LA_LIGA:     1.35, // same as EPL
-    BUNDESLIGA:  1.4,  // slightly higher-scoring than EPL
-    MLS:         1.45, // higher variance than EPL
     NRL:        13,    // ~13 pts std dev in NRL (similar to NFL)
   };
   const s = sigma[league] ?? 12;
@@ -968,29 +964,8 @@ export async function calculateWinProbability(params: {
     }
   }
 
-  // MLS-specific: altitude home advantage + long-haul away travel penalty
-  // High-altitude venues (Colorado/Salt Lake City) benefit the home team.
-  // Away teams travelling >3000 km face meaningful fatigue/acclimatization disadvantage.
-  let mlsGeoAdj = 0;
-  if (match.league === 'MLS') {
-    try {
-      const geo = getMLSGeoContext(homeTeam.name, awayTeam.name);
-      // High-altitude venue: +1.5 points home advantage (thinned air favours acclimatized home side)
-      if (geo.isHighAltitudeVenue) {
-        mlsGeoAdj += 1.5;
-        console.log(`[ANALYTICS] MLS altitude bonus for ${homeTeam.name} (+1.5 pts)`);
-      }
-      // Long-haul away travel (>3000 km): +1.0 additional home advantage
-      if (geo.travelDistanceKm !== null && geo.travelDistanceKm > 3000) {
-        mlsGeoAdj += 1.0;
-        console.log(`[ANALYTICS] MLS long-haul travel adj (+1.0 pts) — ${geo.travelDistanceKm.toFixed(0)} km`);
-      } else if (geo.travelDistanceKm !== null && geo.travelDistanceKm > 2000) {
-        mlsGeoAdj += 0.5;
-      }
-    } catch {
-      // Non-fatal — skip geo adjustment if error
-    }
-  }
+  // (MLS geo / altitude block removed — MLS league deleted from coverage.)
+  const mlsGeoAdj = 0;
 
   // ── Phase 6: FBref Soccer Advanced Stats Adjustment ─────────────────────────
   // Injects npxG, PPDA (pressing intensity), and progressive play differentials

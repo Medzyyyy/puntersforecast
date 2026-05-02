@@ -253,7 +253,7 @@ async function getAFLTeamPlayers(teamName: string): Promise<PlayerProfileEntry[]
   }
 }
 
-// ── Soccer position map (shared across EPL / La Liga / Bundesliga / UCL / MLS) ─
+// ── Soccer position map (EPL) ───────────────────────────────────────────────
 
 const SOCCER_POS: PosMap = {
   F: [8, 'FORWARD'], ST: [8, 'STRIKER'], CF: [8, 'STRIKER'],
@@ -269,16 +269,12 @@ const SOCCER_POS: PosMap = {
   GK: [3, 'GOALKEEPER'], G: [3, 'GOALKEEPER'],
 };
 
-// ESPN soccer league slugs for the premium soccer leagues
+// ESPN soccer league slugs (EPL only)
 const SOCCER_LEAGUE_SLUGS: Record<string, string> = {
-  LA_LIGA: 'esp.1',
-  BUNDESLIGA: 'ger.1',
-  UCL: 'uefa.champions',
-  MLS: 'usa.1',
   EPL: 'eng.1',
 };
 
-// ── Generic ESPN Soccer (La Liga / Bundesliga / UCL / MLS) ──────────────────
+// ── Generic ESPN Soccer (EPL only) ──────────────────────────────────────────
 
 async function getESPNSoccerTeamPlayers(teamName: string, leagueSlug: string): Promise<PlayerProfileEntry[]> {
   // Step 1: find team ESPN ID by searching all teams for this league

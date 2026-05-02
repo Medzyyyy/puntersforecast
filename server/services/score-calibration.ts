@@ -25,12 +25,6 @@ const SPORT_MARGIN_SIGMA: Record<string, number> = {
   MLB: 3.5,
   // Soccer / football (low-scoring; goal-difference sigma ~1.6)
   EPL: 1.6,
-  LA_LIGA: 1.6,
-  BUNDESLIGA: 1.7,
-  SERIE_A: 1.5,
-  LIGUE_1: 1.6,
-  UCL: 1.7,
-  MLS: 1.6,
   // Hockey
   NHL: 2.0,
   // Aussie rules / rugby league

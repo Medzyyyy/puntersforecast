@@ -1788,7 +1788,7 @@ export function registerAdminRoutes(app: Express) {
 
       const {
         syncNBAMatches, syncEPLMatches, syncMLBMatches, syncAFLMatches,
-        syncNHLMatches, syncNFLMatches, syncNRLMatches, syncSoccerLeague,
+        syncNHLMatches, syncNFLMatches, syncNRLMatches,
       } = await import('./sports-api');
 
       // Build last-7-days date strings
@@ -1808,9 +1808,6 @@ export function registerAdminRoutes(app: Express) {
         case 'NHL':  synced = await syncNHLMatches(); break;
         case 'NFL':  synced = await syncNFLMatches(); break;
         case 'NRL':  synced = await syncNRLMatches(); break;
-        case 'LA_LIGA': synced = await syncSoccerLeague('LA_LIGA', 'esp.1'); break;
-        case 'BUNDESLIGA': synced = await syncSoccerLeague('BUNDESLIGA', 'ger.1'); break;
-        case 'MLS':  synced = await syncSoccerLeague('MLS', 'usa.1'); break;
         default: return res.status(400).json({ error: `Unknown sport: ${sport}` });
       }
 

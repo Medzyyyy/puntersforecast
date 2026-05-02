@@ -4,7 +4,7 @@ import type { InsertPrediction, Team, Match } from "@shared/schema";
 import { getOddsForMatch, getHistoricalOdds, analyzeLineMovement } from "./services/odds-api";
 import { getNBARecentMatches, getNFLRecentMatches, getNFLTeamStats, getNFLH2H, getNBATeamInfo, type NFLTeamStats, type H2HRecord } from "./services/espn-team-stats";
 import { getEPLRecentMatches } from "./services/epl-form-calculator";
-import { getMatchXGForms, getTeamXGForm, getTeamXGFormForUCL, formatXGFormForPrompt, type EPLTeamXGForm } from "./services/understat";
+import { getMatchXGForms, getTeamXGForm, formatXGFormForPrompt, type EPLTeamXGForm } from "./services/understat";
 import { 
   searchMatchNews, 
   searchPlayerNews, 
@@ -19,7 +19,6 @@ import { getTeamTopPlayers as getTeamTopPlayersFootball, getEPLInjuries } from "
 import { getNFLInjuries, getTeamTopPlayers as getTeamTopPlayersNFL } from "./services/espn-nfl";
 import { getMLBInjuries, getTeamTopPlayers as getTeamTopPlayersMLB, MLB_TEAM_ABBR_MAP, getMLBGamePitchers, type MLBGamePitchers } from "./services/espn-mlb";
 import { getTeamTopPlayers as getTeamTopPlayersNHL } from "./services/nhl-api";
-import { getSoccerTeamStats, formatSoccerAnalyticsForPrompt, type SoccerTeamStats } from "./services/soccer-analytics";
 import { getFBrefMatchStats, formatFBrefForPrompt, hasFBrefData, type FBrefSquadStats } from "./services/fbref";
 import { getNBAAdvancedStats, getNFLAdvancedStats, getNHLAdvancedStats, type NBAAdvancedStats, type NFLAdvancedStats, type NHLAdvancedStats } from "./services/espn-advanced-stats";
 import { getNBAStandings, getNBATeamSeasonStats, getNBAH2H, type NBAStanding, type NBATeamSeasonStats, type NBAH2HResult } from "./services/nba-stats";
@@ -484,12 +483,7 @@ async function calculateProjectedScores(
       homeScore += 3;
       break;
     case 'EPL':
-    case 'LA_LIGA':
-    case 'MLS':
       homeScore += 0.3;
-      break;
-    case 'BUNDESLIGA':
-      homeScore += 0.35;
       break;
     case 'NFL':
       homeScore += getNFLHomeAdvantageByTeam(homeTeam.name, matchVenue).pts;
@@ -515,9 +509,6 @@ async function calculateProjectedScores(
       case 'NBA': return { multiplier: 1, cap: 25 };
       case 'NFL': return { multiplier: 0.5, cap: 14 };
       case 'EPL':
-      case 'LA_LIGA':
-      case 'BUNDESLIGA':
-      case 'MLS':
         return { multiplier: 0.02, cap: 0.5 };
       case 'MLB': return { multiplier: 0.015, cap: 0.4 };
       case 'AFL': return { multiplier: 1.5, cap: 15 };
@@ -1454,11 +1445,10 @@ async function getTeamVenueRecord(teamId: string, league: string, venue: 'home' 
   }
 }
 
-function buildEPLAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined, homeXGForm?: EPLTeamXGForm | null, awayXGForm?: EPLTeamXGForm | null, soccerHomeStats?: SoccerTeamStats | null, soccerAwayStats?: SoccerTeamStats | null, homeVenueRecord?: TeamVenueRecord | null, awayVenueRecord?: TeamVenueRecord | null, fbrefHome?: FBrefSquadStats | null, fbrefAway?: FBrefSquadStats | null): string {
+function buildEPLAnalyticsGuidance(analyticsResult: any, homeTeam: Team, awayTeam: Team, match: Match, hasOdds: boolean, homeRanking: TeamRanking | undefined, awayRanking: TeamRanking | undefined, homeXGForm?: EPLTeamXGForm | null, awayXGForm?: EPLTeamXGForm | null, homeVenueRecord?: TeamVenueRecord | null, awayVenueRecord?: TeamVenueRecord | null, fbrefHome?: FBrefSquadStats | null, fbrefAway?: FBrefSquadStats | null): string {
   const xgSection = formatXGFormForPrompt(homeXGForm ?? null, awayXGForm ?? null, homeTeam.name, awayTeam.name);
-  const soccerAnalyticsSection = (soccerHomeStats || soccerAwayStats)
-    ? formatSoccerAnalyticsForPrompt(soccerHomeStats ?? null, soccerAwayStats ?? null, homeTeam.name, awayTeam.name)
-    : '';
+  // ESPN soccer-stats supplement (possession/xG-proxy) removed alongside MLS/UCL deletion.
+  const soccerAnalyticsSection = '';
   const fbrefSection = (fbrefHome || fbrefAway)
     ? formatFBrefForPrompt(fbrefHome ?? null, fbrefAway ?? null, homeTeam.name, awayTeam.name)
     : '';
@@ -1643,14 +1633,6 @@ ${(() => {
     if (xgf.avgXG > 1.8) hooks.push(`📐 ${teamName} creating ${xgf.avgXG.toFixed(2)} xG/game (last ${xgf.matches.length} games) — elite chance generation`);
     if (xgf.avgXGA < 0.9) hooks.push(`🛡️ ${teamName} conceding only ${xgf.avgXGA.toFixed(2)} xGA/game — elite defensive structure`);
     if (xgf.ppda !== undefined && xgf.ppda <= 10) hooks.push(`⚡ ${teamName} pressing intensity: PPDA ${xgf.ppda.toFixed(1)} — one of the league's highest-pressing sides`);
-  }
-
-  // MLS ESPN xG proxy hooks
-  if (soccerHomeStats && soccerAwayStats) {
-    const xgDiff = Math.abs(soccerHomeStats.xGProxy - soccerAwayStats.xGProxy);
-    if (xgDiff > 0.12) hooks.push(`📐 xG proxy: ${soccerHomeStats.xGProxy > soccerAwayStats.xGProxy ? homeTeam.name : awayTeam.name} generating ${Math.max(soccerHomeStats.xGProxy, soccerAwayStats.xGProxy).toFixed(2)} xG/game vs ${Math.min(soccerHomeStats.xGProxy, soccerAwayStats.xGProxy).toFixed(2)} — a meaningful chance-creation edge`);
-    const possEdge = Math.abs(soccerHomeStats.possessionPct - soccerAwayStats.possessionPct);
-    if (possEdge > 6) hooks.push(`⚽ Possession dominance: ${soccerHomeStats.possessionPct > soccerAwayStats.possessionPct ? homeTeam.name : awayTeam.name} controls ${Math.max(soccerHomeStats.possessionPct, soccerAwayStats.possessionPct).toFixed(0)}% vs ${Math.min(soccerHomeStats.possessionPct, soccerAwayStats.possessionPct).toFixed(0)}% — one team dictates tempo`);
   }
 
   return hooks.length > 0 ? hooks.join('\n') : '• Limited data available — build your analysis from what IS provided above';
@@ -2945,9 +2927,6 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
       case 'EPL': return { oddsKey: 'soccer_epl' as const, displayName: 'EPL' };
       case 'NFL': return { oddsKey: 'americanfootball_nfl' as const, displayName: 'NFL' };
       case 'MLB': return { oddsKey: 'baseball_mlb' as const, displayName: 'MLB' };
-      case 'LA_LIGA': return { oddsKey: 'soccer_spain_la_liga' as const, displayName: 'La Liga' };
-      case 'BUNDESLIGA': return { oddsKey: 'soccer_germany_bundesliga' as const, displayName: 'Bundesliga' };
-      case 'MLS': return { oddsKey: 'soccer_usa_mls' as const, displayName: 'MLS' };
       case 'NHL': return { oddsKey: 'icehockey_nhl' as const, displayName: 'NHL' };
       default: return { oddsKey: 'basketball_nba' as const, displayName: league };
     }
@@ -3026,7 +3005,7 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     }
   };
   
-  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm, nbaHomeAdvanced, nbaAwayAdvanced, nflHomeAdvanced, nflAwayAdvanced, mlbHomeAdvanced, mlbAwayAdvanced, aflTips, aflStandings, aflH2H, aflHomeForm, aflAwayForm, nrlHomeForm, nrlAwayForm, aflHomeSeasonAvgs, aflAwaySeasonAvgs, nhlHomeAdvanced, nhlAwayAdvanced, aflHomePlayerStats, aflAwayPlayerStats, mlbGamePitchers, mlsHomeStats, mlsAwayStats, soccerHomeVenueRecord, soccerAwayVenueRecord, fbrefMatchStats, nrlStandings, nrlHomeSeasonStats, nrlAwaySeasonStats, nrlH2H, nbaStandings, nbaHomeSeasonStats, nbaAwaySeasonStats, nbaH2H, nbaHomeRecentForm, nbaAwayRecentForm] = await Promise.all([
+  const [oddsData, homeTeamInfo, awayTeamInfo, newsArticles, historicalMatchups, homeRoster, awayRoster, homeFormNews, awayFormNews, breakingNews, espnHomeTeamInfo, espnAwayTeamInfo, espnGameSummary, nflHomeStats, nflAwayStats, nflH2H, homeXGForm, awayXGForm, nbaHomeAdvanced, nbaAwayAdvanced, nflHomeAdvanced, nflAwayAdvanced, mlbHomeAdvanced, mlbAwayAdvanced, aflTips, aflStandings, aflH2H, aflHomeForm, aflAwayForm, nrlHomeForm, nrlAwayForm, aflHomeSeasonAvgs, aflAwaySeasonAvgs, nhlHomeAdvanced, nhlAwayAdvanced, aflHomePlayerStats, aflAwayPlayerStats, mlbGamePitchers, _unusedSoccerStats1, _unusedSoccerStats2, soccerHomeVenueRecord, soccerAwayVenueRecord, fbrefMatchStats, nrlStandings, nrlHomeSeasonStats, nrlAwaySeasonStats, nrlH2H, nbaStandings, nbaHomeSeasonStats, nbaAwaySeasonStats, nbaH2H, nbaHomeRecentForm, nbaAwayRecentForm] = await Promise.all([
     // Odds - only fetch for NBA/EPL (Odds API key needs renewal for other sports)
     (match.league === 'NBA' || match.league === 'EPL') 
       ? getOddsForMatch(match.league === 'NBA' ? 'basketball_nba' : 'soccer_epl', homeTeam.name, awayTeam.name) 
@@ -3166,15 +3145,9 @@ async function generatePredictionWithGroq(context: PredictionContext): Promise<P
     })() : Promise.resolve([]),
     // MLB: probable starters + season stats (ERA, WHIP, W-L, K)
     match.league === 'MLB' ? getMLBGamePitchers(homeTeam.name, awayTeam.name, match.startTime) : Promise.resolve(null),
-    // Soccer (all 5 leagues): ESPN-based xG proxy + possession + pressing stats
-    // MLS uses hardcoded ESPN IDs; EPL/La Liga/Bundesliga/UCL use dynamic ESPN team search.
-    // For EPL, this supplements Understat xG with possession%.
-    (match.league === 'EPL')
-      ? getSoccerTeamStats(homeTeam.name, match.league)
-      : Promise.resolve(null),
-    (match.league === 'EPL')
-      ? getSoccerTeamStats(awayTeam.name, match.league)
-      : Promise.resolve(null),
+    // (ESPN soccer-stats supplement removed — MLS/UCL deleted; EPL relies on Understat + FBref.)
+    Promise.resolve(null),
+    Promise.resolve(null),
     // Soccer home fortress: DB-sourced home W/D/L + avg goals
     (match.league === 'EPL')
       ? getTeamVenueRecord(homeTeam.id, match.league, 'home', 10)
@@ -4054,8 +4027,8 @@ CRITICAL INSTRUCTION: You MUST ONLY use data marked as "AVAILABLE" above.
       case 'NBA':
         return buildNBAAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nbaHomeAdvanced, nbaAwayAdvanced, nbaHomeBoxScore, nbaAwayBoxScore, nbaHomeScoreBias, nbaAwayScoreBias, homePattern, awayPattern, nbaStandings ?? [], nbaHomeSeasonStats ?? null, nbaAwaySeasonStats ?? null, nbaH2H ?? null, nbaHomeRecentForm ?? [], nbaAwayRecentForm ?? []);
       case 'EPL':
-        // EPL: Understat xG (primary) + ESPN possession/pressing (supplementary) + FBref npxG/PPDA + DB home fortress
-        return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, homeXGForm, awayXGForm, mlsHomeStats as SoccerTeamStats | null, mlsAwayStats as SoccerTeamStats | null, soccerHomeVenueRecord as TeamVenueRecord | null, soccerAwayVenueRecord as TeamVenueRecord | null, fbrefHome, fbrefAway);
+        // EPL: Understat xG (primary) + FBref npxG/PPDA + DB home fortress
+        return buildEPLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, homeXGForm, awayXGForm, soccerHomeVenueRecord as TeamVenueRecord | null, soccerAwayVenueRecord as TeamVenueRecord | null, fbrefHome, fbrefAway);
       case 'NFL':
         return buildNFLAnalyticsGuidance(analyticsResult, homeTeam, awayTeam, match, hasOdds, homeRanking, awayRanking, nflHomeAdvanced, nflAwayAdvanced);
       case 'MLB':

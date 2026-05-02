@@ -21,7 +21,7 @@ export async function seedDatabase() {
     { id: "ARS", name: "Arsenal", shortCode: "ARS", league: "EPL" },
     { id: "CHE", name: "Chelsea", shortCode: "CHE", league: "EPL" },
     { id: "MUN", name: "Manchester United", shortCode: "MUN", league: "EPL" },
-    { id: "TOT", name: "Tottenham", shortCode: "TOT", league: "EPL" },
+    { id: "TOT", name: "Tottenham Hotspur", shortCode: "TOT", league: "EPL" },
   ];
 
   for (const team of [...nbaTeams, ...eplTeams]) {

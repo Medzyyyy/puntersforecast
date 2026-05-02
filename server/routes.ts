@@ -9338,7 +9338,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         'Arsenal', 'Aston Villa', 'Bournemouth', 'Brentford', 'Brighton',
         'Chelsea', 'Crystal Palace', 'Everton', 'Fulham', 'Ipswich',
         'Leicester', 'Liverpool', 'Manchester City', 'Manchester United',
-        'Newcastle United', 'Nottingham Forest', 'Southampton', 'Tottenham',
+        'Newcastle United', 'Nottingham Forest', 'Southampton', 'Tottenham Hotspur',
         'West Ham United', 'Wolverhampton Wanderers',
       ];
 

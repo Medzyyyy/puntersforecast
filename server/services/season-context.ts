@@ -72,10 +72,6 @@ const ESPN_SUMMARY_BASE: Record<string, string> = {
   MLB: "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb",
   NHL: "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl",
   EPL: "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1",
-  LA_LIGA: "https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1",
-  BUNDESLIGA: "https://site.api.espn.com/apis/site/v2/sports/soccer/ger.1",
-  MLS: "https://site.api.espn.com/apis/site/v2/sports/soccer/usa.1",
-  UCL: "https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions",
 };
 
 const NEUTRAL_CONTEXT: SeasonContext = {
@@ -313,28 +309,8 @@ function detectViaDateHeuristic(match: Match): SeasonContext {
     return buildPlayoffContext("NRL", undefined, `date-heuristic: NRL Sept-Oct = finals`);
   }
 
-  // MLS Cup Playoffs: late October through early December.
-  if (league === "MLS" && (month === 9 || month === 10 || month === 11)) {
-    return buildPlayoffContext("MLS", undefined, `date-heuristic: MLS Oct-Dec = MLS Cup Playoffs`);
-  }
-
-  // UCL: group stage Sept-Dec, knockout rounds Feb-June. Knockout games are
-  // higher-stakes / lower-scoring on average; we treat them as cup-stage.
-  if (league === "UCL" && (month >= 1 && month <= 5)) {
-    return {
-      ...NEUTRAL_CONTEXT,
-      stage: "cup",
-      isPlayoff: true,
-      sigmaMultiplier: 0.92,
-      paceMultiplier: 0.95,
-      homeAdvBonus: 0.1,
-      llmContext: `SEASON CONTEXT: UEFA CHAMPIONS LEAGUE KNOCKOUT STAGE — two-legged tie or single elimination. Lower scoring on average than league play; managers favor cautious tactics; away goals and aggregate matter.`,
-      detectionNote: `date-heuristic: UCL Feb-June = knockout stage`,
-    };
-  }
-
-  // Other soccer leagues — no postseason (relegation/promotion instead).
-  if (["EPL", "LA_LIGA", "BUNDESLIGA", "SERIE_A", "LIGUE_1", "UCL"].includes(league)) {
+  // EPL — no postseason (relegation/promotion instead).
+  if (league === "EPL") {
     return { ...NEUTRAL_CONTEXT, stage: "regular", detectionNote: "soccer league: no postseason concept" };
   }
 
@@ -351,9 +327,8 @@ async function detectSeasonContextUncached(match: Match): Promise<SeasonContext>
       const afl = await detectAFLContext(match);
       if (afl) return afl;
     }
-    if (["EPL", "LA_LIGA", "BUNDESLIGA", "MLS", "UCL"].includes(match.league)) {
+    if (match.league === "EPL") {
       // Soccer: no clean stage API on the same surface as ESPN's seasontype.
-      // UCL knockout vs group could be detected but defaults are sensible.
       return detectViaDateHeuristic(match);
     }
     return detectViaDateHeuristic(match);
@@ -379,7 +354,7 @@ const detectSeasonContextMemoized = memoizee(detectSeasonContextUncached, {
  * memoizing a neutral fallback that exists only because we couldn't query.
  */
 export async function detectSeasonContext(match: Match): Promise<SeasonContext> {
-  if (!match.externalId && !["NRL", "MLS", "UCL"].includes(match.league)) {
+  if (!match.externalId && match.league !== "NRL") {
     return { ...NEUTRAL_CONTEXT, detectionNote: "skipped: no externalId" };
   }
   return detectSeasonContextMemoized(match);

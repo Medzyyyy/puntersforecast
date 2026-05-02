@@ -20,11 +20,6 @@ const LEAGUE_LABEL: Record<string, string> = {
   EPL: "EPL",
   AFL: "AFL",
   NRL: "NRL",
-  MLS: "MLS",
-  BUNDESLIGA: "Bundesliga",
-  LA_LIGA: "La Liga",
-  SERIE_A: "Serie A",
-  LIGUE_1: "Ligue 1",
 };
 
 function toneFor(pct: number): string {

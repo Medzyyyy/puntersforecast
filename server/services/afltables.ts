@@ -517,10 +517,19 @@ export async function getAFLGamePlayerStats(gameUrl: string): Promise<AFLGameSta
 
         const nameRaw = $(cells[1]).text().trim();
         if (!nameRaw || nameRaw.toLowerCase().startsWith('totals') || nameRaw.toLowerCase() === 'player') return;
+        // Reject pure-numeric or single-character cells — these occur when the
+        // afltables table layout shifts (e.g. cells[1] holding a jersey number
+        // instead of the player name) and would otherwise be persisted as
+        // junk player rows like "211" or "33".
+        if (/^\d+$/.test(nameRaw)) return;
+        if (nameRaw.length < 2) return;
 
         const name = nameRaw.includes(',')
           ? nameRaw.split(',').map(s => s.trim()).reverse().join(' ')
           : nameRaw;
+        // Final guard: even after Last,First reordering the result must still
+        // contain at least one alphabetic character.
+        if (!/[A-Za-z]/.test(name)) return;
 
         const getStat = (idx: number): number => {
           if (idx < 0 || idx >= cells.length) return 0;

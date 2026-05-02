@@ -381,7 +381,8 @@ const FBREF_NAME_MAP: Record<string, string> = {
   'Manchester Utd': 'Man United',
   'Manchester United': 'Man United',
   'Newcastle Utd': 'Newcastle',
-  'Tottenham': 'Spurs',
+  'Tottenham': 'Tottenham Hotspur',
+  'Spurs': 'Tottenham Hotspur',
   'Nott\'m Forest': 'Nottingham Forest',
   'Wolverhampton Wanderers': 'Wolves',
   // La Liga

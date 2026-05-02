@@ -1875,10 +1875,6 @@ export async function autoGradeMatch(matchId: string): Promise<void> {
       AFL: 100,        // 4 quarters
       NRL: 80,         // 2 halves + halftime
       EPL: 85,         // 90 min + injury, minus a small buffer
-      LA_LIGA: 85,
-      BUNDESLIGA: 85,
-      UCL: 85,
-      MLS: 85,
     };
     const minDuration = MIN_GAME_DURATION_MINUTES[match.league];
     if (minDuration) {

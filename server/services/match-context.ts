@@ -112,7 +112,7 @@ function buildRestSignals(
   // Sport-aware "normal" rest by league (median rest in regular schedule).
   const NORMAL_REST: Record<string, number> = {
     NBA: 2, NHL: 2, MLB: 1, NFL: 7,
-    EPL: 4, LA_LIGA: 4, BUNDESLIGA: 4, SERIE_A: 4, LIGUE_1: 4, MLS: 4, UCL: 4,
+    EPL: 4,
     AFL: 7, NRL: 6,
   };
   const normal = NORMAL_REST[league] ?? 3;
@@ -145,7 +145,7 @@ function buildRestSignals(
         team,
         description: `${name} on ${d} days rest (Thursday/short-week game). Historical short-week teams underperform vs rested opponents by ~1.5 pts.`,
       });
-    } else if (["EPL", "LA_LIGA", "BUNDESLIGA", "SERIE_A", "LIGUE_1", "MLS", "UCL"].includes(league) && d <= 2) {
+    } else if (league === "EPL" && d <= 2) {
       signals.push({
         kind: "rest",
         severity: d <= 1 ? "high" : "medium",
@@ -250,7 +250,7 @@ async function buildTravelSignal(
 
 function buildWeatherSignal(match: Match): MatchContextSignal | null {
   // Only outdoor sports care about weather; dome games are weather-neutral.
-  const outdoor = ["NFL", "MLB", "EPL", "LA_LIGA", "BUNDESLIGA", "SERIE_A", "LIGUE_1", "MLS", "AFL", "NRL", "UCL"];
+  const outdoor = ["NFL", "MLB", "EPL", "AFL", "NRL"];
   if (!outdoor.includes(match.league)) return null;
   if (match.isDomeGame === true) return null;
 
@@ -464,7 +464,7 @@ function buildDatePeriodSignals(match: Match): MatchContextSignal[] {
   }
 
   // International break return — soccer (FIFA windows: early Sept, mid-Oct, mid-Nov, late Mar, early June)
-  if (["EPL", "LA_LIGA", "BUNDESLIGA", "SERIE_A", "LIGUE_1"].includes(league)) {
+  if (league === "EPL") {
     const fifaWindows = [
       { month: 8, dayMin: 8, dayMax: 16 },   // Sept
       { month: 9, dayMin: 15, dayMax: 22 },  // Oct

@@ -37,10 +37,6 @@ const ACCURACY_THRESHOLD: Record<string, number> = {
   NFL: 10,        // ±10 pts
   AFL: 15,        // ±15 pts
   NHL: 2,         // ±2 goals
-  LA_LIGA: 1,     // ±1 goal (same as EPL)
-  BUNDESLIGA: 1,  // ±1 goal
-  UCL: 1,         // ±1 goal
-  MLS: 1,         // ±1 goal
 };
 
 // MLB park factors (run scoring multiplier vs league average = 1.0)

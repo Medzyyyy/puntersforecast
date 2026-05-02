@@ -7,8 +7,7 @@ import { eq, and, gte, lte, sql, isNull } from "drizzle-orm";
 import { notifyMatchStart, notifyLineupChange, notifyPremiumOddsReady } from "./notifications";
 import { getInjuriesForTeam } from "./services/espn-injuries";
 import type { InjuryReport } from "./services/espn-injuries";
-import { syncNBAMatches, syncEPLMatches, syncNFLMatches, syncMLBMatches, syncAFLMatches, syncNHLMatches, syncNRLMatches, syncSoccerLeague, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
-import { SOCCER_ESPN_SLUGS } from "./config/premium-leagues";
+import { syncNBAMatches, syncEPLMatches, syncNFLMatches, syncMLBMatches, syncAFLMatches, syncNHLMatches, syncNRLMatches, updateLiveScores, fetchNBAPlayByPlay, fetchEPLPlayByPlay } from "./sports-api";
 import { batchGeneratePredictions } from "./prediction-engine";
 import type { InsertMatch, InsertPrediction, InsertDailyGold } from "@shared/schema";
 import { computeDailyMetrics } from "./services/ml/metrics";
@@ -136,9 +135,6 @@ export async function hourlyPredictionGeneration() {
     // Premium leagues
     await syncNHLMatches(datesToSync);
     await syncNRLMatches(datesToSync);
-    for (const [leagueCode, espnSlug] of Object.entries(SOCCER_ESPN_SLUGS)) {
-      await syncSoccerLeague(espnSlug, leagueCode, datesToSync);
-    }
 
     // Find scheduled games within prediction window
     // Different windows per sport: NFL/AFL get extended windows (weekly schedule), NRL gets 72h, others get 36h
