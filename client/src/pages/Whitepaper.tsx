@@ -134,8 +134,8 @@ export default function Whitepaper() {
 
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
-              <Badge variant="outline" className="font-mono text-xs">Technical Whitepaper v2.1</Badge>
-              <Badge variant="outline" className="font-mono text-xs">April 2026</Badge>
+              <Badge variant="outline" className="font-mono text-xs">Technical Whitepaper v2.2</Badge>
+              <Badge variant="outline" className="font-mono text-xs">May 2026</Badge>
             </div>
             <h1 className="text-4xl font-mono font-bold tracking-tight">PuntersForecast</h1>
             <p className="text-lg font-mono text-muted-foreground">
@@ -411,6 +411,16 @@ export default function Whitepaper() {
                   title: "News & Contextual Intelligence",
                   body: "Real-time news search integration for breaking lineup changes, travel disruptions, and off-field factors. This context is fed to the LLM rationale generator.",
                 },
+                {
+                  badge: { label: "VERIFIED", color: "bg-amber-500/10 text-amber-600 dark:text-amber-400" },
+                  title: "Verified Player Pool",
+                  body: "Box-score-confirmed rosters are pulled from per-league player game logs (NBA, NFL, MLB, NHL, AFL, NRL) and injected into every prediction prompt. The model is constrained to reason only about players who have actually appeared for the team in the recent past — eliminating cross-team player hallucinations entirely. NHL and MLB run an idempotent backfill on every deployment so the pool is populated immediately, not eventually.",
+                },
+                {
+                  badge: { label: "TELEMETRY", color: "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400" },
+                  title: "Ingestion Observability",
+                  body: "Every external data feed records each run to an internal ingestion-runs table — source, status, row count, duration, error message. An admin-only health dashboard surfaces last-24h success rate per source with green/amber/red status, so a silently-broken feed is visible within minutes instead of weeks.",
+                },
               ].map(({ badge, title, body }, i) => (
                 <div key={i} className="flex gap-4 p-4 rounded-md border bg-card">
                   <div className="shrink-0 pt-0.5">
@@ -637,18 +647,29 @@ export default function Whitepaper() {
               />
               <RoadmapItem
                 phase="Stage 3 — Now"
-                title="API Expansion & Multi-Sport Data Depth"
+                title="Data Depth, Verified Rosters & Observability"
                 active
                 items={[
-                  "Expand live data pipeline beyond NBA to EPL, AFL, and NRL",
+                  "Verified Player Pool grounding for every league with box-score data (NBA, NFL, MLB, NHL, AFL, NRL) — eliminates cross-team player hallucinations",
+                  "Idempotent NHL & MLB player-stat backfill on every deployment, plus nightly top-up cron",
+                  "Ingestion observability layer: per-feed success rate, last-error, and 24h health dashboard for staff",
                   "Webhook support for real-time prediction and result delivery",
-                  "Value-bet odds feed: integrate external odds providers",
                   "Player prop API endpoints with pattern signal detail",
                   "API tiers for media, fantasy, and institutional customers",
                 ]}
               />
               <RoadmapItem
-                phase="Stage 4 — 2027"
+                phase="Stage 4 — Next"
+                title="Cross-Sport Market Coverage & Late-Binding Lineups"
+                items={[
+                  "Spreads/totals + line-movement snapshots for all 7 leagues (currently moneyline-only outside NBA/EPL)",
+                  "T-45min confirmed-lineup feeds with single-shot prediction refresh on lineup divergence",
+                  "Per-sport referee / umpire bias features (home foul rate, strike-zone size, card frequency)",
+                  "Static venue feature table wired into ML feature extraction (altitude, surface, dome, dimensions)",
+                ]}
+              />
+              <RoadmapItem
+                phase="Stage 5 — 2027"
                 title="Partnerships & Global Expansion"
                 items={[
                   "Additional leagues and global rugby/cricket coverage",
@@ -736,7 +757,7 @@ export default function Whitepaper() {
           <Separator />
 
           <div className="text-center py-8 space-y-2">
-            <p className="font-mono text-sm text-muted-foreground">PuntersForecast Whitepaper v2.1 — April 2026</p>
+            <p className="font-mono text-sm text-muted-foreground">PuntersForecast Whitepaper v2.2 — May 2026</p>
             <p className="font-mono text-xs text-muted-foreground">
               For inquiries, visit{" "}
               <a href="https://www.puntersforecast.com" className="underline hover:text-foreground transition-colors">
