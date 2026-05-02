@@ -397,6 +397,27 @@ export default function Admin() {
     enabled: currentUserIsAdmin && activeAdminTab === 'api',
   });
 
+  const { data: ingestionHealth, refetch: refetchIngestionHealth } = useQuery<{
+    summary: { totalRuns: number; totalFailures: number; sourcesTracked: number; windowHours: number };
+    sources: Array<{
+      source: string;
+      total: number;
+      successCount: number;
+      failureCount: number;
+      successRate: number | null;
+      lastSuccessAt: string | null;
+      lastFailureAt: string | null;
+      lastErrorMessage: string | null;
+      avgDurationMs: number | null;
+      totalRowsOut: number | null;
+    }>;
+    generatedAt: string;
+  }>({
+    queryKey: ['/api/admin/ingestion-health'],
+    enabled: (currentUserIsAdmin || currentUserIsAnalyst) && activeAdminTab === 'api',
+    refetchInterval: 60000,
+  });
+
   const createKeyMutation = useMutation({
     mutationFn: async ({ key, tier }: { key: string; tier: 'free' | 'pro' }) => {
       const res = await apiRequest('POST', '/api/admin/v1/keys', { key, tier });
@@ -2945,6 +2966,110 @@ export default function Admin() {
               </div>
             </div>
           )}
+
+          {/* Section: Ingestion Health (last 24h) */}
+          <div className="mt-6">
+            <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+              <div className="flex items-center gap-2">
+                <Activity className="w-3 h-3 text-muted-foreground" />
+                <span className="font-mono text-[10px] tracking-widest text-muted-foreground">INGESTION HEALTH (LAST 24H)</span>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                className="font-mono text-xs"
+                onClick={() => refetchIngestionHealth()}
+                data-testid="button-refresh-ingestion-health"
+              >
+                <RefreshCw className="w-3 h-3 mr-1" />
+                Refresh
+              </Button>
+            </div>
+
+            {ingestionHealth ? (
+              <>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
+                  <div className="border border-border p-4">
+                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">SOURCES TRACKED</div>
+                    <div className="text-2xl font-mono font-bold" data-testid="text-ingestion-sources">
+                      {ingestionHealth.summary.sourcesTracked}
+                    </div>
+                  </div>
+                  <div className="border border-border p-4">
+                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">TOTAL RUNS</div>
+                    <div className="text-2xl font-mono font-bold" data-testid="text-ingestion-total">
+                      {ingestionHealth.summary.totalRuns}
+                    </div>
+                  </div>
+                  <div className="border border-border p-4">
+                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">FAILURES</div>
+                    <div className={`text-2xl font-mono font-bold ${ingestionHealth.summary.totalFailures > 0 ? 'text-destructive' : ''}`} data-testid="text-ingestion-failures">
+                      {ingestionHealth.summary.totalFailures}
+                    </div>
+                  </div>
+                  <div className="border border-border p-4">
+                    <div className="font-mono text-[10px] tracking-widest text-muted-foreground mb-1">UPDATED</div>
+                    <div className="font-mono text-xs" data-testid="text-ingestion-generated-at">
+                      {new Date(ingestionHealth.generatedAt).toLocaleTimeString()}
+                    </div>
+                  </div>
+                </div>
+
+                {ingestionHealth.sources.length === 0 ? (
+                  <div className="border border-border p-4 font-mono text-xs text-muted-foreground" data-testid="text-ingestion-empty">
+                    No ingestion runs recorded in the last 24h. Sources opt in via <code>recordIngestionRun</code> or <code>wrapServiceCall(..., {`{ recordRun }`})</code>.
+                  </div>
+                ) : (
+                  <div className="border border-border overflow-x-auto">
+                    <table className="w-full font-mono text-xs">
+                      <thead className="bg-muted/40">
+                        <tr className="text-left">
+                          <th className="px-3 py-2">SOURCE</th>
+                          <th className="px-3 py-2 text-right">RUNS</th>
+                          <th className="px-3 py-2 text-right">SUCCESS%</th>
+                          <th className="px-3 py-2 text-right">FAILS</th>
+                          <th className="px-3 py-2 text-right">ROWS OUT</th>
+                          <th className="px-3 py-2 text-right">AVG MS</th>
+                          <th className="px-3 py-2">LAST SUCCESS</th>
+                          <th className="px-3 py-2">LAST FAILURE</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {ingestionHealth.sources.map((s) => {
+                          const fmt = (iso: string | null) =>
+                            iso ? new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+                          const rateClass =
+                            s.successRate == null ? '' :
+                            s.successRate >= 95 ? 'text-green-500' :
+                            s.successRate >= 80 ? 'text-amber-500' : 'text-destructive';
+                          return (
+                            <tr key={s.source} data-testid={`row-ingestion-${s.source}`}>
+                              <td className="px-3 py-1.5 font-semibold">{s.source}</td>
+                              <td className="px-3 py-1.5 text-right">{s.total}</td>
+                              <td className={`px-3 py-1.5 text-right font-bold ${rateClass}`} data-testid={`text-ingestion-rate-${s.source}`}>
+                                {s.successRate == null ? '—' : `${s.successRate}%`}
+                              </td>
+                              <td className={`px-3 py-1.5 text-right ${s.failureCount > 0 ? 'text-destructive' : ''}`}>{s.failureCount}</td>
+                              <td className="px-3 py-1.5 text-right">{s.totalRowsOut ?? '—'}</td>
+                              <td className="px-3 py-1.5 text-right">{s.avgDurationMs ?? '—'}</td>
+                              <td className="px-3 py-1.5 text-muted-foreground">{fmt(s.lastSuccessAt)}</td>
+                              <td className="px-3 py-1.5 text-destructive" title={s.lastErrorMessage ?? undefined}>
+                                {fmt(s.lastFailureAt)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="border border-border p-4 font-mono text-xs text-muted-foreground" data-testid="text-ingestion-loading">
+                Loading ingestion health...
+              </div>
+            )}
+          </div>
 
         </>}
 

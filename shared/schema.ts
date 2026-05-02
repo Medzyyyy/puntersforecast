@@ -2100,6 +2100,31 @@ export type ApiKey = typeof apiKeys.$inferSelect;
 export type InsertApiKey = typeof apiKeys.$inferInsert;
 export const insertApiKeySchema = createInsertSchema(apiKeys).omit({ id: true, createdAt: true });
 
+// ── Ingestion Runs — observability for external API/data fetches ──────────────
+// Each row = one ingestion attempt against an external source (Odds-API, ESPN,
+// NHL stats, NRL feed, nightly backfills, etc). Powers the admin Ingestion
+// Health panel (last-24h success rate, failure cadence, last_success_at).
+// Insert is fire-and-forget — failures here are silently swallowed so a logging
+// hiccup never breaks the actual ingestion pipeline.
+export const ingestionRuns = pgTable("ingestion_runs", {
+  id: serial("id").primaryKey(),
+  source: varchar("source", { length: 80 }).notNull(),         // e.g. "odds-api:moneyline", "nightly-backfill:NHL"
+  league: varchar("league", { length: 20 }),                   // optional — e.g. "NHL", "NBA"
+  status: varchar("status", { length: 20 }).notNull(),         // "success" | "failure"
+  rowsIn: integer("rows_in"),                                  // count returned from source (raw)
+  rowsOut: integer("rows_out"),                                // count actually persisted
+  durationMs: integer("duration_ms"),
+  errorMessage: text("error_message"),
+  startedAt: timestamp("started_at").defaultNow().notNull(),
+  finishedAt: timestamp("finished_at").defaultNow().notNull(),
+}, (table) => [
+  index("idx_ingestion_runs_source_started").on(table.source, table.startedAt),
+  index("idx_ingestion_runs_started").on(table.startedAt),
+]);
+
+export type IngestionRun = typeof ingestionRuns.$inferSelect;
+export type InsertIngestionRun = typeof ingestionRuns.$inferInsert;
+
 // ── Odds Log — records every fresh odds fetch from ESPN/Odds-API after cache miss ──
 // Used for transparency ("Odds as of …") and future backtesting signal quality audits.
 export const oddsLog = pgTable("odds_log", {

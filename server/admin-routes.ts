@@ -4,7 +4,7 @@ import { storage } from "./storage";
 import { sanitizeUser, sanitizeAdminUser } from "./utils/sanitize";
 import { z } from "zod";
 import { db } from "./db";
-import { messages, matches, users, adminActionLog, socialPosts, communityPosts, picks, contentReports, threads, threadParticipants, teams, grading, predictions, spreadPredictions } from "@shared/schema";
+import { messages, matches, users, adminActionLog, socialPosts, communityPosts, picks, contentReports, threads, threadParticipants, teams, grading, predictions, spreadPredictions, ingestionRuns } from "@shared/schema";
 import { eq, isNotNull, desc, sql, and, gte, lte, lt, isNull, inArray } from "drizzle-orm";
 import crypto from "crypto";
 import { API_KEY_STORE, createApiKey, revokeApiKey, updateApiKeyTier, updateApiKeyAllowedSports, resetApiKeyUsage, getApiKeyStore } from "./v1/middleware/apiKey";
@@ -2298,6 +2298,64 @@ function registerV1AdminRoutes(app: Express) {
       res.json(getAllSports().map(s => ({ slug: s.slug, name: s.name, active: s.active, id: s.id })));
     } catch (err) {
       res.status(500).json({ error: "Failed to fetch sports" });
+    }
+  });
+
+  // ─── Ingestion Health ────────────────────────────────────────────────────
+  /**
+   * GET /api/admin/ingestion-health — last-24h summary of every external data
+   * source we record into ingestion_runs. Powers the "Ingestion Health"
+   * panel on the admin page so analysts can spot broken feeds at a glance.
+   */
+  app.get("/api/admin/ingestion-health", isAuthenticated, requireAdmin, async (_req, res) => {
+    try {
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const rows = await db
+        .select({
+          source: ingestionRuns.source,
+          total: sql<number>`count(*)::int`,
+          successCount: sql<number>`count(*) filter (where ${ingestionRuns.status} = 'success')::int`,
+          failureCount: sql<number>`count(*) filter (where ${ingestionRuns.status} = 'failure')::int`,
+          lastSuccessAt: sql<Date | null>`max(${ingestionRuns.startedAt}) filter (where ${ingestionRuns.status} = 'success')`,
+          lastFailureAt: sql<Date | null>`max(${ingestionRuns.startedAt}) filter (where ${ingestionRuns.status} = 'failure')`,
+          lastErrorMessage: sql<string | null>`(array_agg(${ingestionRuns.errorMessage} order by ${ingestionRuns.startedAt} desc) filter (where ${ingestionRuns.status} = 'failure'))[1]`,
+          avgDurationMs: sql<number | null>`avg(${ingestionRuns.durationMs})::int`,
+          totalRowsOut: sql<number | null>`sum(${ingestionRuns.rowsOut})::int`,
+        })
+        .from(ingestionRuns)
+        .where(gte(ingestionRuns.startedAt, since))
+        .groupBy(ingestionRuns.source)
+        .orderBy(ingestionRuns.source);
+
+      const sources = rows.map(r => {
+        const total = Number(r.total ?? 0);
+        const successCount = Number(r.successCount ?? 0);
+        const successRate = total > 0 ? Math.round((successCount / total) * 1000) / 10 : null;
+        return {
+          source: r.source,
+          total,
+          successCount,
+          failureCount: Number(r.failureCount ?? 0),
+          successRate,
+          lastSuccessAt: r.lastSuccessAt ? new Date(r.lastSuccessAt as any).toISOString() : null,
+          lastFailureAt: r.lastFailureAt ? new Date(r.lastFailureAt as any).toISOString() : null,
+          lastErrorMessage: r.lastErrorMessage ?? null,
+          avgDurationMs: r.avgDurationMs == null ? null : Number(r.avgDurationMs),
+          totalRowsOut: r.totalRowsOut == null ? null : Number(r.totalRowsOut),
+        };
+      });
+
+      const summary = {
+        totalRuns: sources.reduce((s, r) => s + r.total, 0),
+        totalFailures: sources.reduce((s, r) => s + r.failureCount, 0),
+        sourcesTracked: sources.length,
+        windowHours: 24,
+      };
+
+      res.json({ summary, sources, generatedAt: new Date().toISOString() });
+    } catch (err) {
+      console.error("[admin] /ingestion-health failed:", err);
+      res.status(500).json({ error: "Failed to fetch ingestion health" });
     }
   });
 

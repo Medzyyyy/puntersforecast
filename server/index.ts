@@ -494,6 +494,58 @@ app.use((req, res, next) => {
         const message = err instanceof Error ? err.message : String(err);
         log(`[NRL BACKFILL] Auto-backfill error: ${message}`);
       });
+
+      // Step 4: Auto-run NHL + MLB player stats backfill on every startup.
+      // Same idempotent pattern as NRL — skips matches already covered.
+      // The verifiedPlayerPool for NHL/MLB depends on these rows, so missing
+      // backfills here are the root cause of "wrong-team player" hallucinations
+      // in NHL prompts. 200 covers a full NHL/MLB regular season in one pass.
+      const { backfillNHLPlayerStats, backfillMLBPlayerStats } = await import('./services/player-stats-backfill');
+      const { recordIngestionRun } = await import('./utils/serviceWrapper');
+      log(`[NHL BACKFILL] Starting automatic NHL player stats backfill on deployment...`);
+      const nhlStart = Date.now();
+      backfillNHLPlayerStats(200, false).then(result => {
+        log(`[NHL BACKFILL] Auto-backfill complete: ${result.successful} added, ${result.skipped} skipped, ${result.failed} failed`);
+        return recordIngestionRun({
+          source: "startup-backfill:NHL",
+          league: "NHL",
+          status: "success",
+          rowsOut: result.successful,
+          durationMs: Date.now() - nhlStart,
+        });
+      }).catch(err => {
+        const message = err instanceof Error ? err.message : String(err);
+        log(`[NHL BACKFILL] Auto-backfill error: ${message}`);
+        return recordIngestionRun({
+          source: "startup-backfill:NHL",
+          league: "NHL",
+          status: "failure",
+          error: err,
+          durationMs: Date.now() - nhlStart,
+        });
+      });
+      log(`[MLB BACKFILL] Starting automatic MLB player stats backfill on deployment...`);
+      const mlbStart = Date.now();
+      backfillMLBPlayerStats(200, false).then(result => {
+        log(`[MLB BACKFILL] Auto-backfill complete: ${result.successful} added, ${result.skipped} skipped, ${result.failed} failed`);
+        return recordIngestionRun({
+          source: "startup-backfill:MLB",
+          league: "MLB",
+          status: "success",
+          rowsOut: result.successful,
+          durationMs: Date.now() - mlbStart,
+        });
+      }).catch(err => {
+        const message = err instanceof Error ? err.message : String(err);
+        log(`[MLB BACKFILL] Auto-backfill error: ${message}`);
+        return recordIngestionRun({
+          source: "startup-backfill:MLB",
+          league: "MLB",
+          status: "failure",
+          error: err,
+          durationMs: Date.now() - mlbStart,
+        });
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       log(`[BACKFILL] Startup check failed: ${message}`);

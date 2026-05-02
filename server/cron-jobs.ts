@@ -2031,17 +2031,55 @@ export async function nightlyDataSync(): Promise<void> {
   } catch (err) {
     console.error("[NIGHTLY-DATA-SYNC] AFL stats backfill failed:", err);
   }
-  try {
-    console.log("[NIGHTLY-DATA-SYNC] Step 1/4f: MLB player-stats backfill (30 most recent games)");
-    await backfillMLBPlayerStats(30);
-  } catch (err) {
-    console.error("[NIGHTLY-DATA-SYNC] MLB stats backfill failed:", err);
+  {
+    const start = Date.now();
+    try {
+      console.log("[NIGHTLY-DATA-SYNC] Step 1/4f: MLB player-stats backfill (30 most recent games)");
+      const result = await backfillMLBPlayerStats(30);
+      const { recordIngestionRun } = await import("./utils/serviceWrapper");
+      await recordIngestionRun({
+        source: "nightly-backfill:MLB",
+        league: "MLB",
+        status: "success",
+        rowsOut: (result as any)?.successful ?? null,
+        durationMs: Date.now() - start,
+      });
+    } catch (err) {
+      console.error("[NIGHTLY-DATA-SYNC] MLB stats backfill failed:", err);
+      const { recordIngestionRun } = await import("./utils/serviceWrapper");
+      await recordIngestionRun({
+        source: "nightly-backfill:MLB",
+        league: "MLB",
+        status: "failure",
+        error: err,
+        durationMs: Date.now() - start,
+      });
+    }
   }
-  try {
-    console.log("[NIGHTLY-DATA-SYNC] Step 1/4g: NHL player-stats backfill (30 most recent games)");
-    await backfillNHLPlayerStats(30);
-  } catch (err) {
-    console.error("[NIGHTLY-DATA-SYNC] NHL stats backfill failed:", err);
+  {
+    const start = Date.now();
+    try {
+      console.log("[NIGHTLY-DATA-SYNC] Step 1/4g: NHL player-stats backfill (30 most recent games)");
+      const result = await backfillNHLPlayerStats(30);
+      const { recordIngestionRun } = await import("./utils/serviceWrapper");
+      await recordIngestionRun({
+        source: "nightly-backfill:NHL",
+        league: "NHL",
+        status: "success",
+        rowsOut: (result as any)?.successful ?? null,
+        durationMs: Date.now() - start,
+      });
+    } catch (err) {
+      console.error("[NIGHTLY-DATA-SYNC] NHL stats backfill failed:", err);
+      const { recordIngestionRun } = await import("./utils/serviceWrapper");
+      await recordIngestionRun({
+        source: "nightly-backfill:NHL",
+        league: "NHL",
+        status: "failure",
+        error: err,
+        durationMs: Date.now() - start,
+      });
+    }
   }
 
   // 2 + 3) Rosters and injuries
