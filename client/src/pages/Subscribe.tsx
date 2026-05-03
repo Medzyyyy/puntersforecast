@@ -9,17 +9,21 @@ import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthModal } from "@/contexts/AuthModalContext";
 
+type Plan = "monthly" | "annual";
+
 export default function Subscribe() {
   const { user, isPremium } = useAuth();
   const [isCreatingSubscription, setIsCreatingSubscription] = useState(false);
   const [isOpeningPortal, setIsOpeningPortal] = useState(false);
+  const [plan, setPlan] = useState<Plan>("monthly");
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { showLoginModal } = useAuthModal();
 
   // Subscribe → redirect to Stripe-hosted Checkout. Cancellation comes back to /subscribe;
   // success comes back to /subscribe/success and the webhook flips premium state.
-  const handleSubscribeClick = async () => {
+  // `promo === 'intro'` attaches the 50%-off-first-payment coupon server-side.
+  const handleSubscribeClick = async (promo?: "intro") => {
     if (!user) {
       toast({
         title: "Login Required",
@@ -32,7 +36,7 @@ export default function Subscribe() {
 
     setIsCreatingSubscription(true);
     try {
-      const res = await apiRequest("POST", "/api/subscribe/checkout");
+      const res = await apiRequest("POST", "/api/subscribe/checkout", { plan, promo });
       const data = await res.json();
 
       if (data.url) {
@@ -250,11 +254,34 @@ export default function Subscribe() {
             <Sparkles className="w-7 h-7 text-yellow-500" />
             UNLOCK THE DATA CENTRE
           </h1>
-          <p className="text-xl font-mono font-bold">
-            $9.99<span className="text-muted-foreground">/month</span>
-          </p>
           <p className="text-sm font-mono text-muted-foreground max-w-2xl mx-auto">
             Full access to the model dashboards, calibration deep dives, and forecast archive that power the analytics data centre
+          </p>
+
+          {/* Plan toggle */}
+          <div className="flex items-center justify-center gap-2 pt-2">
+            <Button
+              variant={plan === "monthly" ? "default" : "outline"}
+              className="font-mono"
+              data-testid="button-plan-monthly"
+              onClick={() => setPlan("monthly")}
+            >
+              MONTHLY · $9.99/MO
+            </Button>
+            <Button
+              variant={plan === "annual" ? "default" : "outline"}
+              className="font-mono"
+              data-testid="button-plan-annual"
+              onClick={() => setPlan("annual")}
+            >
+              ANNUAL · $79/YR
+              <span className="ml-2 text-xs px-1.5 py-0.5 border border-current">SAVE 34%</span>
+            </Button>
+          </div>
+          <p className="text-xs font-mono text-muted-foreground" data-testid="text-plan-summary">
+            {plan === "annual"
+              ? "Billed once a year — works out to $6.58/month."
+              : "Billed monthly. Cancel anytime."}
           </p>
         </div>
 
@@ -341,7 +368,7 @@ export default function Subscribe() {
           </CardContent>
           <CardFooter className="flex flex-col gap-3 pt-4">
             <Button
-              onClick={handleSubscribeClick}
+              onClick={() => handleSubscribeClick()}
               disabled={isCreatingSubscription}
               className="w-full font-mono bg-yellow-500 text-black border border-yellow-600"
               data-testid="button-proceed-to-payment"
@@ -354,12 +381,21 @@ export default function Subscribe() {
               ) : (
                 <>
                   <Sparkles className="w-4 h-4 mr-2" />
-                  SUBSCRIBE NOW - $9.99/MO
+                  SUBSCRIBE NOW · {plan === "annual" ? "$79/YR" : "$9.99/MO"}
                 </>
               )}
             </Button>
+            <Button
+              variant="outline"
+              onClick={() => handleSubscribeClick("intro")}
+              disabled={isCreatingSubscription}
+              className="w-full font-mono"
+              data-testid="button-intro-discount"
+            >
+              TRY {plan === "annual" ? "FIRST YEAR" : "FIRST MONTH"} 50% OFF
+            </Button>
             <p className="text-xs text-muted-foreground font-mono text-center">
-              Cancel anytime • Secure payment by Stripe
+              Cancel anytime • Secure payment by Stripe • Promo code field available at checkout
             </p>
             <Link href="/" className="w-full">
               <Button variant="ghost" className="font-mono w-full" data-testid="button-back-home">

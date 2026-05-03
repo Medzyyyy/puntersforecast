@@ -12304,20 +12304,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
         await storage.updateStripeCustomerId(userId, customerId);
       }
 
+      // Plan selection: 'monthly' (default) or 'annual'. Body is optional for
+      // backward compatibility with the existing button-only Subscribe page.
+      const planRaw = String((req.body?.plan ?? 'monthly')).toLowerCase();
+      const isAnnual = planRaw === 'annual' || planRaw === 'yearly';
+      const priceId = isAnnual ? PRO_RESEARCHER_ANNUAL_PRICE_ID : PRO_RESEARCHER_PRICE_ID;
+      const priceLabel = isAnnual ? '$79/yr' : '$9.99/mo';
+
+      // Optional intro discount: { promo: 'intro' } applies the 50%-off-first-payment
+      // coupon. We use an explicit allow-list (not raw coupon ids from the client)
+      // so the client cannot inject arbitrary discounts.
+      const promoRaw = String((req.body?.promo ?? '')).toLowerCase();
+      const discounts = promoRaw === 'intro'
+        ? [{ coupon: PRO_RESEARCHER_INTRO_COUPON_ID }]
+        : undefined;
+
       const session = await stripe.checkout.sessions.create({
         customer: customerId,
         mode: 'subscription',
-        line_items: [{ price: PRO_RESEARCHER_PRICE_ID, quantity: 1 }],
+        line_items: [{ price: priceId, quantity: 1 }],
         // `kind: 'consumer'` is what the webhook uses to route this through the
         // consumer (users table) flow rather than the developer (apiKeys table) flow.
         metadata: {
           userId,
           kind: 'consumer',
           tier: 'pro_researcher',
-          priceLabel: '$9.99/mo',
+          cadence: isAnnual ? 'annual' : 'monthly',
+          priceLabel,
           planLabel: 'Pro Researcher',
         },
         payment_method_collection: 'always',
+        // Allow users to type any active Stripe promotion code at checkout
+        // (in addition to the server-attached intro discount above).
+        // Mutually exclusive with `discounts`, so only set it when no discount
+        // is being attached server-side.
+        ...(discounts ? { discounts } : { allow_promotion_codes: true }),
         success_url: `${origin}/subscribe/success`,
         cancel_url: `${origin}/subscribe`,
       });
@@ -12617,15 +12638,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
 // write to users.stripeSubscriptionId, so the price-id gate is what keeps the two
 // flows from clobbering each other's premium state).
 export const PRO_RESEARCHER_PRICE_ID = 'price_1TSOVZFTkjcuVDFkVhj92NaO';
+// Annual Pro Researcher: $79/yr (≈ $6.58/mo, 34% off the monthly cadence).
+// Created on the same Stripe product as the monthly price, so cancellation /
+// portal flows are identical. Webhook routing now gates on whether the event's
+// price id is in PRO_RESEARCHER_PRICE_IDS.
+export const PRO_RESEARCHER_ANNUAL_PRICE_ID = 'price_1TT3LhFTkjcuVDFkBpNVVJgb';
+export const PRO_RESEARCHER_PRICE_IDS = new Set<string>([
+  PRO_RESEARCHER_PRICE_ID,
+  PRO_RESEARCHER_ANNUAL_PRICE_ID,
+]);
+// First-payment 50% off coupon (one-time discount, applied to either monthly or annual).
+// Attached to checkout when the client posts { promo: 'intro' }.
+export const PRO_RESEARCHER_INTRO_COUPON_ID = 'YXqIDXl2';
 
 // Exported Stripe developer webhook handler — called from index.ts which registers it
 // with express.raw() BEFORE global express.json() so the raw body is preserved.
 // Despite the name, this handler now routes BOTH consumer and developer subscription
 // events. Routing rules:
 //   • checkout.session.completed → metadata.kind === 'consumer' picks the consumer branch
-//   • customer.subscription.updated/deleted → subscription.items[0].price.id matching
-//     PRO_RESEARCHER_PRICE_ID picks the consumer branch; everything else falls through
-//     to the developer (api-key-based) branch.
+//   • customer.subscription.updated/deleted → subscription.items[0].price.id ∈
+//     PRO_RESEARCHER_PRICE_IDS (monthly OR annual) picks the consumer branch;
+//     everything else falls through to the developer (api-key-based) branch.
 export async function handleStripeDeveloperWebhook(req: any, res: any): Promise<void> {
   try {
     if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET) {
@@ -12760,7 +12793,7 @@ export async function handleStripeDeveloperWebhook(req: any, res: any): Promise<
       // developer flows write to users.stripeSubscriptionId, so a developer-sub event
       // could otherwise trip this branch and clobber consumer premium state.
       const subPriceId: string | undefined = sub.items?.data?.[0]?.price?.id;
-      const isConsumerSub = subPriceId === PRO_RESEARCHER_PRICE_ID;
+      const isConsumerSub = !!subPriceId && PRO_RESEARCHER_PRICE_IDS.has(subPriceId);
 
       if (isConsumerSub && customerId) {
         try {
@@ -12861,7 +12894,7 @@ export async function handleStripeDeveloperWebhook(req: any, res: any): Promise<
       // Same price-id gate as subscription.updated above — never trust
       // user.stripeSubscriptionId alone, since the developer flow writes there too.
       const subPriceId: string | undefined = sub.items?.data?.[0]?.price?.id;
-      const isConsumerSub = subPriceId === PRO_RESEARCHER_PRICE_ID;
+      const isConsumerSub = !!subPriceId && PRO_RESEARCHER_PRICE_IDS.has(subPriceId);
 
       if (isConsumerSub && customerId) {
         try {
