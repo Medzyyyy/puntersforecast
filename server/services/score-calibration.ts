@@ -15,7 +15,7 @@
 
 // League-specific standard deviation of final-score margins. Empirical values
 // from regular-season historical data. NBA spreads have a sigma of ~12; low-
-// scoring leagues (MLB, EPL, NHL, MLS) sit much smaller.
+// scoring leagues (MLB, EPL, NHL) sit much smaller.
 const SPORT_MARGIN_SIGMA: Record<string, number> = {
   NBA: 12.0,
   WNBA: 11.0,

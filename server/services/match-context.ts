@@ -150,7 +150,7 @@ function buildRestSignals(
         kind: "rest",
         severity: d <= 1 ? "high" : "medium",
         team,
-        description: `${name} on ${d} day${d === 1 ? "" : "s"} rest (fixture congestion — likely UCL midweek or cup-tie turnaround). Expect rotation; starters may be rested.`,
+        description: `${name} on ${d} day${d === 1 ? "" : "s"} rest (midweek fixture / cup-tie turnaround). Expect rotation; starters may be rested.`,
       });
     } else if (d >= normal + 4 && league !== "NFL") {
       signals.push({

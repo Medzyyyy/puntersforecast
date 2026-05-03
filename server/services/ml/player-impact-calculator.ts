@@ -13,7 +13,7 @@
  *   Columns: points, rebounds, assists, steals, blocks, turnovers,
  *            shotsOnTarget (FGM proxy), shots (FGA proxy), saves (FTA proxy).
  *
- * Soccer (EPL/LA_LIGA/BUNDESLIGA/UCL/MLS) — Goal Contribution (eGC):
+ * Soccer (EPL only) — Goal Contribution (eGC):
  *   eGC = (goals*5 + assists*2.5 + shotsOnTarget*0.5 + saves*1.5
  *          − yellowCards*0.5) per 90 min − 0.8
  *   Columns: goals, assists, shotsOnTarget, saves, yellowCards, minutes.

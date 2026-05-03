@@ -274,8 +274,8 @@ async function cancelCompletedNbaSeriesGames(): Promise<number> {
 
 /**
  * Generic soccer league sync — reuses exact same ESPN scoreboard structure as EPL.
- * @param espnSlug  ESPN path segment, e.g. "soccer/esp.1"
- * @param leagueCode  Internal league code, e.g. "LA_LIGA"
+ * @param espnSlug  ESPN path segment, e.g. "soccer/eng.1"
+ * @param leagueCode  Internal league code, e.g. "EPL"
  */
 export async function syncSoccerLeague(espnSlug: string, leagueCode: string, dates?: string[]): Promise<number> {
   console.log(`[SYNC] Syncing ${leagueCode} matches for ${dates ? dates.join(', ') : "today"}...`);
@@ -312,7 +312,7 @@ export async function syncSoccerLeague(espnSlug: string, leagueCode: string, dat
       const awayCompetitor = competition.competitors.find((c) => c.homeAway === "away");
       if (!homeCompetitor || !awayCompetitor) continue;
 
-      // Use league-scoped lookup to prevent EPL teams being reused for UCL/other leagues.
+      // Use league-scoped lookup to prevent cross-league team reuse.
       // This ensures team.league accurately reflects the competition, preserving premium gating.
       let homeTeam = await storage.getTeamByNameAndLeague(homeCompetitor.team.displayName, leagueCode);
       if (!homeTeam) {

@@ -133,7 +133,7 @@ export interface ProbabilityResult {
   raw_home_prob?: number;
   raw_away_prob?: number;
   raw_draw_prob?: number | null;
-  // Soccer-specific advanced stats (EPL, La Liga, Bundesliga, Serie A, Ligue 1, UCL)
+  // Soccer-specific advanced stats (EPL only — other competitions deprecated)
   advanced_stats?: SoccerAdvancedStats | null;
 }
 

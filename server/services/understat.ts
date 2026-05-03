@@ -1,7 +1,7 @@
 /**
  * Understat.com xG (Expected Goals) Data Service
  *
- * Fetches post-match xG, xGA, shots, and form data for EPL, La Liga, and Bundesliga teams.
+ * Fetches post-match xG, xGA, shots, and form data for EPL teams.
  * Understat is the gold standard for free European football analytics — no API key required.
  *
  * Data includes: xG per match, xGA, actual goals, result, opponent, home/away
@@ -10,8 +10,7 @@
 const UNDERSTAT_BASE = 'https://understat.com';
 const CURRENT_SEASON = 2024; // 2024/25 season (use starting year)
 
-// Map from our internal team names → Understat URL slugs
-// Covers EPL, La Liga, and Bundesliga teams
+// Map from our internal team names → Understat URL slugs (EPL only).
 const TEAM_URL_MAP: Record<string, string> = {
   // ── EPL ──────────────────────────────────────────────────────────────────
   'Arsenal': 'Arsenal',
@@ -46,151 +45,11 @@ const TEAM_URL_MAP: Record<string, string> = {
   'Wolves': 'Wolverhampton_Wanderers',
   'Wolverhampton': 'Wolverhampton_Wanderers',
   'Wolverhampton Wanderers': 'Wolverhampton_Wanderers',
-  // ── LA LIGA ──────────────────────────────────────────────────────────────
-  'Real Madrid': 'Real_Madrid',
-  'Barcelona': 'Barcelona',
-  'FC Barcelona': 'Barcelona',
-  'Atletico Madrid': 'Atletico_Madrid',
-  'Atlético Madrid': 'Atletico_Madrid',
-  'Atletico de Madrid': 'Atletico_Madrid',
-  'Athletic Club': 'Athletic_Club',
-  'Athletic Bilbao': 'Athletic_Club',
-  'Real Betis': 'Real_Betis',
-  'Betis': 'Real_Betis',
-  'Real Sociedad': 'Real_Sociedad',
-  'Villarreal': 'Villarreal',
-  'Sevilla': 'Sevilla',
-  'Valencia': 'Valencia',
-  'Girona': 'Girona',
-  'Celta Vigo': 'Celta_Vigo',
-  'Celta': 'Celta_Vigo',
-  'Osasuna': 'Osasuna',
-  'Las Palmas': 'Las_Palmas',
-  'Rayo Vallecano': 'Rayo_Vallecano',
-  'Rayo': 'Rayo_Vallecano',
-  'Leganes': 'Leganes',
-  'Leganés': 'Leganes',
-  'Alaves': 'Alaves',
-  'Alavés': 'Alaves',
-  'Deportivo Alaves': 'Alaves',
-  'Getafe': 'Getafe',
-  'Espanyol': 'Espanyol',
-  'RCD Espanyol': 'Espanyol',
-  'Valladolid': 'Valladolid',
-  'Real Valladolid': 'Valladolid',
-  'Mallorca': 'Mallorca',
-  'RCD Mallorca': 'Mallorca',
-  // ── BUNDESLIGA ───────────────────────────────────────────────────────────
-  'Bayern Munich': 'Bayern_Munich',
-  'FC Bayern': 'Bayern_Munich',
-  'FC Bayern Munich': 'Bayern_Munich',
-  'Borussia Dortmund': 'Borussia_Dortmund',
-  'Dortmund': 'Borussia_Dortmund',
-  'BVB': 'Borussia_Dortmund',
-  'RB Leipzig': 'RasenBallsport_Leipzig',
-  'Leipzig': 'RasenBallsport_Leipzig',
-  'Bayer Leverkusen': 'Bayer_Leverkusen',
-  'Leverkusen': 'Bayer_Leverkusen',
-  'Eintracht Frankfurt': 'Eintracht_Frankfurt',
-  'Frankfurt': 'Eintracht_Frankfurt',
-  'Borussia Monchengladbach': 'Borussia_Moenchengladbach',
-  "Borussia M'gladbach": 'Borussia_Moenchengladbach',
-  'Borussia Mönchengladbach': 'Borussia_Moenchengladbach',
-  "M'gladbach": 'Borussia_Moenchengladbach',
-  'SC Freiburg': 'Freiburg',
-  'Freiburg': 'Freiburg',
-  'Wolfsburg': 'Wolfsburg',
-  'VfL Wolfsburg': 'Wolfsburg',
-  'Mainz': 'Mainz_05',
-  'Mainz 05': 'Mainz_05',
-  'FSV Mainz 05': 'Mainz_05',
-  'Union Berlin': 'Union_Berlin',
-  '1. FC Union Berlin': 'Union_Berlin',
-  'Hoffenheim': 'Hoffenheim',
-  'TSG Hoffenheim': 'Hoffenheim',
-  'Werder Bremen': 'Werder_Bremen',
-  'Bremen': 'Werder_Bremen',
-  'Heidenheim': 'Heidenheim',
-  '1. FC Heidenheim': 'Heidenheim',
-  'Augsburg': 'Augsburg',
-  'FC Augsburg': 'Augsburg',
-  'Stuttgart': 'Stuttgart',
-  'VfB Stuttgart': 'Stuttgart',
-  'Bochum': 'Bochum',
-  'VfL Bochum': 'Bochum',
-  'St. Pauli': 'St._Pauli',
-  'FC St. Pauli': 'St._Pauli',
-  'Holstein Kiel': 'Holstein_Kiel',
-  'Kiel': 'Holstein_Kiel',
-  // ── LIGUE 1 (France) — UCL participants ─────────────────────────────────
-  'PSG': 'Paris_Saint_Germain',
-  'Paris Saint-Germain': 'Paris_Saint_Germain',
-  'Paris SG': 'Paris_Saint_Germain',
-  'Paris Saint Germain': 'Paris_Saint_Germain',
-  'Monaco': 'Monaco',
-  'AS Monaco': 'Monaco',
-  'Lille': 'Lille',
-  'LOSC Lille': 'Lille',
-  'Lyon': 'Lyon',
-  'Olympique Lyonnais': 'Lyon',
-  'Brest': 'Brest',
-  'Stade Brestois': 'Brest',
-  'Marseille': 'Marseille',
-  'Olympique Marseille': 'Marseille',
-  'Lens': 'Lens',
-  'RC Lens': 'Lens',
-  'Nice': 'Nice',
-  'OGC Nice': 'Nice',
-  'Rennes': 'Rennes',
-  'Stade Rennais': 'Rennes',
-  'Nantes': 'Nantes',
-  'FC Nantes': 'Nantes',
-  'Strasbourg': 'Strasbourg',
-  'RC Strasbourg': 'Strasbourg',
-  'Toulouse': 'Toulouse',
-  'FC Toulouse': 'Toulouse',
-  'Reims': 'Reims',
-  'Stade de Reims': 'Reims',
-  'Montpellier': 'Montpellier',
-  // ── SERIE A (Italy) — UCL participants ───────────────────────────────────
-  'Inter Milan': 'Internazionale',
-  'Internazionale': 'Internazionale',
-  'Inter': 'Internazionale',
-  'FC Internazionale': 'Internazionale',
-  'AC Milan': 'AC_Milan',
-  'Milan': 'AC_Milan',
-  'Juventus': 'Juventus',
-  'Juve': 'Juventus',
-  'Atalanta': 'Atalanta',
-  'Atalanta BC': 'Atalanta',
-  'Lazio': 'Lazio',
-  'SS Lazio': 'Lazio',
-  'Roma': 'Roma',
-  'AS Roma': 'Roma',
-  'Fiorentina': 'Fiorentina',
-  'ACF Fiorentina': 'Fiorentina',
-  'Bologna': 'Bologna',
-  'Bologna FC': 'Bologna',
-  'Napoli': 'Napoli',
-  'SSC Napoli': 'Napoli',
-  'Torino': 'Torino',
-  'FC Torino': 'Torino',
-  'Udinese': 'Udinese',
-  'Genoa': 'Genoa',
-  'Sassuolo': 'Sassuolo',
-  'Empoli': 'Empoli',
-  'Lecce': 'Lecce',
-  'US Lecce': 'Lecce',
-  'Verona': 'Verona',
-  'Hellas Verona': 'Verona',
-  'Cagliari': 'Cagliari',
-  'Frosinone': 'Frosinone',
-  'Monza': 'Monza',
-  'AC Monza': 'Monza',
-  'Como': 'Como',
-  'Parma': 'Parma',
-  'Venezia': 'Venezia',
 };
+
+// NOTE: Non-EPL competition team-name maps (La Liga / Bundesliga / Ligue 1 /
+// Serie A) were removed alongside the deletion of MLS / Bundesliga / La Liga /
+// UCL from the platform. Only EPL is supported by Understat fetchers now.
 
 export interface EPLXGMatch {
   date: string;
@@ -201,7 +60,7 @@ export interface EPLXGMatch {
   goals: number;     // actual goals scored
   goalsAgainst: number; // actual goals conceded
   result: 'W' | 'D' | 'L';
-  competition?: string; // 'UCL', 'EPL', 'LA_LIGA', 'BUNDESLIGA', 'LIGUE_1', etc.
+  competition?: string; // 'EPL' (other European competitions removed)
 }
 
 export interface EPLTeamXGForm {

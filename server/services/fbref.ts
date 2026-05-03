@@ -385,43 +385,9 @@ const FBREF_NAME_MAP: Record<string, string> = {
   'Spurs': 'Tottenham Hotspur',
   'Nott\'m Forest': 'Nottingham Forest',
   'Wolverhampton Wanderers': 'Wolves',
-  // La Liga
-  'Atlético Madrid': 'Atletico Madrid',
-  'Athletic Club': 'Athletic Bilbao',
-  'Leganés': 'Leganes',
-  'Alavés': 'Alaves',
-  'Real Valladolid': 'Valladolid',
-  // Bundesliga
-  'Bayern Munich': 'Bayern Munich',
-  'Dortmund': 'Borussia Dortmund',
-  "Mönchengladbach": "Borussia Monchengladbach",
-  'Union Berlin': '1. FC Union Berlin',
-  // Serie A
-  'Inter': 'Inter Milan',
-  'Milan': 'AC Milan',
-  'Roma': 'AS Roma',
-  'Napoli': 'SSC Napoli',
-  'Juve': 'Juventus',
-  // Ligue 1
-  'Paris S-G': 'Paris Saint-Germain',
-  'Paris Saint-Germain': 'Paris Saint-Germain',
-  'Marseille': 'Olympique Marseille',
-  'Lyon': 'Olympique Lyonnais',
-  'Nice': 'OGC Nice',
-  'Lille': 'LOSC Lille',
-  'Monaco': 'AS Monaco',
-  'Rennes': 'Stade Rennais',
-  'Toulouse': 'Toulouse FC',
-  'Nantes': 'FC Nantes',
-  'Reims': 'Stade de Reims',
-  'Lens': 'RC Lens',
-  'Brest': 'Stade Brestois',
-  'Montpellier': 'Montpellier HSC',
-  'Strasbourg': 'RC Strasbourg',
-  'Saint-Étienne': 'AS Saint-Étienne',
-  'Auxerre': 'AJ Auxerre',
-  'Le Havre': 'Le Havre AC',
-  'Angers': 'Angers SCO',
+  // Non-EPL competitions (La Liga / Bundesliga / Serie A / Ligue 1) removed
+  // alongside the deletion of MLS / Bundesliga / La Liga / UCL from the
+  // platform. Only EPL is supported by FBref fetchers now.
 };
 
 function normaliseName(fbrefName: string): string {
@@ -452,8 +418,9 @@ async function fetchLeagueStats(league: string): Promise<FBrefSquadStats[]> {
 
   console.log(`[FBREF] Fetching ${league} (comp ${compId}) stats for ${CURRENT_SEASON}...`);
 
-  // Wrap the actual network work in a single-flight promise so concurrent callers
-  // (e.g. v1 API Promise.all for EPL + UCL) don't each spawn their own 4-request batch.
+  // Wrap the actual network work in a single-flight promise so concurrent
+  // callers (e.g. parallel v1 API requests for EPL) don't each spawn their
+  // own 4-request batch.
   const fetchPromise = (async (): Promise<FBrefSquadStats[]> => {
     try {
       // Fetch all tables SEQUENTIALLY to respect the 3.2 s inter-request rate limit.
