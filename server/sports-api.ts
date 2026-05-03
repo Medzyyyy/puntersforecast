@@ -102,6 +102,20 @@ export async function syncNBAMatches(dates?: string[]): Promise<number> {
 
       if (!homeCompetitor || !awayCompetitor) continue;
 
+      // Skip placeholder fixtures whose opponent is undecided (e.g. unresolved
+      // NBA playoff brackets surface as "TBD" from ESPN). Ingesting them
+      // creates ghost team rows users see surface as "TBD vs TBD" matches.
+      const homeName = homeCompetitor.team.displayName;
+      const awayName = awayCompetitor.team.displayName;
+      if (
+        !homeName || !awayName ||
+        homeName.trim().toUpperCase() === 'TBD' ||
+        awayName.trim().toUpperCase() === 'TBD'
+      ) {
+        console.log(`[SYNC] Skipping NBA placeholder fixture ${event.id}: ${awayName} @ ${homeName}`);
+        continue;
+      }
+
       let homeTeam = await storage.getTeamByNameAndLeague(homeCompetitor.team.displayName, "NBA");
       if (!homeTeam) {
         const teamData: InsertTeam = {
@@ -414,6 +428,16 @@ export async function syncNHLMatches(dates?: string[]): Promise<number> {
       const homeFullName = NHL_ABBR_TO_NAME[homeAbbr] ?? homeAbbr;
       const awayFullName = NHL_ABBR_TO_NAME[awayAbbr] ?? awayAbbr;
 
+      // Skip playoff placeholders where the opponent has yet to be determined.
+      // The NHL API returns "TBD" abbrev for unresolved bracket slots.
+      if (
+        homeAbbr.toUpperCase() === 'TBD' || awayAbbr.toUpperCase() === 'TBD' ||
+        homeFullName.trim().toUpperCase() === 'TBD' || awayFullName.trim().toUpperCase() === 'TBD'
+      ) {
+        console.log(`[SYNC] Skipping NHL placeholder fixture ${game.id}: ${awayAbbr} @ ${homeAbbr}`);
+        continue;
+      }
+
       // Resolve or create home team
       let homeTeam = await storage.getTeamByNameAndLeague(homeFullName, "NHL");
       if (!homeTeam) {
@@ -705,7 +729,18 @@ export async function syncEPLMatches(dates?: string[]): Promise<number> {
 
       if (!homeCompetitor || !awayCompetitor) continue;
 
-      // Use league-scoped lookup so EPL teams don't collide with UCL teams sharing the same name.
+      // Skip placeholder fixtures whose opponent is undecided (e.g. cup-tie
+      // bracket slots) — same defence as NBA/NHL.
+      {
+        const h = homeCompetitor.team.displayName;
+        const a = awayCompetitor.team.displayName;
+        if (!h || !a || h.trim().toUpperCase() === 'TBD' || a.trim().toUpperCase() === 'TBD') {
+          console.log(`[SYNC] Skipping EPL placeholder fixture ${event.id}: ${a} @ ${h}`);
+          continue;
+        }
+      }
+
+      // Use league-scoped lookup to keep team rows clean per league.
       let homeTeam = await storage.getTeamByNameAndLeague(homeCompetitor.team.displayName, "EPL");
       if (!homeTeam) {
         const teamData: InsertTeam = {
@@ -849,6 +884,16 @@ export async function syncNFLMatches(dates?: string[]): Promise<number> {
 
       if (!homeCompetitor || !awayCompetitor) continue;
 
+      // Skip TBD placeholder fixtures (e.g. unresolved playoff slots).
+      {
+        const h = homeCompetitor.team.displayName;
+        const a = awayCompetitor.team.displayName;
+        if (!h || !a || h.trim().toUpperCase() === 'TBD' || a.trim().toUpperCase() === 'TBD') {
+          console.log(`[SYNC] Skipping NFL placeholder fixture ${event.id}: ${a} @ ${h}`);
+          continue;
+        }
+      }
+
       let homeTeam = await storage.getTeamByNameAndLeague(homeCompetitor.team.displayName, "NFL");
       if (!homeTeam) {
         const teamData: InsertTeam = {
@@ -975,6 +1020,14 @@ export async function syncMLBMatches(dates?: string[]): Promise<number> {
 
       const homeTeamName = homeCompetitor.team.displayName;
       const awayTeamName = awayCompetitor.team.displayName;
+
+      // Skip TBD placeholder fixtures (defensive — applies to all ESPN sources).
+      if (!homeTeamName || !awayTeamName ||
+          homeTeamName.trim().toUpperCase() === 'TBD' ||
+          awayTeamName.trim().toUpperCase() === 'TBD') {
+        console.log(`[SYNC] Skipping MLB placeholder fixture ${event.id}: ${awayTeamName} @ ${homeTeamName}`);
+        continue;
+      }
 
       let homeTeam = await storage.getTeamByNameAndLeague(homeTeamName, 'MLB');
       if (!homeTeam) {

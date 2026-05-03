@@ -72,6 +72,7 @@ The platform features a retro monochrome, terminal-inspired design using monospa
 *   **Groq LLM API:** Automated prediction generation and AI post-mortem analysis (Llama-3.3-70B-Versatile).
 *   **Odds API:** Betting odds and line movement analysis for NBA and EPL.
 *   **ESPN News API:** Free league-wide news feed (NBA/EPL/NFL/MLB/NHL/AFL) used by the prediction prompt builder and post-mortem generator. One cached fetch per league per 15 min, filtered by team/player tags. Replaces the prior paid Brave Search dependency.
+*   **News Signal Extraction (Phase 8):** `server/services/news-signals.ts` mines the cached ESPN feed for structured per-team signals — injury article count (athlete-tagged), suspension flag, lineup-out flag, breaking-news count (<6h), positive-return count — and rolls them into a `signalScore` in [-5, +5]. Wired into `analytics-engine.ts` as a capped ±2-point net-differential nudge and into `feature-extraction.ts` as `newsSignalsDiff` for ML training.
 *   **ESPN Injury API:** Fallback for NBA injuries, primary for NFL injuries.
 *   **Stripe:** Payment processing.
 *   **Squiggle AFL API (api.squiggle.com.au):** Official AFL data for game results, ladder standings, team info, and multi-model tipping predictions.

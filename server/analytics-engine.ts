@@ -13,6 +13,7 @@ import { getCurrentElo, getEloProbability, formatDate } from "./services/ml/elo-
 import { calculateInjuryImpact as calculatePlayerBasedInjuryImpact } from "./services/ml/player-impact-calculator";
 import { getPlayerPropSignals, dedupeSignals, SUPPORTED_PROP_LEAGUES, type PropSignalsResult } from "./services/ml/player-prop-patterns";
 import { extractPatternFeatureDiff } from "./services/ml/feature-extraction";
+import { getTeamNewsSignals, newsSignalsToReason, type TeamNewsSignals } from "./services/news-signals";
 
 interface AdvancedMetrics {
   fourFactors?: FourFactors;
@@ -32,6 +33,7 @@ export interface TeamAnalytics {
   h2hRecord: number; // -20 to +20 (historical head-to-head advantage)
   eloRating?: number; // Elo rating (Phase 2)
   advanced?: AdvancedMetrics; // Advanced analytics from enhanced system
+  newsSignals?: TeamNewsSignals; // Phase 8: ESPN news structured signals
 }
 
 interface AnalyticsResult {
@@ -76,7 +78,6 @@ function getTeamName(teamInfo: any): string {
 // the clamps and gave nonsense values for MLB/NFL.
 const LEAGUE_RATING_BASELINES: Record<string, { baseline: number; scale: number }> = {
   EPL: { baseline: 1.5, scale: 20 },
-  MLS: { baseline: 1.5, scale: 20 },
   NRL: { baseline: 22, scale: 2 },
   AFL: { baseline: 85, scale: 0.5 },
   NHL: { baseline: 3.0, scale: 15 },
@@ -964,9 +965,6 @@ export async function calculateWinProbability(params: {
     }
   }
 
-  // (MLS geo / altitude block removed — MLS league deleted from coverage.)
-  const mlsGeoAdj = 0;
-
   // ── Phase 6: FBref Soccer Advanced Stats Adjustment ─────────────────────────
   // Injects npxG, PPDA (pressing intensity), and progressive play differentials
   // directly into the net differential for soccer leagues with FBref coverage.
@@ -1008,9 +1006,34 @@ export async function calculateWinProbability(params: {
     }
   }
 
-  const netDifferential = eloDiff + teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff + travelFatigueDiff + propPatternAdj + patternFeatAdj + fbrefAdj + mlsGeoAdj;
+  // ── News Signals Adjustment (Phase 8) ───────────────────────────────────────
+  // Pull structured signals from the ESPN news feed (cached league-wide, free)
+  // and apply a small differential nudge for confirmed lineup-outs, suspensions,
+  // injury reports, and breaking news in the hours before game time.
+  let newsSignalsAdj = 0;
+  const NEWS_SUPPORTED = new Set(['NBA', 'NFL', 'MLB', 'NHL', 'EPL', 'AFL']);
+  if (NEWS_SUPPORTED.has(match.league)) {
+    try {
+      const sport = match.league as 'NBA' | 'NFL' | 'MLB' | 'NHL' | 'EPL' | 'AFL';
+      const [homeNewsSignals, awayNewsSignals] = await Promise.all([
+        getTeamNewsSignals(homeTeam.name, sport),
+        getTeamNewsSignals(awayTeam.name, sport),
+      ]);
+      homeAnalytics.newsSignals = homeNewsSignals;
+      awayAnalytics.newsSignals = awayNewsSignals;
+      const rawDiff = homeNewsSignals.signalScore - awayNewsSignals.signalScore;
+      newsSignalsAdj = Math.max(-2, Math.min(2, rawDiff));
+      if (Math.abs(newsSignalsAdj) > 0.01) {
+        console.log(`[ANALYTICS] News signals adj: ${newsSignalsAdj.toFixed(2)} pts (home=${homeNewsSignals.signalScore}, away=${awayNewsSignals.signalScore})`);
+      }
+    } catch (newsErr) {
+      console.warn('[ANALYTICS] News signals error (non-fatal):', newsErr);
+    }
+  }
+
+  const netDifferential = eloDiff + teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff + travelFatigueDiff + propPatternAdj + patternFeatAdj + fbrefAdj + newsSignalsAdj;
   
-  console.log(`[ANALYTICS] Differentials - Elo: ${eloDiff.toFixed(1)} (${eloProbability.toFixed(1)}%), TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}, Travel: ${travelFatigueDiff.toFixed(1)}, PropPatterns: ${propPatternAdj.toFixed(1)}, PatternML: ${patternFeatAdj.toFixed(2)}, FBref: ${fbrefAdj.toFixed(2)}, MLSGeo: ${mlsGeoAdj.toFixed(1)}`);
+  console.log(`[ANALYTICS] Differentials - Elo: ${eloDiff.toFixed(1)} (${eloProbability.toFixed(1)}%), TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}, Travel: ${travelFatigueDiff.toFixed(1)}, PropPatterns: ${propPatternAdj.toFixed(1)}, PatternML: ${patternFeatAdj.toFixed(2)}, FBref: ${fbrefAdj.toFixed(2)}, NewsSig: ${newsSignalsAdj.toFixed(2)}`);
   console.log(`[ANALYTICS] Net differential: ${netDifferential.toFixed(1)} (positive = home favored)`);
   if (appliedLearnings.length > 0) {
     console.log(`[ANALYTICS] Applied learnings: ${appliedLearnings.join(", ")}`);
@@ -1371,6 +1394,12 @@ export async function calculateWinProbability(params: {
 
   // Home advantage — always include but with actual point value
   keyFactors.push(`${homeTeam.name} at home (+${homeAnalytics.homeAdvantage.toFixed(1)} pts field advantage, Elo ${homeEloVal.toFixed(0)} vs away Elo ${awayEloVal.toFixed(0)})`);
+
+  // News-feed signals (Phase 8) — surface only when meaningful
+  if (homeAnalytics.newsSignals && awayAnalytics.newsSignals) {
+    const newsReason = newsSignalsToReason(homeAnalytics.newsSignals, awayAnalytics.newsSignals);
+    if (newsReason) keyFactors.push(newsReason);
+  }
 
   // Market comparison
   let marketComparison: AnalyticsResult["marketComparison"] | undefined;

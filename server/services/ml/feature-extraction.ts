@@ -49,6 +49,9 @@ export interface PredictionFeatures {
   squadValueDiff?: number;             // Normalised squad value differential (home - away) / max [-1 to +1]
   transferDisruptionScore?: number;    // Disruption differential: away score - home score, capped at 0.3 [-0.3 to +0.3]
 
+  // News-feed structured signals (Phase 8 — all leagues)
+  newsSignalsDiff?: number;            // Home minus away news signal score [-10 to +10]
+
   // Metadata (not used as features, but stored for analysis)
   league: string;
   homeTeamId: string;
@@ -96,6 +99,11 @@ export function extractFeatures(
   // Home advantage (home team only, away team always 0)
   const homeDiff = homeAnalytics.homeAdvantage;
   
+  // News-feed signal differential (Phase 8) — home minus away
+  const homeNewsScore = homeAnalytics.newsSignals?.signalScore ?? 0;
+  const awayNewsScore = awayAnalytics.newsSignals?.signalScore ?? 0;
+  const newsSignalsDiff = homeNewsScore - awayNewsScore;
+
   return {
     eloDiff,
     teamStatsDiff,
@@ -103,6 +111,7 @@ export function extractFeatures(
     h2hDiff,
     restDiff,
     homeDiff,
+    newsSignalsDiff,
     league,
     homeTeamId,
     awayTeamId,

@@ -214,6 +214,29 @@ export async function searchGameRecap(
   return dedupeAndSort(matched).slice(0, 5).map(toArticle);
 }
 
+export async function getTeamRawArticles(
+  teamName: string,
+  sport: NewsSport,
+  hoursBack: number = 48,
+): Promise<RawArticleForSignal[]> {
+  const feed = await fetchLeagueFeed(sport);
+  return feed
+    .filter(a => isFreshWithin(a, hoursBack) && articleMatchesTeam(a, teamName))
+    .map(a => ({
+      headline: a.headline ?? '',
+      description: a.description ?? '',
+      published: a.published ?? a.lastModified ?? null,
+      hasAthleteTag: (a.categories ?? []).some(c => c.type === 'athlete'),
+    }));
+}
+
+export interface RawArticleForSignal {
+  headline: string;
+  description: string;
+  published: string | null;
+  hasAthleteTag: boolean;
+}
+
 export function summarizeNews(articles: NewsArticle[]): string {
   if (articles.length === 0) return 'No recent news available';
   return articles
