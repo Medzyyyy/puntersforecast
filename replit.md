@@ -71,7 +71,8 @@ The platform features a retro monochrome, terminal-inspired design using monospa
 *   **MLB Stats API:** Official MLB data for injuries, rosters, and game data.
 *   **Groq LLM API:** Automated prediction generation and AI post-mortem analysis (Llama-3.3-70B-Versatile).
 *   **Odds API:** Betting odds and line movement analysis for NBA and EPL.
-*   **Brave Search API:** Web search and news aggregation for sports.
+*   **ESPN News API:** Free league-wide news feed (NBA/EPL/NFL/MLB/NHL/AFL) used by the prediction prompt builder and post-mortem generator. Selected via `NEWS_PROVIDER=espn` (default). One cached fetch per league per 15 min, filtered by team/player tags.
+*   **Brave Search API (optional fallback):** Legacy web-search news provider. Disabled by default; enable with `NEWS_PROVIDER=brave` if needed.
 *   **ESPN Injury API:** Fallback for NBA injuries, primary for NFL injuries.
 *   **Stripe:** Payment processing.
 *   **Squiggle AFL API (api.squiggle.com.au):** Official AFL data for game results, ladder standings, team info, and multi-model tipping predictions.

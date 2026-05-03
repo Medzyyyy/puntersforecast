@@ -11,7 +11,7 @@ import {
   searchTeamForm, 
   searchBreakingNews, 
   summarizeNews 
-} from "./services/brave-search-api";
+} from "./services/news-provider";
 import { getHistoricalMatchups, formatHistoryForPrompt } from "./matchup-history";
 import { getESPNInjuries, formatInjuriesForAI, getCriticalInjuries, isLikelyNonRotationPlayer, type InjuryReport } from "./services/espn-injuries";
 import { getTeamTopPlayers as getTeamTopPlayersBasketball } from "./services/espn-nba";

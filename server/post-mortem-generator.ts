@@ -3,7 +3,7 @@ import type { Match, Prediction, Team } from "@shared/schema";
 import { teamBettingPatterns, playerGameStats } from "@shared/schema";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
-import { searchGameRecap } from "./services/brave-search-api";
+import { searchGameRecap } from "./services/news-provider";
 import { getNBAInjuries, formatInjuriesForAI } from "./services/injuries";
 import { extractCandidateNames } from "./services/player-name-validator";
 
