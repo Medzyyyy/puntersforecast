@@ -1,5 +1,5 @@
-import { Link, useLocation } from "wouter";
-import { Home, Trophy, MessageSquare, LogIn, BarChart3, ClipboardList, Code2, Crown, Lightbulb, CheckCircle2, Target } from "lucide-react";
+import { Link, useLocation, useSearch } from "wouter";
+import { Home, Trophy, MessageSquare, LogIn, BarChart3, ClipboardList, Code2, Crown, Lightbulb, CheckCircle2, Target, Gamepad2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -9,10 +9,11 @@ import { useAuthModal } from "@/contexts/AuthModalContext";
 import { Separator } from "@/components/ui/separator";
 
 const navItems = [
-  { href: "/", label: "Today", icon: Home, testId: "link-today", match: (p: string) => p === "/" },
-  { href: "/track-record", label: "Track Record", icon: ClipboardList, testId: "link-track-record", match: (p: string) => p.startsWith("/track-record") || p.startsWith("/results") || p.startsWith("/completed") || p.startsWith("/analytics") },
-  { href: "/compete", label: "Compete", icon: Trophy, testId: "link-compete", match: (p: string) => p.startsWith("/compete") || p.startsWith("/leaderboards") || p.startsWith("/victory-log") || p.startsWith("/monthly-competition") || p.startsWith("/achievements") || p.startsWith("/play") },
-  { href: "/community", label: "Community", icon: MessageSquare, testId: "link-community", match: (p: string) => p.startsWith("/community") || p.startsWith("/socials") || p.startsWith("/chats") || p.startsWith("/messages") },
+  { href: "/", label: "Today", icon: Home, testId: "link-today", match: (p: string, _s: string) => p === "/" },
+  { href: "/track-record", label: "Track Record", icon: ClipboardList, testId: "link-track-record", match: (p: string, _s: string) => p.startsWith("/track-record") || p.startsWith("/results") || p.startsWith("/completed") || p.startsWith("/analytics") },
+  { href: "/compete", label: "Compete", icon: Trophy, testId: "link-compete", match: (p: string, s: string) => (p.startsWith("/compete") && !s.includes("tab=arcade")) || p.startsWith("/leaderboards") || p.startsWith("/victory-log") || p.startsWith("/monthly-competition") || p.startsWith("/achievements") },
+  { href: "/compete?tab=arcade", label: "Arcade", icon: Gamepad2, testId: "link-arcade", match: (p: string, s: string) => (p.startsWith("/compete") && s.includes("tab=arcade")) || p.startsWith("/play") },
+  { href: "/community", label: "Community", icon: MessageSquare, testId: "link-community", match: (p: string, _s: string) => p.startsWith("/community") || p.startsWith("/socials") || p.startsWith("/chats") || p.startsWith("/messages") },
 ];
 
 interface NavigationMenuProps {
@@ -21,6 +22,7 @@ interface NavigationMenuProps {
 
 export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
   const [location] = useLocation();
+  const search = useSearch();
   const { isAuthenticated, isPremium } = useAuth();
   const { showLoginModal } = useAuthModal();
 
@@ -54,7 +56,7 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
 
       {navItems.map((item) => {
         const Icon = item.icon;
-        const isActive = item.match(location);
+        const isActive = item.match(location, search);
         const showUnreadDot = item.href === "/community" && hasUnreadChats;
 
         return (

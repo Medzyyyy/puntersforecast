@@ -1,18 +1,64 @@
-import { Link, useLocation } from "wouter";
-import { Home, ClipboardList, Trophy, MessageSquare } from "lucide-react";
+import { Link, useLocation, useSearch } from "wouter";
+import { Home, ClipboardList, Trophy, MessageSquare, Gamepad2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-const TABS = [
-  { href: "/", label: "Today", icon: Home, testId: "tab-today", match: (p: string) => p === "/" },
-  { href: "/track-record", label: "Record", icon: ClipboardList, testId: "tab-track-record", match: (p: string) => p.startsWith("/track-record") || p.startsWith("/results") || p.startsWith("/completed") || p.startsWith("/analytics") },
-  { href: "/compete", label: "Compete", icon: Trophy, testId: "tab-compete", match: (p: string) => p.startsWith("/compete") || p.startsWith("/leaderboards") || p.startsWith("/victory-log") || p.startsWith("/achievements") || p.startsWith("/play") },
-  { href: "/community", label: "Community", icon: MessageSquare, testId: "tab-community", match: (p: string) => p.startsWith("/community") || p.startsWith("/socials") || p.startsWith("/chats") || p.startsWith("/messages") },
-];
-
-const HIDDEN_PATHS = ["/verify-email", "/signup", "/forgot-password"];
 
 export function BottomTabBar() {
   const [location] = useLocation();
+  const search = useSearch();
+  const isArcade = location.startsWith("/compete") && search.includes("tab=arcade");
+
+  const TABS = [
+    {
+      href: "/",
+      label: "Today",
+      icon: Home,
+      testId: "tab-today",
+      active: location === "/",
+    },
+    {
+      href: "/track-record",
+      label: "Record",
+      icon: ClipboardList,
+      testId: "tab-track-record",
+      active:
+        location.startsWith("/track-record") ||
+        location.startsWith("/results") ||
+        location.startsWith("/completed") ||
+        location.startsWith("/analytics"),
+    },
+    {
+      href: "/compete",
+      label: "Compete",
+      icon: Trophy,
+      testId: "tab-compete",
+      active:
+        !isArcade &&
+        (location.startsWith("/compete") ||
+          location.startsWith("/leaderboards") ||
+          location.startsWith("/victory-log") ||
+          location.startsWith("/achievements")),
+    },
+    {
+      href: "/compete?tab=arcade",
+      label: "Arcade",
+      icon: Gamepad2,
+      testId: "tab-arcade",
+      active: isArcade || location.startsWith("/play"),
+    },
+    {
+      href: "/community",
+      label: "Community",
+      icon: MessageSquare,
+      testId: "tab-community",
+      active:
+        location.startsWith("/community") ||
+        location.startsWith("/socials") ||
+        location.startsWith("/chats") ||
+        location.startsWith("/messages"),
+    },
+  ];
+
+  const HIDDEN_PATHS = ["/verify-email", "/signup", "/forgot-password"];
   const isHidden =
     HIDDEN_PATHS.some(p => location === p) ||
     location.startsWith("/reset-password/") ||
@@ -34,19 +80,18 @@ export function BottomTabBar() {
       <div className="flex items-stretch justify-around h-14">
         {TABS.map(tab => {
           const Icon = tab.icon;
-          const active = tab.match(location);
           return (
             <Link
               key={tab.href}
               href={tab.href}
               className={cn(
                 "flex flex-col items-center justify-center gap-0.5 flex-1 h-full px-1 active-elevate-2 transition-colors",
-                active ? "text-foreground" : "text-muted-foreground"
+                tab.active ? "text-foreground" : "text-muted-foreground"
               )}
               data-testid={tab.testId}
-              aria-current={active ? "page" : undefined}
+              aria-current={tab.active ? "page" : undefined}
             >
-              <Icon className={cn("w-4 h-4", active && "stroke-[2.5]")} />
+              <Icon className={cn("w-4 h-4", tab.active && "stroke-[2.5]")} />
               <span className="font-mono text-[9px] tracking-wide">{tab.label}</span>
             </Link>
           );

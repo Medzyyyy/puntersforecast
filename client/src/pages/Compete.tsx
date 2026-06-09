@@ -34,47 +34,46 @@ export default function Compete() {
   };
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="border-b border-border bg-background sticky top-0 z-30">
+    <Tabs value={valid} onValueChange={handleChange} className="flex flex-col h-full">
+      <div className="border-b border-border bg-background sticky top-0 z-30 flex-shrink-0">
         <div className="max-w-7xl mx-auto px-4 pt-3">
           <h1 className="font-mono text-lg font-bold tracking-widest mb-2" data-testid="text-page-title-compete">
             COMPETE
           </h1>
         </div>
-        <Tabs value={valid} onValueChange={handleChange} className="w-full">
-          <div className="max-w-7xl mx-auto px-4">
-            <TabsList className="h-9 w-full justify-start gap-1 bg-transparent p-0 overflow-x-auto scrollbar-none">
-              {TABS.map(tab => {
-                const Icon = tab.icon;
-                return (
-                  <TabsTrigger
-                    key={tab.value}
-                    value={tab.value}
-                    className="font-mono text-xs gap-1.5 data-[state=active]:bg-foreground data-[state=active]:text-background rounded-none border-b-2 border-transparent data-[state=active]:border-foreground"
-                    data-testid={`tab-compete-${tab.value}`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    {tab.label}
-                  </TabsTrigger>
-                );
-              })}
-            </TabsList>
-          </div>
-          {TABS.map(tab => {
-            const Component = tab.component;
-            return (
-              <TabsContent
-                key={tab.value}
-                value={tab.value}
-                className="mt-0 focus-visible:outline-none"
-                data-testid={`tab-content-compete-${tab.value}`}
-              >
-                <Component />
-              </TabsContent>
-            );
-          })}
-        </Tabs>
+        <div className="max-w-7xl mx-auto px-4">
+          <TabsList className="h-9 w-full justify-start gap-1 bg-transparent p-0 overflow-x-auto scrollbar-none">
+            {TABS.map(tab => {
+              const Icon = tab.icon;
+              return (
+                <TabsTrigger
+                  key={tab.value}
+                  value={tab.value}
+                  className="font-mono text-xs gap-1.5 data-[state=active]:bg-foreground data-[state=active]:text-background rounded-none border-b-2 border-transparent data-[state=active]:border-foreground"
+                  data-testid={`tab-compete-${tab.value}`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {tab.label}
+                </TabsTrigger>
+              );
+            })}
+          </TabsList>
+        </div>
       </div>
-    </div>
+
+      {TABS.map(tab => {
+        const Component = tab.component;
+        return (
+          <TabsContent
+            key={tab.value}
+            value={tab.value}
+            className="flex-1 min-h-0 overflow-auto mt-0 focus-visible:outline-none data-[state=inactive]:hidden"
+            data-testid={`tab-content-compete-${tab.value}`}
+          >
+            <Component />
+          </TabsContent>
+        );
+      })}
+    </Tabs>
   );
 }
