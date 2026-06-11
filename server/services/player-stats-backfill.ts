@@ -472,13 +472,17 @@ export async function backfillNFLPlayerStats(
  * externalId, skips any whose pair of teams already have stats, and saves new
  * rows from `fetchNHLPlayerStats` (which now upgrades abbreviated names like
  * "C. McDavid" to full names via the cached current-roster endpoint).
+ *
+ * ESPN→NHL ID migration: matches synced before the NHL API migration have
+ * 9-digit ESPN external IDs. This function detects those IDs and resolves
+ * them to 10-digit NHL game IDs via the schedule API before fetching stats.
  */
 export async function backfillNHLPlayerStats(
   limit: number = 30,
   dryRun: boolean = false,
 ): Promise<{ processed: number; successful: number; failed: number; skipped: number }> {
   console.log(`[NHL BACKFILL] Starting NHL player stats backfill (limit: ${limit}, dryRun: ${dryRun})`);
-  let processed = 0, successful = 0, failed = 0, skipped = 0;
+  let processed = 0, successful = 0, failed = 0, skipped = 0, migrated = 0;
 
   const completedMatches = await db
     .select({
@@ -486,6 +490,7 @@ export async function backfillNHLPlayerStats(
       externalId: matches.externalId,
       homeTeamId: matches.homeTeamId,
       awayTeamId: matches.awayTeamId,
+      startTime: matches.startTime,
     })
     .from(matches)
     .where(and(
@@ -497,7 +502,7 @@ export async function backfillNHLPlayerStats(
     .limit(500);
 
   console.log(`[NHL BACKFILL] Found ${completedMatches.length} completed NHL matches`);
-  const { fetchNHLPlayerStats } = await import('./nhl-api');
+  const { fetchNHLPlayerStats, fetchNHLScheduleForDate } = await import('./nhl-api');
 
   for (const match of completedMatches) {
     if (processed >= limit) break;
@@ -510,8 +515,62 @@ export async function backfillNHLPlayerStats(
     processed++;
 
     try {
+      let gameId = match.externalId!;
+
+      // ESPN IDs are 9-digit numeric; NHL game IDs are 10-digit numeric.
+      // Detect stale ESPN IDs and resolve them to NHL game IDs via schedule lookup.
+      if (gameId.length < 10 && /^\d+$/.test(gameId)) {
+        const gameDate = new Date(match.startTime).toISOString().split('T')[0];
+        const [homeTeam, awayTeam] = await Promise.all([
+          storage.getTeam(match.homeTeamId),
+          storage.getTeam(match.awayTeamId),
+        ]);
+
+        // ESPN uses short-form abbreviations that differ from the official NHL
+        // 3-letter codes used by api-web.nhle.com. Normalise before lookup.
+        const ESPN_TO_NHL_ABBR: Record<string, string> = {
+          TB: 'TBL', NJ: 'NJD', SJ: 'SJS', LA: 'LAK',
+          PHX: 'ARI', ARI: 'ARI', UTA: 'UTA',
+        };
+        const normaliseAbbr = (raw: string) => ESPN_TO_NHL_ABBR[raw] ?? raw;
+
+        const homeAbbr = normaliseAbbr(homeTeam?.abbreviation ?? homeTeam?.shortCode ?? '');
+        const awayAbbr = normaliseAbbr(awayTeam?.abbreviation ?? awayTeam?.shortCode ?? '');
+
+        const scheduleGames = await fetchNHLScheduleForDate(gameDate);
+        const nhlGame = scheduleGames.find(g =>
+          g.homeTeam?.abbrev === homeAbbr && g.awayTeam?.abbrev === awayAbbr
+        );
+
+        if (nhlGame) {
+          const newId = String(nhlGame.id);
+          // Only persist the new external ID if no other row already owns it.
+          // If a duplicate exists (ESPN row + re-synced NHL row), skip the
+          // updateMatch to avoid a unique-constraint violation and just use
+          // the resolved NHL game ID for the stats fetch on this row.
+          if (!dryRun) {
+            const alreadyExists = await storage.getMatchByExternalId(newId);
+            if (!alreadyExists) {
+              await storage.updateMatch(match.id, { externalId: newId });
+              console.log(`[NHL BACKFILL] ESPN→NHL ID migration: match ${match.id} ${gameId} → ${newId}`);
+              migrated++;
+            } else {
+              console.log(`[NHL BACKFILL] NHL ID ${newId} already owned by another row — using for stats only (match ${match.id})`);
+            }
+          } else {
+            migrated++;
+          }
+          gameId = newId;
+        } else {
+          console.warn(`[NHL BACKFILL] Could not resolve ESPN ID ${gameId} for match ${match.id} (${gameDate}: ${homeAbbr} vs ${awayAbbr}) — skipping`);
+          skipped++;
+          processed--;
+          continue;
+        }
+      }
+
       const rows = await fetchNHLPlayerStats(
-        match.externalId!,
+        gameId,
         match.id,
         match.homeTeamId,
         match.awayTeamId,
@@ -530,7 +589,7 @@ export async function backfillNHLPlayerStats(
       failed++;
     }
   }
-  console.log(`[NHL BACKFILL] Complete — processed=${processed} successful=${successful} failed=${failed} skipped=${skipped}`);
+  console.log(`[NHL BACKFILL] Complete — processed=${processed} successful=${successful} failed=${failed} skipped=${skipped} migrated=${migrated}`);
   return { processed, successful, failed, skipped };
 }
 
