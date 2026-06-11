@@ -12,22 +12,30 @@
 const NRL_DRAW_BASE = "https://www.nrl.com/draw/data";
 
 // ── Circuit breaker for NRL match-page scraping ────────────────────────────
-// NRL.com IP-blocks Replit server addresses on HTML page requests, returning
-// 0-byte responses. The /draw/data JSON API is NOT blocked. When HTML page
-// scraping is detected as blocked (consecutive 0-byte responses), the circuit
-// breaker activates and callers should skip remaining attempts for this run.
+// NRL.com IP-blocks Replit server addresses on HTML match-page requests,
+// returning near-empty responses (~862 bytes, no JSON blob). The /draw/data
+// JSON API is NOT blocked but carries only match-level scores — no per-player
+// statistics. Research summary (June 2026): stats.nrl.com / live.nrl.com /
+// media.aws.nrl.com do not resolve; api.nrl.com returns empty; Squiggle API
+// has no NRL player data; Underdog Fantasy has 0 NRL appearances. The only
+// avenue is the match-centre HTML blob, which is IP-gated.
 //
-// The breaker auto-resets after NRL_BLOCK_COOLDOWN_MS to allow retry on the
-// next scheduled backfill run without requiring a server restart.
+// The breaker requires NRL_BLOCK_THRESHOLD consecutive source-block signals
+// before it trips, preventing a single network blip from halting the run.
+// It auto-resets after NRL_BLOCK_COOLDOWN_MS to allow retry on the next
+// scheduled backfill run without a server restart.
 
 const NRL_BLOCK_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 hours
+const NRL_BLOCK_THRESHOLD = 2; // consecutive source-block signals before breaker trips
 let nrlSourceBlockedAt: number | null = null;
+let nrlConsecutiveBlocks = 0;
 
 /** Returns true when the NRL HTML scraping source is currently circuit-broken. */
 export function isNRLSourceBlocked(): boolean {
   if (nrlSourceBlockedAt === null) return false;
   if (Date.now() - nrlSourceBlockedAt > NRL_BLOCK_COOLDOWN_MS) {
     nrlSourceBlockedAt = null;
+    nrlConsecutiveBlocks = 0;
     return false;
   }
   return true;
@@ -36,14 +44,29 @@ export function isNRLSourceBlocked(): boolean {
 /** Called by the backfill at the start of each run to clear stale breaker state. */
 export function resetNRLCircuitBreaker(): void {
   nrlSourceBlockedAt = null;
+  nrlConsecutiveBlocks = 0;
 }
 
-/** Activate the circuit breaker (called when a 0-byte HTML response is detected). */
+/**
+ * Increment the consecutive-block counter. The breaker only trips after
+ * NRL_BLOCK_THRESHOLD signals in the current run, so a single network blip
+ * does not skip all remaining matches.
+ */
 function activateNRLCircuitBreaker(reason: string): void {
-  if (!nrlSourceBlockedAt) {
-    console.warn(`[NRL PLAYER STATS] Circuit breaker activated — ${reason}`);
+  nrlConsecutiveBlocks++;
+  if (nrlConsecutiveBlocks >= NRL_BLOCK_THRESHOLD) {
+    if (!nrlSourceBlockedAt) {
+      console.warn(
+        `[NRL PLAYER STATS] Source blocked — ${reason}` +
+        ` (${nrlConsecutiveBlocks}/${NRL_BLOCK_THRESHOLD} consecutive failures — skipping remaining matches)`,
+      );
+    }
+    nrlSourceBlockedAt = Date.now();
+  } else {
+    console.warn(
+      `[NRL PLAYER STATS] Source block signal ${nrlConsecutiveBlocks}/${NRL_BLOCK_THRESHOLD} — ${reason}`,
+    );
   }
-  nrlSourceBlockedAt = Date.now();
 }
 
 const NRL_COMPETITION_ID = 111; // NRL Telstra Premiership
@@ -589,12 +612,108 @@ function extractNRLMatchCentreJson(html: string): any | null {
 }
 
 /**
+ * Probe the NRL /draw/data JSON API for per-player statistics.
+ *
+ * As of June 2026, the draw API returns only fixture-level data (scores,
+ * venue, round info). There is no "stats", "players", or "playerStats" key
+ * in any draw response. This function is the JSON-first probe step:
+ *   - Fetches the round JSON for the match's year/round
+ *   - Looks for player-stats fields in the matching fixture
+ *   - Returns NRLPlayerStatRow[] if player stats are present
+ *   - Returns null if the draw API has no player stats (current behaviour)
+ *
+ * Returning null (not []) signals to the caller that JSON-first came up
+ * empty and HTML scraping should be attempted next.
+ */
+async function getNRLPlayerStatsFromDrawAPI(
+  matchCentrePath: string,
+  matchId: string,
+  homeTeamId: string,
+  awayTeamId: string,
+): Promise<NRLPlayerStatRow[] | null> {
+  // Extract year and round number from the matchCentrePath.
+  // Path format: /draw/nrl-premiership/{year}/{round}/{slug}
+  // e.g. /draw/nrl-premiership/2026/round-14/bulldogs-v-eels
+  const pathMatch = matchCentrePath.match(/\/(\d{4})\/(round-\d+)\//i);
+  if (!pathMatch) return null;
+
+  const [, year, roundSlug] = pathMatch;
+  const roundNum = parseInt(roundSlug.replace(/\D/g, ''), 10);
+  if (!roundNum) return null;
+
+  let fixtures: any[] = [];
+  try {
+    const drawUrl = `${NRL_DRAW_BASE}?competition=${NRL_COMPETITION_ID}&season=${year}&round=${roundNum}`;
+    const res = await fetch(drawUrl, {
+      headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const json = await res.json() as { fixtures?: any[] };
+    fixtures = json.fixtures ?? [];
+  } catch {
+    return null;
+  }
+
+  // Find the fixture matching our matchCentrePath
+  const slug = matchCentrePath.split('/').filter(Boolean).pop() ?? '';
+  const fixture = fixtures.find((f: any) =>
+    typeof f.matchCentreUrl === 'string' && f.matchCentreUrl.includes(slug),
+  );
+  if (!fixture) return null;
+
+  // The draw API fixture currently has no player-stats fields.
+  // If a future API update adds them (e.g. fixture.stats?.players), they
+  // would be parsed here and returned as NRLPlayerStatRow[].
+  const fixtureStats = fixture.stats?.players;
+  if (!fixtureStats) {
+    // No player stats in draw API — fall through to HTML scraping.
+    return null;
+  }
+
+  // Future-proof parsing branch (unreachable with current NRL API):
+  const rows: NRLPlayerStatRow[] = [];
+  const parse = (players: any[], teamId: string) => {
+    for (const p of (Array.isArray(players) ? players : [])) {
+      rows.push({
+        matchId,
+        teamId,
+        playerName: `${p.firstName ?? ''} ${p.lastName ?? ''}`.trim(),
+        playerApiId: String(p.playerId ?? ''),
+        position: p.position ?? '',
+        isStarter: Boolean(p.isStarter),
+        minutes: typeof p.minutesPlayed === 'number' ? p.minutesPlayed : 0,
+        goals: typeof p.tries === 'number' ? p.tries : null,
+        assists: typeof p.tryAssists === 'number' ? p.tryAssists : null,
+        tackles: typeof p.tacklesMade === 'number' ? p.tacklesMade : null,
+        passes: typeof p.passes === 'number' ? p.passes : null,
+        points: typeof p.points === 'number' ? p.points : null,
+      });
+    }
+  };
+  parse(fixtureStats.homeTeam ?? [], homeTeamId);
+  parse(fixtureStats.awayTeam ?? [], awayTeamId);
+  return rows.length > 0 ? rows : null;
+}
+
+/**
  * Fetch per-player statistics for a completed NRL match.
  *
- * Fetches the NRL match centre HTML page and extracts the embedded JSON blob
- * containing per-player stats (tries, tryAssists, tacklesMade, passes, points,
- * minutesPlayed). Cross-references with the player roster (firstName, lastName,
- * position) to produce NRLPlayerStatRow[].
+ * STRATEGY (JSON-first, HTML-fallback):
+ *  1. Probe the NRL /draw/data JSON API for player statistics.
+ *     This API is reachable from Replit IPs and returns JSON fixture data.
+ *     As of June 2026 it contains only match-level scores — no per-player
+ *     statistics exist in any draw/data response field. If a future API update
+ *     ever adds player stats here, the JSON branch will parse and return them.
+ *  2. Fall back to HTML match-centre page scraping.
+ *     NRL.com returns near-empty HTML pages (~862 bytes, no JSON blob) for
+ *     Replit-range IPs. When this is detected the circuit breaker activates
+ *     after NRL_BLOCK_THRESHOLD consecutive failures to stop hammering the
+ *     blocked URL for every remaining match in the current run.
+ *
+ * Returns NRLPlayerStatRow[] on success, [] when no stats are available from
+ * an accessible source, or null when the HTML source is confirmed blocked
+ * (caller should count this as skipped, not failed).
  *
  * URL format: https://www.nrl.com/draw/nrl-premiership/{year}/{round}/{slug}
  * (no trailing slash — the NRL site 404s with a trailing slash)
@@ -609,7 +728,7 @@ export async function fetchNRLPlayerStats(
     homeTeamName: string;
     awayTeamName: string;
   },
-): Promise<NRLPlayerStatRow[]> {
+): Promise<NRLPlayerStatRow[] | null> {
   let path = externalIdToMatchCentrePath(externalId);
 
   // Fallback: legacy externalIds (e.g. bare numeric "603293" from older syncs)
@@ -639,14 +758,30 @@ export async function fetchNRLPlayerStats(
 
   if (!path) {
     console.warn(`[NRL PLAYER STATS] Could not reconstruct matchCentrePath from externalId: ${externalId}`);
-    return [];
+    return []; // [] = not applicable (no path), not a source-block signal
   }
 
+  // ── Step 1: Try the NRL draw/data JSON API (JSON-first) ──────────────────
+  // The /draw/data endpoint is accessible from Replit IPs. However, as of
+  // June 2026 it only returns match-level fixture data (scores, venue, round)
+  // with no per-player statistics. The fixture object keys are: matchMode,
+  // matchState, venue, venueCity, homeTeam.{teamId,nickName,score},
+  // awayTeam.{teamId,nickName,score}, clock, callToAction, matchCentreUrl.
+  // There is no "stats", "players", or "playerStats" key in any draw response.
+  // This probe is retained so that if a future NRL API update ever surfaces
+  // player stats here, this branch will catch and return them.
+  const drawPlayerStats = await getNRLPlayerStatsFromDrawAPI(path, matchId, homeTeamId, awayTeamId);
+  if (drawPlayerStats !== null) {
+    console.log(`[NRL PLAYER STATS] JSON draw API returned ${drawPlayerStats.length} rows for ${externalId}`);
+    return drawPlayerStats;
+  }
+
+  // ── Step 2: HTML match-centre page scraping ───────────────────────────────
   // Fast-exit if the circuit breaker is already active for this run.
   // The scraper will be re-enabled on the next backfill run (resetNRLCircuitBreaker
   // is called at the start of each run) or after the 6-hour auto-reset.
   if (isNRLSourceBlocked()) {
-    return [];
+    return null; // null = source blocked (caller counts as skipped)
   }
 
   // Strip trailing slash — NRL.com 404s on paths with trailing slash
@@ -667,32 +802,29 @@ export async function fetchNRLPlayerStats(
   });
 
   if (!res || !res.ok) {
-    console.warn(`[NRL PLAYER STATS] HTTP ${res?.status ?? 'ERR'} for ${pageUrl}`);
     activateNRLCircuitBreaker(`HTTP ${res?.status ?? 'ERR'} from ${pageUrl}`);
-    return [];
+    return isNRLSourceBlocked() ? null : [];
   }
 
   const html = await res.text();
 
-  // NRL.com returns a 200 OK with either a 0-byte body (hard IP block) or a
-  // client-side-only HTML shell with no embedded JSON (soft rendering change).
-  // Both look the same from the scraper's perspective — the JSON blob is absent.
-  //
-  // Treat a very short response as a hard block.
+  // NRL.com returns a 200 OK with either a near-empty body (~862 bytes, hard
+  // IP block) or a client-side-only HTML shell without the embedded JSON blob.
+  // Both are source-block signals — the JSON blob is absent in both cases.
   if (html.length < 1024) {
     activateNRLCircuitBreaker(`near-empty response from ${pageUrl} (${html.length} bytes)`);
-    return [];
+    return isNRLSourceBlocked() ? null : [];
   }
 
   const data = extractNRLMatchCentreJson(html);
 
   if (!data) {
-    // The page returned HTML but no embedded JSON blob. This is the "soft block"
-    // case where NRL.com is rendering data client-side rather than server-side.
-    // Activate the circuit breaker so the backfill stops hammering the same
-    // blocked endpoint for every remaining match in this run.
-    activateNRLCircuitBreaker(`no match-centre JSON blob in ${pageUrl} (${html.length} bytes — likely client-side-only rendering)`);
-    return [];
+    // HTML was returned but contained no embedded JSON blob. This is the
+    // client-side-only rendering case — also a source-block signal.
+    activateNRLCircuitBreaker(
+      `no match-centre JSON blob in ${pageUrl} (${html.length} bytes — client-side-only rendering or IP block)`,
+    );
+    return isNRLSourceBlocked() ? null : [];
   }
 
   // Build playerId → player info map from the roster arrays

@@ -261,11 +261,12 @@ export async function backfillNRLPlayerStats(
   for (const match of completedMatches) {
     if (processed >= limit) break;
 
-    // If the circuit breaker is active (consecutive 0-byte responses detected),
-    // stop hammering blocked URLs and skip all remaining unprocessed matches.
+    // If the circuit breaker is active (NRL_BLOCK_THRESHOLD consecutive
+    // source-block signals detected), stop hammering blocked URLs and skip
+    // all remaining unprocessed matches cleanly.
     if (isNRLSourceBlocked()) {
       const remaining = completedMatches.length - skipped - processed;
-      console.warn(`[NRL BACKFILL] Source unavailable — skipping remaining ${remaining} match(es). Will retry on next scheduled run.`);
+      console.warn(`[NRL BACKFILL] Source blocked — skipping remaining ${remaining} match(es). Will retry on next scheduled run.`);
       skipped += remaining;
       break;
     }
@@ -301,6 +302,15 @@ export async function backfillNRLPlayerStats(
             }
           : undefined,
       );
+
+      // null = HTML source blocked (circuit breaker just tripped or already
+      // active) — count as skipped so the summary is accurate.
+      // [] = source accessible but no player stats found — count as failed.
+      if (playerStats === null) {
+        console.warn(`[NRL BACKFILL] Source blocked for ${match.id} — counted as skipped`);
+        skipped++;
+        continue;
+      }
 
       if (playerStats.length === 0) {
         console.log(`[NRL BACKFILL] No player stats for ${match.id}`);
