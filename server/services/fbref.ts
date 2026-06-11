@@ -589,8 +589,82 @@ export async function getFBrefTeamStats(
 }
 
 /**
+ * Load FBref stats from the persisted `fbref_team_stats` DB table for a
+ * single team by name.  Used as a fallback when the live scrape is blocked
+ * (Cloudflare WAF) or the in-memory cache is cold after a server restart.
+ *
+ * Critically, `fetchedAt` is set to the DB row's `fbref_fetched_at` value
+ * (not `Date.now()`), so the 14-day staleness check in analytics-engine /
+ * feature-extraction correctly routes through to the Understat fallback when
+ * the DB row itself is old.
+ */
+async function loadFBrefTeamFromDB(
+  teamName: string,
+  league: string,
+): Promise<FBrefSquadStats | null> {
+  try {
+    const { db } = await import('../db');
+    const { fbrefTeamStats, teams: teamsTable } = await import('@shared/schema');
+    const { eq, and } = await import('drizzle-orm');
+    const CURRENT_SEASON_KEY = CURRENT_SEASON.replace('/', '-');
+
+    const allTeams = await db.select({ id: teamsTable.id, name: teamsTable.name })
+      .from(teamsTable)
+      .where(eq(teamsTable.league, league));
+
+    const needle = teamName.toLowerCase().replace(/\s+/g, ' ').trim();
+    const matched = allTeams.find(t => t.name.toLowerCase() === needle)
+      ?? allTeams.find(t =>
+        t.name.toLowerCase().includes(needle) ||
+        needle.includes(t.name.toLowerCase())
+      );
+
+    if (!matched) return null;
+
+    const [row] = await db.select()
+      .from(fbrefTeamStats)
+      .where(and(
+        eq(fbrefTeamStats.teamId, matched.id),
+        eq(fbrefTeamStats.league, league),
+        eq(fbrefTeamStats.season, CURRENT_SEASON_KEY),
+      ))
+      .limit(1);
+
+    if (!row) return null;
+
+    return {
+      teamName: matched.name,
+      league,
+      npxGPer90: row.npxGPer90,
+      npxGAPer90: row.npxGAPer90,
+      xAPer90: row.xAPer90,
+      progCarriesPer90: row.progCarriesPer90,
+      progPassesPer90: row.progPassesPer90,
+      ppda: row.ppda,
+      pressingIntensity: row.pressingIntensity,
+      pressureSuccessRate: row.pressureSuccessRate,
+      shotsOnTargetPct: row.shotsOnTargetPct,
+      goalsVsXg: row.goalsVsXg,
+      minutesPlayed: row.minutesPlayed,
+      gamesPlayed: row.gamesPlayed,
+      // Use DB fbref_fetched_at so the 14-day staleness check is anchored to
+      // the real scrape date, not the current server clock.
+      fetchedAt: row.fbrefFetchedAt ? new Date(row.fbrefFetchedAt).getTime() : 0,
+    };
+  } catch (err) {
+    console.warn('[FBREF] DB fallback load failed for', teamName, ':', err);
+    return null;
+  }
+}
+
+/**
  * Get FBref stats for both teams in a match.
  * Only fetches the league table once (shared cache hit).
+ *
+ * When the live scrape cache is empty (e.g. Cloudflare WAF active or cold
+ * start), falls back to the last persisted rows in `fbref_team_stats` with
+ * `fetchedAt` set to the DB `fbref_fetched_at` timestamp so downstream
+ * staleness checks remain accurate.
  */
 export async function getFBrefMatchStats(
   homeTeamName: string,
@@ -608,10 +682,35 @@ export async function getFBrefMatchStats(
       ) ?? null;
   };
 
-  return {
-    home: find(homeTeamName),
-    away: find(awayTeamName),
-  };
+  const homeResult = find(homeTeamName);
+  const awayResult = find(awayTeamName);
+
+  // Both found in live/cache — fast path.
+  if (homeResult && awayResult) {
+    return { home: homeResult, away: awayResult };
+  }
+
+  // At least one team is missing from the live cache (Cloudflare block or
+  // scrape failure).  Attempt DB fallback for missing team(s) only; teams
+  // already found from the live cache keep their fresh fetchedAt timestamp.
+  const [homeDb, awayDb] = await Promise.all([
+    homeResult ? Promise.resolve(null) : loadFBrefTeamFromDB(homeTeamName, league),
+    awayResult ? Promise.resolve(null) : loadFBrefTeamFromDB(awayTeamName, league),
+  ]);
+
+  const home = homeResult ?? homeDb;
+  const away = awayResult ?? awayDb;
+
+  if (homeDb || awayDb) {
+    console.log(
+      `[FBREF] DB fallback: ${homeTeamName} vs ${awayTeamName} — ` +
+      `home=${home ? (homeDb ? 'DB' : 'live') : 'missing'}, ` +
+      `away=${away ? (awayDb ? 'DB' : 'live') : 'missing'} ` +
+      `(home fetchedAt: ${home?.fetchedAt ? new Date(home.fetchedAt).toISOString() : 'n/a'})`,
+    );
+  }
+
+  return { home, away };
 }
 
 /**

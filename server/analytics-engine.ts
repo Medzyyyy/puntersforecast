@@ -975,8 +975,12 @@ export async function calculateWinProbability(params: {
   const fbrefHomeFresh = fbrefHome != null && (nowMs - (fbrefHome.fetchedAt ?? 0)) <= FBREF_STALE_MS;
   const fbrefAwayFresh = fbrefAway != null && (nowMs - (fbrefAway.fetchedAt ?? 0)) <= FBREF_STALE_MS;
   let fbrefAdj = 0;
+  // Phase 6 requires BOTH teams to have fresh FBref data.
+  // If only one side is fresh the missing side is substituted with 0-filled values
+  // which skew the differential (e.g. a team with no data looks like a league-average
+  // team rather than an unknown one).  Route to Understat when either side is stale/absent.
   const isSoccerWithFBref = match.league === 'EPL'
-    && (fbrefHomeFresh || fbrefAwayFresh);
+    && fbrefHomeFresh && fbrefAwayFresh;
   if (isSoccerWithFBref) {
     try {
       const homeNpxG = fbrefHome?.npxGPer90 ?? null;
@@ -1014,13 +1018,12 @@ export async function calculateWinProbability(params: {
   // ── Phase 6b: Understat xG Fallback (EPL, when FBref is unavailable/stale) ────
   // When FBref stats are absent OR stale (>14 days) for at least one team, use
   // Understat season-aggregate xG/xGA and PPDA as a substitute signal.
-  // Triggered when either team is missing/stale to avoid one-sided zero-substitutions
-  // biasing npxG and pressing adjustments in the Phase 6 block.
-  // Does NOT run when Phase 6 already applied to prevent double-counting.
+  // Triggers whenever either team is missing/stale — i.e. the exact complement
+  // of `isSoccerWithFBref` (which requires BOTH sides fresh). This prevents
+  // one-sided zero-substitutions from biasing the npxG differential.
   let understatXGAdj = 0;
   const isSoccerMissingFBref = match.league === 'EPL'
-    && !isSoccerWithFBref
-    && (!fbrefHomeFresh || !fbrefAwayFresh);
+    && !isSoccerWithFBref;
   if (isSoccerMissingFBref) {
     try {
       const { getEPLTeamSeasonXG } = await import('./services/understat');
