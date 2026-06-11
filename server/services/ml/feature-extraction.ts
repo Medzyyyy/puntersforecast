@@ -462,8 +462,16 @@ export async function extractTransferFeatures(
 
 /**
  * Understat xG fallback for EPL when FBref is blocked (e.g. Cloudflare WAF).
- * Produces npxGDiff and pressingIntensityDiff from season-aggregate Understat data.
- * progressivePlayDiff is omitted — Understat has no progressive carries/passes metric.
+ *
+ * Features produced:
+ *   npxGDiff           — home avgXG/match - away avgXGA/match (direct xG edge)
+ *   pressingIntensityDiff — away PPDA - home PPDA (positive = home presses harder)
+ *   progressivePlayDiff — (homeAvgXG - awayAvgXG) × 15 as a proxy:
+ *     teams creating more xG per match are typically more progressive in build-up.
+ *     Scale: 1.0 xG gap → 15 units; normalised by /30 in featuresToVector, so a
+ *     typical 0.3–0.5 xG gap contributes a modest 0.15–0.25 normalised units.
+ *     This is intentionally conservative — it approximates the direction of the
+ *     progressive play signal without overstating Understat's data precision.
  */
 async function extractUnderstatFallbackFeatures(
   homeTeamName: string,
@@ -479,6 +487,7 @@ async function extractUnderstatFallbackFeatures(
     if (!homeXG && !awayXG) return {};
 
     const homeNpxG = homeXG?.avgXGPer90 ?? null;
+    const awayNpxG = awayXG?.avgXGPer90 ?? null;
     const awayNpxGA = awayXG?.avgXGAPer90 ?? null;
 
     // Net expected goals edge: home attack vs away defence
@@ -493,18 +502,26 @@ async function extractUnderstatFallbackFeatures(
       ? (awayPPDA ?? 10) - (homePPDA ?? 10)
       : null;
 
-    const hasData = npxGDiff !== null || pressingIntensityDiff !== null;
+    // Progressive play proxy: xG creation differential scaled to prog-play units.
+    // Teams creating more xG per game are proxied as having better progressive play.
+    const progressivePlayDiff = (homeNpxG !== null || awayNpxG !== null)
+      ? ((homeNpxG ?? 0) - (awayNpxG ?? 0)) * 15
+      : null;
+
+    const hasData = npxGDiff !== null || pressingIntensityDiff !== null || progressivePlayDiff !== null;
     if (!hasData) return {};
 
     console.log(
       `[FEATURE-EXTRACTION] Understat xG fallback: ${homeTeamName} vs ${awayTeamName} — ` +
-      `npxGDiff=${npxGDiff?.toFixed(2)}, pressingDiff=${pressingIntensityDiff?.toFixed(1)} ` +
+      `npxGDiff=${npxGDiff?.toFixed(2)}, pressingDiff=${pressingIntensityDiff?.toFixed(1)}, ` +
+      `progPlayProxy=${progressivePlayDiff?.toFixed(1)} ` +
       `(home ${homeXG?.matchesPlayed ?? 0} matches, away ${awayXG?.matchesPlayed ?? 0} matches)`
     );
 
     return {
       npxGDiff: npxGDiff ?? undefined,
       pressingIntensityDiff: pressingIntensityDiff ?? undefined,
+      progressivePlayDiff: progressivePlayDiff ?? undefined,
       hasFBrefFeatures: true,
     };
   } catch (err) {
@@ -541,8 +558,11 @@ export async function extractFBrefFeatures(
       league,
     );
 
-    if (!homeStats && !awayStats) {
-      // FBref returned nothing — try Understat as xG fallback for EPL
+    if (!homeStats || !awayStats) {
+      // FBref returned nothing (or only one team matched) — try Understat as xG fallback for EPL.
+      // Triggers when either team is missing, not just when both are null, so partial-match
+      // scenarios (e.g. a promoted team whose name can't be matched to the FBref table) also
+      // get Understat coverage rather than falling back to zero-filled features.
       if (league === 'EPL') {
         return extractUnderstatFallbackFeatures(homeTeamName, awayTeamName);
       }

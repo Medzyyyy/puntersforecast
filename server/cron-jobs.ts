@@ -2389,12 +2389,34 @@ export function initializeCronJobs() {
   // FBref advanced squad stats refresh: EPL
   // Runs daily at 07:00 UTC (before prediction generation) to keep the 6h cache warm.
   // The refresh is incremental — if the in-memory cache is still valid (<6h) it returns early.
+  // When a Cloudflare WAF block is detected the refresh is skipped and the existing DB rows
+  // are preserved; the Understat xG fallback remains active for EPL predictions.
   cron.schedule("0 7 * * *", async () => {
     try {
+      const { refreshFBrefCache, isFBrefCloudflareBlocked } = await import("./services/fbref");
+
+      // Pre-flight: check if Cloudflare is already blocking (set by a prior request).
+      // If so, skip the refresh entirely and leave existing DB rows intact.
+      if (isFBrefCloudflareBlocked()) {
+        console.warn(
+          "[CRON] FBref Cloudflare WAF block detected — skipping 07:00 refresh. " +
+          "Existing fbref_team_stats rows are preserved. Understat xG fallback is active for EPL."
+        );
+        return;
+      }
+
       console.log("[CRON] Refreshing FBref league stats cache...");
-      const { refreshFBrefCache } = await import("./services/fbref");
       await refreshFBrefCache();
-      console.log("[CRON] FBref cache refresh complete");
+
+      // Post-refresh: report whether the block was encountered during this run.
+      if (isFBrefCloudflareBlocked()) {
+        console.warn(
+          "[CRON] FBref Cloudflare WAF block encountered during refresh — " +
+          "DB rows were NOT overwritten. Understat xG fallback is active for EPL."
+        );
+      } else {
+        console.log("[CRON] FBref cache refresh complete");
+      }
     } catch (err) {
       console.error("[CRON] FBref cache refresh failed:", err);
     }

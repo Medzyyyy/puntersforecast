@@ -1006,6 +1006,46 @@ export async function calculateWinProbability(params: {
     }
   }
 
+  // ── Phase 6b: Understat xG Fallback (EPL, when FBref is unavailable) ─────────
+  // When FBref stats are not available (e.g. Cloudflare WAF block), use Understat
+  // season-aggregate xG/xGA and PPDA as a substitute signal. Applies the same
+  // conservative caps as the FBref block (±2 pts from npxG, ±1 from pressing).
+  // Only runs when BOTH fbrefHome and fbrefAway are null to avoid double-counting.
+  let understatXGAdj = 0;
+  const isSoccerMissingFBref = match.league === 'EPL'
+    && fbrefHome == null && fbrefAway == null;
+  if (isSoccerMissingFBref) {
+    try {
+      const { getEPLTeamSeasonXG } = await import('./services/understat');
+      const [homeXG, awayXG] = await Promise.all([
+        getEPLTeamSeasonXG(homeTeam.name),
+        getEPLTeamSeasonXG(awayTeam.name),
+      ]);
+      if (homeXG || awayXG) {
+        const homeNpxG = homeXG?.avgXGPer90 ?? null;
+        const awayNpxG = awayXG?.avgXGPer90 ?? null;
+        const homeNpxGA = homeXG?.avgXGAPer90 ?? null;
+        const awayNpxGA = awayXG?.avgXGAPer90 ?? null;
+        // Net xG edge (mirrors FBref npxGEdge formula)
+        const npxGEdge = ((homeNpxG ?? 0) - (awayNpxGA ?? 0)) - ((awayNpxG ?? 0) - (homeNpxGA ?? 0));
+        // Pressing edge from PPDA (positive = home presses harder)
+        const homePPDA = homeXG?.ppda ?? null;
+        const awayPPDA = awayXG?.ppda ?? null;
+        const pressEdge = (homePPDA !== null && awayPPDA !== null)
+          ? (awayPPDA - homePPDA) * 0.1 : 0;
+        understatXGAdj =
+          Math.max(-2, Math.min(2, npxGEdge * 0.035 * 20)) +
+          Math.max(-1, Math.min(1, pressEdge * 0.025 * 20));
+        understatXGAdj = Math.max(-2, Math.min(2, understatXGAdj));
+        if (Math.abs(understatXGAdj) > 0.01) {
+          console.log(`[ANALYTICS] Understat xG fallback adj: ${understatXGAdj.toFixed(2)} pts (npxGEdge=${npxGEdge.toFixed(2)}, pressEdge=${pressEdge.toFixed(2)})`);
+        }
+      }
+    } catch (understatErr) {
+      console.warn('[ANALYTICS] Understat xG fallback adj error (non-fatal):', understatErr);
+    }
+  }
+
   // ── News Signals Adjustment (Phase 8) ───────────────────────────────────────
   // Pull structured signals from the ESPN news feed (cached league-wide, free)
   // and apply a small differential nudge for confirmed lineup-outs, suspensions,
@@ -1031,9 +1071,9 @@ export async function calculateWinProbability(params: {
     }
   }
 
-  const netDifferential = eloDiff + teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff + travelFatigueDiff + propPatternAdj + patternFeatAdj + fbrefAdj + newsSignalsAdj;
+  const netDifferential = eloDiff + teamStatsDiff + injuryDiff + h2hDiff + restDiff + homeAdvantageDiff + travelFatigueDiff + propPatternAdj + patternFeatAdj + fbrefAdj + understatXGAdj + newsSignalsAdj;
   
-  console.log(`[ANALYTICS] Differentials - Elo: ${eloDiff.toFixed(1)} (${eloProbability.toFixed(1)}%), TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}, Travel: ${travelFatigueDiff.toFixed(1)}, PropPatterns: ${propPatternAdj.toFixed(1)}, PatternML: ${patternFeatAdj.toFixed(2)}, FBref: ${fbrefAdj.toFixed(2)}, NewsSig: ${newsSignalsAdj.toFixed(2)}`);
+  console.log(`[ANALYTICS] Differentials - Elo: ${eloDiff.toFixed(1)} (${eloProbability.toFixed(1)}%), TeamStats: ${teamStatsDiff.toFixed(1)}, Injuries: ${injuryDiff.toFixed(1)}, H2H: ${h2hDiff.toFixed(1)}, Rest: ${restDiff.toFixed(1)}, Home: ${homeAdvantageDiff.toFixed(1)}, Travel: ${travelFatigueDiff.toFixed(1)}, PropPatterns: ${propPatternAdj.toFixed(1)}, PatternML: ${patternFeatAdj.toFixed(2)}, FBref: ${fbrefAdj.toFixed(2)}, UnderstatXG: ${understatXGAdj.toFixed(2)}, NewsSig: ${newsSignalsAdj.toFixed(2)}`);
   console.log(`[ANALYTICS] Net differential: ${netDifferential.toFixed(1)} (positive = home favored)`);
   if (appliedLearnings.length > 0) {
     console.log(`[ANALYTICS] Applied learnings: ${appliedLearnings.join(", ")}`);
