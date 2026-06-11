@@ -461,8 +461,65 @@ export async function extractTransferFeatures(
 }
 
 /**
+ * Understat xG fallback for EPL when FBref is blocked (e.g. Cloudflare WAF).
+ * Produces npxGDiff and pressingIntensityDiff from season-aggregate Understat data.
+ * progressivePlayDiff is omitted — Understat has no progressive carries/passes metric.
+ */
+async function extractUnderstatFallbackFeatures(
+  homeTeamName: string,
+  awayTeamName: string,
+): Promise<Partial<PredictionFeatures>> {
+  try {
+    const { getEPLTeamSeasonXG } = await import('../understat');
+    const [homeXG, awayXG] = await Promise.all([
+      getEPLTeamSeasonXG(homeTeamName),
+      getEPLTeamSeasonXG(awayTeamName),
+    ]);
+
+    if (!homeXG && !awayXG) return {};
+
+    const homeNpxG = homeXG?.avgXGPer90 ?? null;
+    const awayNpxGA = awayXG?.avgXGAPer90 ?? null;
+
+    // Net expected goals edge: home attack vs away defence
+    const npxGDiff = (homeNpxG !== null || awayNpxGA !== null)
+      ? (homeNpxG ?? 0) - (awayNpxGA ?? 0)
+      : null;
+
+    // Pressing: away PPDA - home PPDA (positive = home presses harder)
+    const homePPDA = homeXG?.ppda ?? null;
+    const awayPPDA = awayXG?.ppda ?? null;
+    const pressingIntensityDiff = (homePPDA !== null || awayPPDA !== null)
+      ? (awayPPDA ?? 10) - (homePPDA ?? 10)
+      : null;
+
+    const hasData = npxGDiff !== null || pressingIntensityDiff !== null;
+    if (!hasData) return {};
+
+    console.log(
+      `[FEATURE-EXTRACTION] Understat xG fallback: ${homeTeamName} vs ${awayTeamName} — ` +
+      `npxGDiff=${npxGDiff?.toFixed(2)}, pressingDiff=${pressingIntensityDiff?.toFixed(1)} ` +
+      `(home ${homeXG?.matchesPlayed ?? 0} matches, away ${awayXG?.matchesPlayed ?? 0} matches)`
+    );
+
+    return {
+      npxGDiff: npxGDiff ?? undefined,
+      pressingIntensityDiff: pressingIntensityDiff ?? undefined,
+      hasFBrefFeatures: true,
+    };
+  } catch (err) {
+    console.warn(
+      '[FEATURE-EXTRACTION] Understat xG fallback failed:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return {};
+  }
+}
+
+/**
  * Extract FBref soccer advanced stats features (Phase 6).
  * Returns zero-filled block for non-soccer leagues.
+ * Falls back to Understat xG data for EPL when FBref is unavailable.
  *
  * @param homeTeamName - Home team name
  * @param awayTeamName - Away team name
@@ -484,7 +541,13 @@ export async function extractFBrefFeatures(
       league,
     );
 
-    if (!homeStats && !awayStats) return {};
+    if (!homeStats && !awayStats) {
+      // FBref returned nothing — try Understat as xG fallback for EPL
+      if (league === 'EPL') {
+        return extractUnderstatFallbackFeatures(homeTeamName, awayTeamName);
+      }
+      return {};
+    }
 
     // npxG differential (home advantage = home npxG/90 - away npxGA/90)
     const homeNpxG = homeStats?.npxGPer90 ?? null;

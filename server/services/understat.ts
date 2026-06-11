@@ -292,6 +292,35 @@ export async function getTeamXGForm(
 }
 
 /**
+ * Season-aggregate xG stats for a single EPL team.
+ * Used as fallback when FBref is unavailable (e.g. Cloudflare block).
+ *
+ * Returns per-match averages over all completed season matches, which
+ * approximate per-90 rates closely enough for the ML feature vector.
+ */
+export async function getEPLTeamSeasonXG(teamName: string): Promise<{
+  avgXGPer90: number;
+  avgXGAPer90: number;
+  ppda: number | undefined;
+  matchesPlayed: number;
+} | null> {
+  // Fetch full season history (large limit so we get all completed matches)
+  const form = await getTeamXGForm(teamName, 50);
+  if (!form || form.matches.length === 0) return null;
+
+  const n = form.matches.length;
+  const avgXGPer90 = form.matches.reduce((s, m) => s + m.xG, 0) / n;
+  const avgXGAPer90 = form.matches.reduce((s, m) => s + m.xGA, 0) / n;
+
+  return {
+    avgXGPer90,
+    avgXGAPer90,
+    ppda: form.ppda,
+    matchesPlayed: n,
+  };
+}
+
+/**
  * Fetch xG form for both teams in a match (parallel)
  */
 export async function getMatchXGForms(

@@ -35,6 +35,21 @@ async function fbrefDelay(): Promise<void> {
   lastFBrefRequest = Date.now();
 }
 
+// ── Cloudflare block tracking ──────────────────────────────────────────────────
+// Set to true when a Cloudflare WAF challenge page is detected.
+// Cleared when a successful (non-challenge) response is received.
+let _isFBrefBlocked = false;
+let _cfBlockLoggedAt = 0;
+const CF_BLOCK_LOG_COOLDOWN_MS = 60 * 60 * 1000; // log at most once per hour
+
+/**
+ * Returns true if the last FBref fetch attempt was blocked by a Cloudflare
+ * WAF challenge. Used by the cron guard to skip DB overwrites.
+ */
+export function isFBrefCloudflareBlocked(): boolean {
+  return _isFBrefBlocked;
+}
+
 async function fetchFBref(url: string): Promise<string | null> {
   await fbrefDelay();
   try {
@@ -50,7 +65,36 @@ async function fetchFBref(url: string): Promise<string | null> {
       console.warn(`[FBREF] HTTP ${res.status} for ${url}`);
       return null;
     }
-    return await res.text();
+    const html = await res.text();
+
+    // Detect Cloudflare WAF challenge (~5 KB page, no real stats data).
+    // Markers: 'cf-chl' (challenge param), 'cloudflare' (footer), or
+    // the human-readable interstitial text. Real FBref pages are >100 KB.
+    if (
+      html.length < 30_000 &&
+      (
+        html.includes('cf-chl') ||
+        html.includes('cloudflare') ||
+        html.includes('Checking if the site connection is secure') ||
+        html.includes('cf_chl_opt')
+      )
+    ) {
+      _isFBrefBlocked = true;
+      const now = Date.now();
+      if (now - _cfBlockLoggedAt > CF_BLOCK_LOG_COOLDOWN_MS) {
+        console.error(
+          `[FBREF] Cloudflare WAF challenge detected (${html.length} bytes) — ` +
+          `FBref is blocking requests from this IP. Stats unavailable until block lifts. ` +
+          `Understat xG fallback will be used for EPL features.`
+        );
+        _cfBlockLoggedAt = now;
+      }
+      return null;
+    }
+
+    // Successful real response — clear the block flag.
+    _isFBrefBlocked = false;
+    return html;
   } catch (err) {
     console.warn(`[FBREF] Fetch error for ${url}:`, err);
     return null;
@@ -682,7 +726,14 @@ export async function refreshFBrefCache(): Promise<void> {
     try {
       const stats = await fetchLeagueStats(league);
       if (!stats.length) {
-        console.log(`[FBREF] No stats returned for ${league} — skipping DB upsert`);
+        if (_isFBrefBlocked) {
+          console.warn(
+            `[FBREF] refreshFBrefCache: Cloudflare block active for ${league} — ` +
+            `DB NOT updated (preserving existing rows). Understat xG fallback is active.`
+          );
+        } else {
+          console.log(`[FBREF] No stats returned for ${league} — skipping DB upsert`);
+        }
         continue;
       }
       console.log(`[FBREF] Persisting ${stats.length} team records for ${league}...`);
