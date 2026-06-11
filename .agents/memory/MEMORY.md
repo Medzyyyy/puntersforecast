@@ -1,0 +1,2 @@
+- [NRL grading DRAW bug](nrl-grading-draw.md) — NRL was missing from noDrawLeagues so 0-0 FINAL matches were graded as DRAW, tanking accuracy.
+- [ML training staleness pattern](ml-training-staleness.md) — Training cron at 05:00 UTC misses on server restarts; startup catch-up at T+3min guards against this.

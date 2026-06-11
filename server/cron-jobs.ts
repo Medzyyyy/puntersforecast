@@ -495,13 +495,17 @@ const ESPN_SUMMARY_URL_MAP: Record<string, string> = {
 const ESPN_SUMMARY_BASE = 'https://site.api.espn.com/apis/site/v2/sports';
 
 async function backfillMissingScores(finalMatches: Awaited<ReturnType<typeof storage.getMatches>>): Promise<number> {
-  // Only attempt backfill for FINAL matches within the past 3 days.
-  const cutoff = Date.now() - 3 * 24 * 60 * 60 * 1000;
+  // Attempt backfill for FINAL 0-0 matches within a sport-specific window.
+  // MLB has many games per day so we use a longer 30-day window to recover
+  // scores that were missed during server restarts or API outages.
+  // All other sports use a 7-day window (up from the original 3 days).
+  const cutoff7d  = Date.now() - 7  * 24 * 60 * 60 * 1000;
+  const cutoff30d = Date.now() - 30 * 24 * 60 * 60 * 1000;
   const zeroScoreMatches = finalMatches.filter(
     m => (m.scoreHome ?? 0) === 0 && (m.scoreAway ?? 0) === 0
       && m.externalId
       && (m.league in ESPN_SUMMARY_URL_MAP || m.league === 'NHL' || m.league === 'NRL' || m.league === 'AFL')
-      && new Date(m.startTime).getTime() >= cutoff
+      && new Date(m.startTime).getTime() >= (m.league === 'MLB' ? cutoff30d : cutoff7d)
   );
 
   let backfilled = 0;
@@ -2478,6 +2482,33 @@ export function initializeCronJobs() {
       console.error("[CRON] Startup sync failed:", err);
     }
   }, 90_000);
+
+  // Startup training catch-up: if model weights are stale (>24h since last
+  // training run), trigger a full training pass immediately so the model is
+  // current without waiting for the next 05:00 UTC cron window.
+  // This fires at T+3min so it runs after the initial sync (T+90s) settles.
+  setTimeout(async () => {
+    try {
+      const { rows } = await pool.query<{ max_updated: Date | null }>(
+        `SELECT MAX(updated_at) AS max_updated FROM model_coeffs`
+      );
+      const lastTrained = rows[0]?.max_updated;
+      const staleThresholdMs = 24 * 60 * 60 * 1000; // 24 hours
+      if (!lastTrained || (Date.now() - new Date(lastTrained).getTime()) > staleThresholdMs) {
+        console.log(
+          `[CRON] Startup: model weights are stale (last trained: ${lastTrained?.toISOString() ?? 'never'}). ` +
+          `Triggering catch-up training...`
+        );
+        await runModelTraining();
+      } else {
+        console.log(
+          `[CRON] Startup: model weights are fresh (last trained ${lastTrained.toISOString()}), skipping catch-up`
+        );
+      }
+    } catch (err) {
+      console.error('[CRON] Startup: training catch-up check failed:', err);
+    }
+  }, 180_000); // 3 minutes after startup
 
   // Run remaining startup bootstraps after an even longer delay so they don't
   // pile on top of the initial sync.
