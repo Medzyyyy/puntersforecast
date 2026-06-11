@@ -558,12 +558,23 @@ export async function extractFBrefFeatures(
       league,
     );
 
-    if (!homeStats || !awayStats) {
-      // FBref returned nothing (or only one team matched) — try Understat as xG fallback for EPL.
-      // Triggers when either team is missing, not just when both are null, so partial-match
-      // scenarios (e.g. a promoted team whose name can't be matched to the FBref table) also
-      // get Understat coverage rather than falling back to zero-filled features.
+    // Treat FBref data as missing when either team's stats are absent OR stale (>14 days).
+    // Stale data means the block has been active for two weeks+ — Understat is more reliable.
+    const FBREF_STALE_MS = 14 * 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    const homeStale = homeStats != null && (now - homeStats.fetchedAt) > FBREF_STALE_MS;
+    const awayStale = awayStats != null && (now - awayStats.fetchedAt) > FBREF_STALE_MS;
+    const needsFallback = !homeStats || !awayStats || homeStale || awayStale;
+
+    if (needsFallback) {
+      // FBref data is absent or too old for at least one team. Try Understat xG fallback for EPL.
+      // Triggers on partial-match too (e.g. promoted team not yet in the FBref name map).
       if (league === 'EPL') {
+        if (homeStale || awayStale) {
+          console.warn(
+            `[FEATURE-EXTRACTION] FBref data stale (>14d) for ${homeStale ? homeTeamName : awayTeamName} — using Understat xG fallback`
+          );
+        }
         return extractUnderstatFallbackFeatures(homeTeamName, awayTeamName);
       }
       return {};

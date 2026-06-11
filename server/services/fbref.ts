@@ -67,17 +67,16 @@ async function fetchFBref(url: string): Promise<string | null> {
     }
     const html = await res.text();
 
-    // Detect Cloudflare WAF challenge (~5 KB page, no real stats data).
-    // Markers: 'cf-chl' (challenge param), 'cloudflare' (footer), or
-    // the human-readable interstitial text. Real FBref pages are >100 KB.
+    // Detect Cloudflare WAF challenge page.
+    // Trigger: page is tiny (<20 KB — real FBref pages are >100 KB)
+    //          OR contains a challenge-specific marker string.
+    // Using OR so a challenge page is caught even if it's unexpectedly larger,
+    // and so pages with the marker are caught regardless of size.
     if (
-      html.length < 30_000 &&
-      (
-        html.includes('cf-chl') ||
-        html.includes('cloudflare') ||
-        html.includes('Checking if the site connection is secure') ||
-        html.includes('cf_chl_opt')
-      )
+      html.length < 20_000 ||
+      html.includes('cf-chl') ||
+      html.includes('cf_chl_opt') ||
+      html.includes('Checking if the site connection is secure')
     ) {
       _isFBrefBlocked = true;
       const now = Date.now();

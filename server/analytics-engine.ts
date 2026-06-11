@@ -969,9 +969,14 @@ export async function calculateWinProbability(params: {
   // Injects npxG, PPDA (pressing intensity), and progressive play differentials
   // directly into the net differential for soccer leagues with FBref coverage.
   // Conservative caps: ±2 pts from npxG, ±1 pt from pressing, ±1 pt from prog play.
+  // Data is only used when fresh (within 14 days); stale rows fall through to Phase 6b.
+  const FBREF_STALE_MS = 14 * 24 * 60 * 60 * 1000;
+  const nowMs = Date.now();
+  const fbrefHomeFresh = fbrefHome != null && (nowMs - (fbrefHome.fetchedAt ?? 0)) <= FBREF_STALE_MS;
+  const fbrefAwayFresh = fbrefAway != null && (nowMs - (fbrefAway.fetchedAt ?? 0)) <= FBREF_STALE_MS;
   let fbrefAdj = 0;
   const isSoccerWithFBref = match.league === 'EPL'
-    && (fbrefHome != null || fbrefAway != null);
+    && (fbrefHomeFresh || fbrefAwayFresh);
   if (isSoccerWithFBref) {
     try {
       const homeNpxG = fbrefHome?.npxGPer90 ?? null;
@@ -1006,14 +1011,16 @@ export async function calculateWinProbability(params: {
     }
   }
 
-  // ── Phase 6b: Understat xG Fallback (EPL, when FBref is unavailable) ─────────
-  // When FBref stats are not available (e.g. Cloudflare WAF block), use Understat
-  // season-aggregate xG/xGA and PPDA as a substitute signal. Applies the same
-  // conservative caps as the FBref block (±2 pts from npxG, ±1 from pressing).
-  // Only runs when BOTH fbrefHome and fbrefAway are null to avoid double-counting.
+  // ── Phase 6b: Understat xG Fallback (EPL, when FBref is unavailable/stale) ────
+  // When FBref stats are absent OR stale (>14 days) for at least one team, use
+  // Understat season-aggregate xG/xGA and PPDA as a substitute signal.
+  // Triggered when either team is missing/stale to avoid one-sided zero-substitutions
+  // biasing npxG and pressing adjustments in the Phase 6 block.
+  // Does NOT run when Phase 6 already applied to prevent double-counting.
   let understatXGAdj = 0;
   const isSoccerMissingFBref = match.league === 'EPL'
-    && fbrefHome == null && fbrefAway == null;
+    && !isSoccerWithFBref
+    && (!fbrefHomeFresh || !fbrefAwayFresh);
   if (isSoccerMissingFBref) {
     try {
       const { getEPLTeamSeasonXG } = await import('./services/understat');
