@@ -1,6 +1,6 @@
 import { db } from '../../db';
-import { matches, predictions, spreadPredictions, teams, teamEloDaily, teamBettingPatterns, propTips } from '@shared/schema';
-import { eq, and, inArray, desc, sql, isNull, gte } from 'drizzle-orm';
+import { matches, predictions, grading, spreadPredictions, teams, teamEloDaily, teamBettingPatterns, propTips } from '@shared/schema';
+import { eq, and, inArray, desc, sql, isNull, isNotNull, gte } from 'drizzle-orm';
 import { SportConfig } from '../config/sports';
 import { getCache, getStaleEntry, setCache, CACHE_TTL, STALE_MODE } from '../utils/cache';
 import { calculateEdge, confidenceRating, removeVig } from '../utils/odds';
@@ -133,6 +133,16 @@ export interface ProbabilityResult {
   raw_home_prob?: number;
   raw_away_prob?: number;
   raw_draw_prob?: number | null;
+  // Elo ratings — the single largest driver of the model (0.35–0.45 weight across leagues)
+  home_elo: number | null;
+  away_elo: number | null;
+  elo_gap: number | null;   // home - away (positive = home is stronger by this many Elo points)
+  // League-level model track record across the last 300 graded predictions
+  league_model_accuracy: {
+    win_pct: number;       // fraction of graded picks that were correct (e.g. 0.614 = 61.4%)
+    sample_count: number;  // total graded predictions used for this figure
+    brier_score: number | null;  // calibration score (lower = better; 0.25 = coin-flip baseline)
+  } | null;
   // Soccer-specific advanced stats (EPL only — other competitions deprecated)
   advanced_stats?: SoccerAdvancedStats | null;
 }
@@ -152,7 +162,7 @@ export interface ValueBetResult {
   odds_source: 'model_only' | 'external';
   // Bot-friendly stake-sizing fields
   fair_odds_decimal: number;
-  kelly_fraction: number;
+  kelly_fraction: number | null;   // null when odds_source is 'model_only' (no real line to size against)
   minutes_to_start: number;
   is_live: boolean;
   line_movement?: {
@@ -315,6 +325,10 @@ async function probabilitiesViaSpread(
       commence_time: game.commenceTime,
       minutes_to_start: computeMinutesToStart(game.commenceTime),
       is_live: computeIsLive(game.status),
+      home_elo: null,
+      away_elo: null,
+      elo_gap: null,
+      league_model_accuracy: null,
     });
   }
 
@@ -405,6 +419,10 @@ async function probabilitiesViaConfidence(
       commence_time: game.commenceTime,
       minutes_to_start: computeMinutesToStart(game.commenceTime),
       is_live: computeIsLive(game.status),
+      home_elo: null,
+      away_elo: null,
+      elo_gap: null,
+      league_model_accuracy: null,
     };
 
     if (sport.drawPossible && homeProb < 0.60 && awayProb < 0.60) {
@@ -470,6 +488,10 @@ async function probabilitiesViaElo(
       commence_time: game.commenceTime,
       minutes_to_start: computeMinutesToStart(game.commenceTime),
       is_live: computeIsLive(game.status),
+      home_elo: Math.round(homeElo),
+      away_elo: Math.round(awayElo),
+      elo_gap: Math.round(homeElo - awayElo),
+      league_model_accuracy: null,
     });
   }
 
@@ -605,6 +627,95 @@ export async function getModelProbabilities(
     }
   }
 
+  // ── Elo enrichment ─────────────────────────────────────────────────────────
+  // Attach the two teams' current Elo ratings and gap to every result so
+  // API consumers can see the underlying strength metric driving the model.
+  // Runs after FBref enrichment so a single teamEloDaily query covers all games.
+  if (results.length > 0) {
+    try {
+      const allTeamIds = [...new Set(results.flatMap(r => [r.homeTeamId, r.awayTeamId]))];
+      if (allTeamIds.length > 0) {
+        const eloRows = await db
+          .select({ teamId: teamEloDaily.teamId, eloPre: teamEloDaily.eloPre })
+          .from(teamEloDaily)
+          .where(inArray(teamEloDaily.teamId, allTeamIds))
+          .orderBy(desc(teamEloDaily.date))
+          .limit(allTeamIds.length * 5);
+
+        const eloMap = new Map<string, number>();
+        for (const row of eloRows) {
+          if (!eloMap.has(row.teamId)) eloMap.set(row.teamId, row.eloPre);
+        }
+
+        for (const result of results) {
+          if (result.home_elo === null) {
+            const hElo = eloMap.get(result.homeTeamId) ?? null;
+            const aElo = eloMap.get(result.awayTeamId) ?? null;
+            result.home_elo = hElo !== null ? Math.round(hElo) : null;
+            result.away_elo = aElo !== null ? Math.round(aElo) : null;
+            result.elo_gap = hElo !== null && aElo !== null ? Math.round(hElo - aElo) : null;
+          }
+        }
+      }
+    } catch {
+      // Non-critical — Elo enrichment must not break the v1 response
+    }
+  }
+
+  // ── League model accuracy ──────────────────────────────────────────────────
+  // Compute win% and Brier score over the last 300 graded predictions for this
+  // league and attach to every result. Gives API consumers honest accuracy
+  // context right in the response without a separate /accuracy API call.
+  if (results.length > 0) {
+    try {
+      const accuracyRows = await db
+        .select({
+          isMachineCorrect: grading.isMachineCorrect,
+          analyticsWinProb: predictions.analyticsWinProb,
+        })
+        .from(grading)
+        .innerJoin(matches, eq(matches.id, grading.matchId))
+        .innerJoin(predictions, eq(predictions.matchId, grading.matchId))
+        .where(
+          and(
+            eq(matches.league, sport.id),
+            eq(matches.status, 'FINAL'),
+          )
+        )
+        .orderBy(desc(matches.startTime))
+        .limit(300);
+
+      if (accuracyRows.length > 0) {
+        const winCount = accuracyRows.filter(r => r.isMachineCorrect === true).length;
+        const winPct = round3(winCount / accuracyRows.length);
+
+        // Brier score: mean squared error of win probability vs binary outcome
+        const brierRows = accuracyRows.filter(r => r.analyticsWinProb != null);
+        let brierScore: number | null = null;
+        if (brierRows.length > 0) {
+          const brierSum = brierRows.reduce((sum, r) => {
+            const prob = r.analyticsWinProb!;
+            const outcome = r.isMachineCorrect ? 1 : 0;
+            return sum + Math.pow(prob - outcome, 2);
+          }, 0);
+          brierScore = round3(brierSum / brierRows.length);
+        }
+
+        const trackRecord = {
+          win_pct: winPct,
+          sample_count: accuracyRows.length,
+          brier_score: brierScore,
+        };
+
+        for (const result of results) {
+          result.league_model_accuracy = trackRecord;
+        }
+      }
+    } catch {
+      // Non-critical — accuracy enrichment must not break the v1 response
+    }
+  }
+
   setCache(cacheKey, results, CACHE_TTL.PROBABILITIES);
   return results;
 }
@@ -720,49 +831,78 @@ export async function getValueBets(
       }
     }
   } else {
+    // Fetch live market moneyline odds — same source as the signals endpoint.
+    // When real book lines are found for a game, we compute accurate edge and
+    // Kelly fraction. When the odds API returns nothing for a specific game we
+    // still surface the model-edge entry but set kelly_fraction to null: there
+    // is no meaningful stake-sizing without a real line to compare against.
+    let liveOddsMap: MoneylineMap = new Map();
+    try {
+      liveOddsMap = sport.id === 'AFL'
+        ? await getAFLNRLOddsMap('aussie_rules_afl')
+        : sport.id === 'NRL'
+          ? await getAFLNRLOddsMap('rugby_league_nrl')
+          : await getESPNOddsMap(sport.id);
+    } catch {
+      // Non-critical — live odds enrichment must not break the value-bets response
+    }
+
     for (const prob of probs) {
       const homeEdge = round3(prob.home_team_prob - 0.5);
       const awayEdge = round3(prob.away_team_prob - 0.5);
+      const strongSide = homeEdge > awayEdge ? 'home' : 'away';
+      const strongEdge = strongSide === 'home' ? homeEdge : awayEdge;
+      if (strongEdge < 0.04) continue;
 
-      if (homeEdge > awayEdge && homeEdge >= 0.04) {
-        results.push({
-          matchId: prob.matchId,
-          home_team: prob.home_team,
-          away_team: prob.away_team,
-          game: prob.game,
-          selection: prob.home_team,
-          model_probability: prob.home_team_prob,
-          implied_probability: null,
-          book_odds: null,
-          edge: homeEdge,
-          confidence: confidenceRating(homeEdge),
-          commence_time: prob.commence_time,
-          odds_source: 'model_only',
-          fair_odds_decimal: fairOddsDecimal(prob.home_team_prob),
-          kelly_fraction: kellyFraction(prob.home_team_prob, 2.0),
-          minutes_to_start: prob.minutes_to_start,
-          is_live: prob.is_live,
-        });
-      } else if (awayEdge > homeEdge && awayEdge >= 0.04) {
-        results.push({
-          matchId: prob.matchId,
-          home_team: prob.home_team,
-          away_team: prob.away_team,
-          game: prob.game,
-          selection: prob.away_team,
-          model_probability: prob.away_team_prob,
-          implied_probability: null,
-          book_odds: null,
-          edge: awayEdge,
-          confidence: confidenceRating(awayEdge),
-          commence_time: prob.commence_time,
-          odds_source: 'model_only',
-          fair_odds_decimal: fairOddsDecimal(prob.away_team_prob),
-          kelly_fraction: kellyFraction(prob.away_team_prob, 2.0),
-          minutes_to_start: prob.minutes_to_start,
-          is_live: prob.is_live,
-        });
+      const selection = strongSide === 'home' ? prob.home_team : prob.away_team;
+      const modelProb = strongSide === 'home' ? prob.home_team_prob : prob.away_team_prob;
+
+      const matchOdds = lookupMoneyline(liveOddsMap, prob.home_team, prob.away_team);
+      const moneyline = matchOdds
+        ? (strongSide === 'home' ? matchOdds.homeMoneyline : matchOdds.awayMoneyline)
+        : null;
+
+      let impliedProb: number | null = null;
+      let bookOdds: number | null = null;
+      let realEdge: number = strongEdge;
+      let kellyFrac: number | null = null;
+      let oddsSource: 'external' | 'model_only' = 'model_only';
+
+      if (moneyline !== null && matchOdds) {
+        // Remove the bookmaker vig using both sides so the edge is against fair odds
+        const counterMoneyline = strongSide === 'home'
+          ? matchOdds.awayMoneyline
+          : matchOdds.homeMoneyline;
+        const rawHome = 1 / americanToDecimal(strongSide === 'home' ? moneyline : counterMoneyline);
+        const rawAway = 1 / americanToDecimal(strongSide === 'home' ? counterMoneyline : moneyline);
+        const vig = removeVig(rawHome, rawAway);
+        const fairProb = strongSide === 'home' ? vig.homeProb : vig.awayProb;
+        realEdge = round3(modelProb - fairProb);
+        if (realEdge < 0.01) continue;   // no edge once vig is removed
+        impliedProb = round3(fairProb);
+        bookOdds = round3(americanToDecimal(moneyline));
+        kellyFrac = kellyFraction(modelProb, americanToDecimal(moneyline));
+        oddsSource = 'external';
       }
+
+      results.push({
+        matchId: prob.matchId,
+        home_team: prob.home_team,
+        away_team: prob.away_team,
+        game: prob.game,
+        selection,
+        model_probability: modelProb,
+        implied_probability: impliedProb,
+        book_odds: bookOdds,
+        edge: realEdge,
+        confidence: confidenceRating(realEdge),
+        commence_time: prob.commence_time,
+        odds_source: oddsSource,
+        fair_odds_decimal: fairOddsDecimal(modelProb),
+        kelly_fraction: kellyFrac,
+        minutes_to_start: prob.minutes_to_start,
+        is_live: prob.is_live,
+      });
     }
   }
 
@@ -1426,6 +1566,10 @@ export interface TradingSignal {
   raw_draw_prob: number | null;
   home_moneyline: number | null;
   away_moneyline: number | null;
+  // Elo ratings passed through from the probability enrichment layer
+  home_elo: number | null;
+  away_elo: number | null;
+  elo_gap: number | null;
   // Soccer (EPL) only — PPDA pressing mismatch context
   ppda_mismatch_context?: {
     home_ppda: number | null;
@@ -1727,6 +1871,9 @@ export async function getTradingSignals(
       raw_draw_prob: prob.draw_prob ?? null,
       home_moneyline: matchOdds?.homeMoneyline ?? null,
       away_moneyline: matchOdds?.awayMoneyline ?? null,
+      home_elo: prob.home_elo ?? null,
+      away_elo: prob.away_elo ?? null,
+      elo_gap: prob.elo_gap ?? null,
       ppda_mismatch_context: ppdaMismatchContext,
       transfer_context: transferCtx,
     });
