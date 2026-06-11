@@ -252,10 +252,23 @@ export async function backfillNRLPlayerStats(
 
   console.log(`[NRL BACKFILL] Found ${completedMatches.length} completed NRL matches to check`);
 
-  const { fetchNRLPlayerStats } = await import('./nrl-api');
+  const { fetchNRLPlayerStats, isNRLSourceBlocked, resetNRLCircuitBreaker } = await import('./nrl-api');
+
+  // Reset any stale circuit-breaker state from a previous run so this run gets
+  // at least one fresh probe before potentially tripping the breaker again.
+  resetNRLCircuitBreaker();
 
   for (const match of completedMatches) {
     if (processed >= limit) break;
+
+    // If the circuit breaker is active (consecutive 0-byte responses detected),
+    // stop hammering blocked URLs and skip all remaining unprocessed matches.
+    if (isNRLSourceBlocked()) {
+      const remaining = completedMatches.length - skipped - processed;
+      console.warn(`[NRL BACKFILL] Source unavailable — skipping remaining ${remaining} match(es). Will retry on next scheduled run.`);
+      skipped += remaining;
+      break;
+    }
 
     // Skip if both teams already have stats
     const existing = await storage.getPlayerGameStatsByMatch(match.id);

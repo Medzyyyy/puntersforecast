@@ -10,6 +10,42 @@
  */
 
 const NRL_DRAW_BASE = "https://www.nrl.com/draw/data";
+
+// ── Circuit breaker for NRL match-page scraping ────────────────────────────
+// NRL.com IP-blocks Replit server addresses on HTML page requests, returning
+// 0-byte responses. The /draw/data JSON API is NOT blocked. When HTML page
+// scraping is detected as blocked (consecutive 0-byte responses), the circuit
+// breaker activates and callers should skip remaining attempts for this run.
+//
+// The breaker auto-resets after NRL_BLOCK_COOLDOWN_MS to allow retry on the
+// next scheduled backfill run without requiring a server restart.
+
+const NRL_BLOCK_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 hours
+let nrlSourceBlockedAt: number | null = null;
+
+/** Returns true when the NRL HTML scraping source is currently circuit-broken. */
+export function isNRLSourceBlocked(): boolean {
+  if (nrlSourceBlockedAt === null) return false;
+  if (Date.now() - nrlSourceBlockedAt > NRL_BLOCK_COOLDOWN_MS) {
+    nrlSourceBlockedAt = null;
+    return false;
+  }
+  return true;
+}
+
+/** Called by the backfill at the start of each run to clear stale breaker state. */
+export function resetNRLCircuitBreaker(): void {
+  nrlSourceBlockedAt = null;
+}
+
+/** Activate the circuit breaker (called when a 0-byte HTML response is detected). */
+function activateNRLCircuitBreaker(reason: string): void {
+  if (!nrlSourceBlockedAt) {
+    console.warn(`[NRL PLAYER STATS] Circuit breaker activated — ${reason}`);
+  }
+  nrlSourceBlockedAt = Date.now();
+}
+
 const NRL_COMPETITION_ID = 111; // NRL Telstra Premiership
 
 // NRL CDN logo base — badge SVGs keyed by team theme key (e.g. "bulldogs")
@@ -606,6 +642,13 @@ export async function fetchNRLPlayerStats(
     return [];
   }
 
+  // Fast-exit if the circuit breaker is already active for this run.
+  // The scraper will be re-enabled on the next backfill run (resetNRLCircuitBreaker
+  // is called at the start of each run) or after the 6-hour auto-reset.
+  if (isNRLSourceBlocked()) {
+    return [];
+  }
+
   // Strip trailing slash — NRL.com 404s on paths with trailing slash
   const pageUrl = `https://www.nrl.com${path.replace(/\/$/, '')}`;
   console.log(`[NRL PLAYER STATS] Fetching match centre page: ${pageUrl}`);
@@ -625,14 +668,30 @@ export async function fetchNRLPlayerStats(
 
   if (!res || !res.ok) {
     console.warn(`[NRL PLAYER STATS] HTTP ${res?.status ?? 'ERR'} for ${pageUrl}`);
+    activateNRLCircuitBreaker(`HTTP ${res?.status ?? 'ERR'} from ${pageUrl}`);
     return [];
   }
 
   const html = await res.text();
+
+  // NRL.com returns a 200 OK with either a 0-byte body (hard IP block) or a
+  // client-side-only HTML shell with no embedded JSON (soft rendering change).
+  // Both look the same from the scraper's perspective — the JSON blob is absent.
+  //
+  // Treat a very short response as a hard block.
+  if (html.length < 1024) {
+    activateNRLCircuitBreaker(`near-empty response from ${pageUrl} (${html.length} bytes)`);
+    return [];
+  }
+
   const data = extractNRLMatchCentreJson(html);
 
   if (!data) {
-    console.warn(`[NRL PLAYER STATS] Could not extract match centre JSON for ${externalId}`);
+    // The page returned HTML but no embedded JSON blob. This is the "soft block"
+    // case where NRL.com is rendering data client-side rather than server-side.
+    // Activate the circuit breaker so the backfill stops hammering the same
+    // blocked endpoint for every remaining match in this run.
+    activateNRLCircuitBreaker(`no match-centre JSON blob in ${pageUrl} (${html.length} bytes — likely client-side-only rendering)`);
     return [];
   }
 
