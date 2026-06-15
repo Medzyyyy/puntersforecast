@@ -1,5 +1,5 @@
 import { Link, useLocation, useSearch } from "wouter";
-import { Home, Trophy, MessageSquare, LogIn, BarChart3, ClipboardList, Code2, Crown, Lightbulb, CheckCircle2, Target, Gamepad2 } from "lucide-react";
+import { Home, Trophy, MessageSquare, LogIn, BarChart3, ClipboardList, Code2, Crown, Lightbulb, CheckCircle2, Target, Gamepad2, TrendingUp, CalendarDays } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -9,7 +9,8 @@ import { useAuthModal } from "@/contexts/AuthModalContext";
 import { Separator } from "@/components/ui/separator";
 
 const navItems = [
-  { href: "/", label: "Today", icon: Home, testId: "link-today", match: (p: string, _s: string) => p === "/" },
+  { href: "/", guestHref: "/slate", label: "Today's Slate", icon: CalendarDays, testId: "link-today", match: (p: string, _s: string) => p === "/" || p === "/slate" },
+  { href: "/machine", label: "Machine Record", icon: TrendingUp, testId: "link-machine", match: (p: string, _s: string) => p.startsWith("/machine") },
   { href: "/track-record", label: "Track Record", icon: ClipboardList, testId: "link-track-record", match: (p: string, _s: string) => p.startsWith("/track-record") || p.startsWith("/results") || p.startsWith("/completed") || p.startsWith("/analytics") },
   { href: "/compete", label: "Compete", icon: Trophy, testId: "link-compete", match: (p: string, s: string) => (p.startsWith("/compete") && !s.includes("tab=arcade")) || p.startsWith("/leaderboards") || p.startsWith("/victory-log") || p.startsWith("/monthly-competition") || p.startsWith("/achievements") },
   { href: "/compete?tab=arcade", label: "Arcade", icon: Gamepad2, testId: "link-arcade", match: (p: string, s: string) => (p.startsWith("/compete") && s.includes("tab=arcade")) || p.startsWith("/play") },
@@ -58,9 +59,12 @@ export function NavigationMenu({ onNavigate }: NavigationMenuProps) {
         const Icon = item.icon;
         const isActive = item.match(location, search);
         const showUnreadDot = item.href === "/community" && hasUnreadChats;
+        const resolvedHref = !isAuthenticated && (item as any).guestHref
+          ? (item as any).guestHref
+          : item.href;
 
         return (
-          <Link key={item.href} href={item.href}>
+          <Link key={item.href} href={resolvedHref}>
             <Button
               variant="ghost"
               className={cn(
