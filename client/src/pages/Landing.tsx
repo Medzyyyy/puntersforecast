@@ -128,22 +128,16 @@ export default function Landing() {
 
             <div className="px-4 py-5 border-b sm:border-b-0 sm:border-r border-border">
               <div className="font-mono text-[9px] tracking-[0.2em] text-muted-foreground mb-2">
-                CUR STREAK
+                ACCURACY
               </div>
               <div
-                className={`font-mono font-black text-3xl tabular-nums leading-none ${
-                  stats && stats.currentStreak >= 8
-                    ? "text-red-500 dark:text-red-400"
-                    : stats && stats.currentStreak >= 5
-                    ? "text-orange-500 dark:text-orange-400"
-                    : stats && stats.currentStreak >= 3
-                    ? "text-green-500 dark:text-green-400"
-                    : "text-foreground"
-                }`}
-                data-testid="text-current-streak"
+                className="font-mono font-black text-3xl tabular-nums leading-none"
+                data-testid="text-accuracy"
               >
-                {stats ? (
-                  stats.currentStreak
+                {stats && stats.totalGraded > 0 ? (
+                  <span className="text-green-500 dark:text-green-400">
+                    {Math.round((stats.totalCorrect / stats.totalGraded) * 1000) / 10}%
+                  </span>
                 ) : (
                   <span className="text-muted-foreground/30 text-lg">—</span>
                 )}
