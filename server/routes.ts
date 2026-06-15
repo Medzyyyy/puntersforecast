@@ -3052,6 +3052,62 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Month-by-month accuracy trend + home-team baseline — powers /machine page
+  app.get('/api/machine/evolution', async (_req, res) => {
+    try {
+      const monthlyRows = await db.execute(sql`
+        SELECT
+          TO_CHAR(g.finalized_at, 'YYYY-MM')   AS month,
+          TO_CHAR(g.finalized_at, 'Mon YYYY')  AS month_label,
+          COUNT(*)::int                          AS total_graded,
+          SUM(CASE WHEN g.is_machine_correct THEN 1 ELSE 0 END)::int AS total_correct
+        FROM grading g
+        JOIN matches m ON m.id = g.match_id
+        WHERE m.league = ANY(ARRAY['NBA','EPL','NFL','MLB','AFL','NHL','NRL'])
+          AND g.finalized_at IS NOT NULL
+        GROUP BY TO_CHAR(g.finalized_at, 'YYYY-MM'), TO_CHAR(g.finalized_at, 'Mon YYYY')
+        ORDER BY TO_CHAR(g.finalized_at, 'YYYY-MM') ASC
+      `);
+
+      const homeBaseRow = await db.execute(sql`
+        SELECT
+          COUNT(*)::int AS total,
+          SUM(CASE WHEN m.score_home > m.score_away THEN 1 ELSE 0 END)::int AS home_wins
+        FROM matches m
+        WHERE m.status = 'FINAL'
+          AND m.score_home IS NOT NULL
+          AND m.score_away IS NOT NULL
+          AND m.score_home != m.score_away
+          AND m.league = ANY(ARRAY['NBA','EPL','NFL','MLB','AFL','NHL','NRL'])
+      `);
+
+      const hRow = homeBaseRow.rows[0] as any;
+      const hTotal = Number(hRow?.total) || 0;
+      const hWins  = Number(hRow?.home_wins) || 0;
+      const homeBaselinePct = hTotal > 0
+        ? Math.round((hWins / hTotal) * 1000) / 10
+        : 51.1;
+
+      const monthly = (monthlyRows.rows as any[]).map(r => ({
+        month:        String(r.month),
+        monthLabel:   String(r.month_label),
+        totalGraded:  Number(r.total_graded),
+        totalCorrect: Number(r.total_correct),
+        accuracyPct:  Number(r.total_graded) > 0
+          ? Math.round((Number(r.total_correct) / Number(r.total_graded)) * 1000) / 10
+          : 0,
+      }));
+
+      res.json({
+        monthly,
+        baselines: { coinFlip: 50.0, homeTeam: homeBaselinePct },
+      });
+    } catch (error) {
+      console.error("Error fetching machine evolution:", error);
+      res.status(500).json({ message: "Failed to fetch machine evolution" });
+    }
+  });
+
   // Public accuracy dashboard - shows Machine's prediction accuracy by league
   app.get('/api/accuracy', async (_req, res) => {
     try {

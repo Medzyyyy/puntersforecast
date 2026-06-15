@@ -23,6 +23,8 @@ import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { initializeAnalytics, trackPageView } from "@/lib/analytics";
 
 import Home from "@/pages/Home";
+import Landing from "@/pages/Landing";
+import Machine from "@/pages/Machine";
 import Signup from "@/pages/Signup";
 import ForgotPassword from "@/pages/ForgotPassword";
 import ResetPassword from "@/pages/ResetPassword";
@@ -159,7 +161,9 @@ function Router() {
       <main className="flex-1 overflow-y-auto pb-14 md:pb-0">
         <ErrorBoundary>
         <Switch>
-          <Route path="/" component={Home} />
+          <Route path="/">{() => !isAuthenticated && !isLoading ? <Landing /> : <Home />}</Route>
+          <Route path="/slate" component={Home} />
+          <Route path="/machine" component={Machine} />
           <Route path="/verify-email" component={VerifyEmail} />
           <Route path="/signup" component={Signup} />
           <Route path="/forgot-password" component={ForgotPassword} />

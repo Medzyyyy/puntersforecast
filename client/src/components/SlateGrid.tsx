@@ -60,7 +60,7 @@ function MachinePickPill({ match }: { match: SlateMatch }) {
       <span className={cn("font-mono text-sm font-black truncate", sideColor)}>{team}</span>
       {match.confidencePct !== null && (
         <span className="font-mono text-[10px] text-muted-foreground tabular-nums shrink-0">
-          {match.confidencePct}% conf
+          {match.confidencePct}%
         </span>
       )}
       {match.edgePct !== null && match.edgePct > 0 && (
@@ -145,7 +145,7 @@ export function SlateGrid({
                     Tap to vote
                   </span>
                 )}
-                {m.communityStats && m.communityStats.totalCount > 0 && (
+                {m.userPickChoice && m.communityStats && m.communityStats.totalCount > 0 && (
                   <span className="font-mono text-[9px] text-muted-foreground tabular-nums truncate">
                     {m.communityStats.agreePercent}% agree · {m.communityStats.totalCount} voters
                   </span>

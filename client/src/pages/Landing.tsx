@@ -1,7 +1,8 @@
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
-import { Target, TrendingUp, Trophy } from "lucide-react";
+import { Target, TrendingUp, Trophy, ArrowRight } from "lucide-react";
 import { useAuthModal } from "@/contexts/AuthModalContext";
+import { useLocation } from "wouter";
 
 interface MachineStats {
   currentStreak: number;
@@ -18,10 +19,12 @@ interface BySportEntry {
   totalGraded: number;
 }
 
-const SPORT_ORDER = ["NBA", "EPL", "AFL", "NFL", "MLB"];
+const SPORT_ORDER = ["NBA", "EPL", "AFL", "NFL", "MLB", "NHL", "NRL"];
 
 export default function Landing() {
   const { showLoginModal } = useAuthModal();
+  const [, setLocation] = useLocation();
+
   const { data: stats } = useQuery<MachineStats>({
     queryKey: ["/api/machine/stats"],
   });
@@ -30,10 +33,8 @@ export default function Landing() {
     queryKey: ["/api/machine/stats/by-sport"],
   });
 
-  const overallAccuracy =
-    stats && stats.totalGraded > 0
-      ? Math.round((stats.totalCorrect / stats.totalGraded) * 100)
-      : null;
+  const wins   = stats?.totalCorrect ?? null;
+  const losses = stats && wins !== null ? stats.totalGraded - wins : null;
 
   const sports = bySportData?.bySport
     ? [...bySportData.bySport].sort(
@@ -62,48 +63,63 @@ export default function Landing() {
           </h1>
 
           <p className="font-mono text-sm sm:text-base text-muted-foreground max-w-md leading-relaxed">
-            Daily model forecasts across NBA, EPL, NFL, MLB and AFL.
-            Cast your own — agree or disagree. Build streaks. Climb the ranks.
+            Every prediction is public.<br />
+            Every result is graded.<br />
+            Track the Machine's performance over time.
           </p>
 
           <div className="flex items-center gap-3 flex-wrap">
-            <Button size="lg" className="font-mono" data-testid="button-get-started" onClick={showLoginModal}>
-              GET STARTED
+            <Button
+              size="lg"
+              className="font-mono"
+              data-testid="button-create-account"
+              onClick={showLoginModal}
+            >
+              CREATE FREE ACCOUNT
             </Button>
-            <Button size="lg" variant="outline" className="font-mono" data-testid="button-todays-picks" onClick={showLoginModal}>
-              TODAY'S FORECASTS
+            <Button
+              size="lg"
+              variant="outline"
+              className="font-mono"
+              data-testid="button-todays-slate"
+              onClick={() => setLocation("/slate")}
+            >
+              TODAY'S SLATE
+              <ArrowRight className="w-4 h-4 ml-2" />
             </Button>
           </div>
         </div>
 
-        {/* ── LIVE STATS ─────────────────────────────────── */}
-        <div className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)] mb-3" data-testid="stats-panel">
+        {/* ── MACHINE RECORD ─────────────────────────────── */}
+        <div
+          className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)] mb-3"
+          data-testid="stats-panel"
+        >
           <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
             <Target className="w-3 h-3 text-muted-foreground" />
             <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">
-              MODEL PERFORMANCE
+              MACHINE RECORD
             </span>
             <span className="ml-auto font-mono text-[9px] text-muted-foreground/50 tracking-widest">
               LIVE
             </span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4">
-            <div className="px-4 py-5 border-r border-b sm:border-b-0 border-border">
+            {/* W-L Record */}
+            <div className="px-4 py-5 border-r border-b sm:border-b-0 border-border sm:col-span-2">
               <div className="font-mono text-[9px] tracking-[0.2em] text-muted-foreground mb-2">
-                WIN RATE
+                ALL-TIME RECORD
               </div>
               <div
-                className={`font-mono font-black text-3xl tabular-nums leading-none ${
-                  overallAccuracy !== null && overallAccuracy >= 60
-                    ? "text-green-500 dark:text-green-400"
-                    : overallAccuracy !== null && overallAccuracy >= 50
-                    ? "text-amber-500 dark:text-amber-400"
-                    : "text-foreground"
-                }`}
-                data-testid="text-overall-accuracy"
+                className="font-mono font-black text-3xl tabular-nums leading-none tracking-tight"
+                data-testid="text-machine-record"
               >
-                {overallAccuracy !== null ? (
-                  <>{overallAccuracy}<span className="text-muted-foreground font-normal text-lg ml-0.5">%</span></>
+                {wins !== null && losses !== null ? (
+                  <>
+                    <span className="text-green-500 dark:text-green-400">{wins.toLocaleString()}W</span>
+                    <span className="text-muted-foreground font-normal mx-2">—</span>
+                    <span className="text-foreground">{losses.toLocaleString()}L</span>
+                  </>
                 ) : (
                   <span className="text-muted-foreground/30 text-lg">—</span>
                 )}
@@ -111,22 +127,6 @@ export default function Landing() {
             </div>
 
             <div className="px-4 py-5 border-b sm:border-b-0 sm:border-r border-border">
-              <div className="font-mono text-[9px] tracking-[0.2em] text-muted-foreground mb-2">
-                PREDICTIONS
-              </div>
-              <div
-                className="font-mono font-black text-3xl tabular-nums leading-none"
-                data-testid="text-total-graded"
-              >
-                {stats ? (
-                  stats.totalGraded.toLocaleString()
-                ) : (
-                  <span className="text-muted-foreground/30 text-lg">—</span>
-                )}
-              </div>
-            </div>
-
-            <div className="px-4 py-5 border-r border-border">
               <div className="font-mono text-[9px] tracking-[0.2em] text-muted-foreground mb-2">
                 CUR STREAK
               </div>
@@ -170,12 +170,24 @@ export default function Landing() {
 
         {/* ── BY SPORT ───────────────────────────────────── */}
         {sports.length > 0 && (
-          <div className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)] mb-3" data-testid="by-sport-panel">
-            <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
-              <TrendingUp className="w-3 h-3 text-muted-foreground" />
-              <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">
-                BY SPORT
-              </span>
+          <div
+            className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)] mb-3"
+            data-testid="by-sport-panel"
+          >
+            <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="w-3 h-3 text-muted-foreground" />
+                <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">
+                  BY SPORT
+                </span>
+              </div>
+              <button
+                className="font-mono text-[9px] tracking-widest text-muted-foreground/50 hover:text-muted-foreground transition-colors underline underline-offset-2"
+                onClick={() => setLocation("/machine")}
+                data-testid="link-machine-evolution"
+              >
+                FULL HISTORY →
+              </button>
             </div>
             <div className="divide-y divide-border">
               {sports.map((s) => {
@@ -183,6 +195,8 @@ export default function Landing() {
                   s.totalGraded > 0
                     ? Math.round((s.totalCorrect / s.totalGraded) * 100)
                     : 0;
+                const w = s.totalCorrect;
+                const l = s.totalGraded - s.totalCorrect;
                 const barColor =
                   pct >= 60
                     ? "bg-green-500"
@@ -198,14 +212,14 @@ export default function Landing() {
                     <span className="font-mono text-[9px] tracking-[0.2em] text-muted-foreground w-8 shrink-0">
                       {s.league}
                     </span>
-                    <div className="flex-1 h-1 bg-muted rounded-full overflow-hidden">
+                    <div className="flex-1 h-1 bg-muted overflow-hidden">
                       <div
-                        className={`h-full rounded-full ${barColor}`}
+                        className={`h-full ${barColor}`}
                         style={{ width: `${pct}%` }}
                       />
                     </div>
                     <span
-                      className={`font-mono font-bold text-sm tabular-nums w-10 text-right shrink-0 ${
+                      className={`font-mono font-bold text-sm tabular-nums shrink-0 ${
                         pct >= 60
                           ? "text-green-500 dark:text-green-400"
                           : pct >= 50
@@ -213,10 +227,7 @@ export default function Landing() {
                           : "text-muted-foreground"
                       }`}
                     >
-                      {pct}%
-                    </span>
-                    <span className="font-mono text-[9px] text-muted-foreground/40 w-16 text-right shrink-0 tabular-nums">
-                      {s.totalGraded} rated
+                      {w}W–{l}L
                     </span>
                   </div>
                 );
@@ -226,7 +237,10 @@ export default function Landing() {
         )}
 
         {/* ── HOW IT WORKS ───────────────────────────────── */}
-        <div className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)] mb-3" data-testid="how-it-works-panel">
+        <div
+          className="border-2 border-yellow-400 dark:border-yellow-300 shadow-[0_0_24px_-6px_rgba(250,204,21,0.55)] dark:shadow-[0_0_28px_-4px_rgba(253,224,71,0.45)] mb-3"
+          data-testid="how-it-works-panel"
+        >
           <div className="px-4 py-3 border-b-2 border-border bg-muted/30 flex items-center gap-2">
             <Trophy className="w-3 h-3 text-muted-foreground" />
             <span className="font-mono text-[9px] tracking-[0.25em] text-muted-foreground font-bold">
@@ -237,18 +251,18 @@ export default function Landing() {
             {[
               {
                 num: "01",
-                title: "DAILY FORECASTS",
-                desc: "The model publishes a forecast for every upcoming game. Cast your own — agree or disagree — and your accuracy is tracked alongside it.",
+                title: "THE MODEL PICKS",
+                desc: "A multi-factor model publishes a forecast for every upcoming game — Elo ratings, injury impact, team form, and head-to-head history.",
               },
               {
                 num: "02",
-                title: "RANK UP",
-                desc: "Win stars. Build streaks. Progress from Rookie to Oracle through consistent forecast accuracy.",
+                title: "AGREE OR FADE IT",
+                desc: "Cast your own forecast on every match. Agree with the model or fade it. Your accuracy is tracked separately alongside the Machine's.",
               },
               {
                 num: "03",
-                title: "COMPETE",
-                desc: "Climb weekly and monthly leaderboards. Build your own forecasting track record alongside the model's.",
+                title: "EVERY RESULT IS GRADED",
+                desc: "When the final whistle blows, every prediction is graded. The Machine's record is public. Nothing is hidden.",
               },
             ].map((item) => (
               <div
@@ -268,18 +282,26 @@ export default function Landing() {
           </div>
         </div>
 
-        {/* ── TAGLINE ─────────────────────────────────────── */}
-        <div className="border-t border-border py-6">
-          <span className="font-mono text-[10px] tracking-[0.3em] text-muted-foreground">
-            TERMINAL AESTHETIC · TEXT-FIRST · NO NOISE
-          </span>
+        {/* ── TRANSPARENCY TAGLINE ────────────────────────── */}
+        <div className="border-t border-border py-6 space-y-3">
+          <p className="font-mono text-xs text-muted-foreground leading-relaxed max-w-md">
+            Most prediction sites hide their misses.<br />
+            The Machine publishes everything.
+          </p>
+          <button
+            className="font-mono text-[10px] tracking-[0.2em] text-muted-foreground/50 hover:text-muted-foreground transition-colors underline underline-offset-2"
+            onClick={() => setLocation("/machine")}
+            data-testid="link-machine-history"
+          >
+            VIEW FULL PERFORMANCE HISTORY →
+          </button>
         </div>
 
       </div>
 
       <footer className="border-t border-border px-6 py-5 max-w-3xl mx-auto w-full">
         <p className="font-mono text-[10px] tracking-widest text-muted-foreground">
-          PUNTERSFORECAST © 2025
+          PUNTERSFORECAST © 2025 · RESEARCH OUTPUT · NOT BETTING ADVICE
         </p>
       </footer>
     </div>
