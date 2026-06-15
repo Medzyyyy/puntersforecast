@@ -67,7 +67,7 @@ function MachinePickPill({
     'text-foreground';
 
   const recordLabel = teamRecord && teamRecord.total > 0
-    ? `${teamRecord.correct}/${teamRecord.total}`
+    ? `${teamRecord.correct}/${teamRecord.total} · ${Math.round((teamRecord.correct / teamRecord.total) * 100)}%`
     : null;
 
   return (
