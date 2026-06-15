@@ -1,10 +1,16 @@
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
-import { Clock, ChevronRight, Sparkles, Flame } from "lucide-react";
+import { Clock, ChevronRight, Sparkles } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { PremiumTease } from "@/components/PremiumTease";
+
+interface SportRecord {
+  league: string;
+  totalCorrect: number;
+  totalGraded: number;
+}
 
 export interface SlateMatch {
   id: string;
@@ -39,7 +45,13 @@ function formatStartTime(iso: string): string {
   return `${format(d, 'EEE')} ${time}`;
 }
 
-function MachinePickPill({ match }: { match: SlateMatch }) {
+function MachinePickPill({
+  match,
+  sportRecord,
+}: {
+  match: SlateMatch;
+  sportRecord?: SportRecord;
+}) {
   if (!match.machinePick) {
     return (
       <span className="font-mono text-[10px] text-muted-foreground">PENDING</span>
@@ -54,13 +66,22 @@ function MachinePickPill({ match }: { match: SlateMatch }) {
     match.machinePick === 'HOME' ? 'text-team-home' :
     match.machinePick === 'AWAY' ? 'text-team-away' :
     'text-foreground';
+
+  const recordLabel = sportRecord && sportRecord.totalGraded > 0
+    ? `${sportRecord.totalCorrect}/${sportRecord.totalGraded}`
+    : null;
+
   return (
     <div className="flex items-baseline gap-2 flex-wrap">
       <span className="font-mono text-[9px] tracking-widest text-muted-foreground">PICK</span>
       <span className={cn("font-mono text-sm font-black truncate", sideColor)}>{team}</span>
-      {match.confidencePct !== null && (
-        <span className="font-mono text-[10px] text-muted-foreground tabular-nums shrink-0">
-          {match.confidencePct}%
+      {recordLabel && (
+        <span
+          className="font-mono text-[10px] text-muted-foreground tabular-nums shrink-0"
+          title={`${match.league} machine record: ${recordLabel} correct`}
+          data-testid={`slate-record-${match.id}`}
+        >
+          {recordLabel}
         </span>
       )}
       {match.edgePct !== null && match.edgePct > 0 && (
@@ -86,6 +107,14 @@ export function SlateGrid({
   matches: SlateMatch[];
   emptyMessage?: string;
 }) {
+  const { data: bySportData } = useQuery<{ bySport: SportRecord[] }>({
+    queryKey: ["/api/machine/stats/by-sport"],
+    staleTime: 5 * 60_000,
+  });
+
+  const sportMap = new Map<string, SportRecord>();
+  bySportData?.bySport?.forEach(s => sportMap.set(s.league, s));
+
   if (matches.length === 0) {
     return (
       <div className="text-center py-12 text-muted-foreground font-mono text-sm" data-testid="slate-empty">
@@ -122,7 +151,7 @@ export function SlateGrid({
             </div>
 
             {/* Machine pick */}
-            <MachinePickPill match={m} />
+            <MachinePickPill match={m} sportRecord={sportMap.get(m.league)} />
 
             {/* Bottom: user pick + community + chevron */}
             <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/60">
