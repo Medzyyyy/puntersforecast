@@ -3052,6 +3052,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Per-team machine record (how often the Machine is right when picking each team)
+  app.get('/api/machine/stats/by-team', async (_req, res) => {
+    try {
+      const rows = await db.execute(sql`
+        SELECT
+          t.name                                                    AS team_name,
+          COUNT(*)::int                                             AS total_picked,
+          COUNT(CASE WHEN g.is_machine_correct = true THEN 1 END)::int AS correct_picked
+        FROM predictions p
+        JOIN matches m  ON p.match_id = m.id
+        JOIN grading  g ON g.match_id = m.id
+        JOIN teams    t ON (
+          (p.machine_pick = 'HOME' AND t.id = m.home_team_id) OR
+          (p.machine_pick = 'AWAY' AND t.id = m.away_team_id)
+        )
+        WHERE p.machine_pick IN ('HOME', 'AWAY')
+          AND g.is_machine_correct IS NOT NULL
+        GROUP BY t.name
+        ORDER BY t.name
+      `);
+
+      const byTeam: Record<string, { correct: number; total: number }> = {};
+      for (const r of rows.rows as any[]) {
+        byTeam[String(r.team_name)] = {
+          correct: Number(r.correct_picked),
+          total:   Number(r.total_picked),
+        };
+      }
+
+      res.json({ byTeam });
+    } catch (error) {
+      console.error("Error fetching per-team machine stats:", error);
+      res.status(500).json({ message: "Failed to fetch per-team machine stats" });
+    }
+  });
+
   // Month-by-month accuracy trend + home-team baseline — powers /machine page
   app.get('/api/machine/evolution', async (_req, res) => {
     try {

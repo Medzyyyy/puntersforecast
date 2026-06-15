@@ -6,10 +6,9 @@ import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { PremiumTease } from "@/components/PremiumTease";
 
-interface SportRecord {
-  league: string;
-  totalCorrect: number;
-  totalGraded: number;
+interface TeamRecord {
+  correct: number;
+  total: number;
 }
 
 export interface SlateMatch {
@@ -47,10 +46,10 @@ function formatStartTime(iso: string): string {
 
 function MachinePickPill({
   match,
-  sportRecord,
+  teamRecord,
 }: {
   match: SlateMatch;
-  sportRecord?: SportRecord;
+  teamRecord?: TeamRecord;
 }) {
   if (!match.machinePick) {
     return (
@@ -67,8 +66,8 @@ function MachinePickPill({
     match.machinePick === 'AWAY' ? 'text-team-away' :
     'text-foreground';
 
-  const recordLabel = sportRecord && sportRecord.totalGraded > 0
-    ? `${sportRecord.totalCorrect}/${sportRecord.totalGraded}`
+  const recordLabel = teamRecord && teamRecord.total > 0
+    ? `${teamRecord.correct}/${teamRecord.total}`
     : null;
 
   return (
@@ -78,7 +77,7 @@ function MachinePickPill({
       {recordLabel && (
         <span
           className="font-mono text-[10px] text-muted-foreground tabular-nums shrink-0"
-          title={`${match.league} machine record: ${recordLabel} correct`}
+          title={`Machine record when picking ${team}: ${recordLabel}`}
           data-testid={`slate-record-${match.id}`}
         >
           {recordLabel}
@@ -107,13 +106,12 @@ export function SlateGrid({
   matches: SlateMatch[];
   emptyMessage?: string;
 }) {
-  const { data: bySportData } = useQuery<{ bySport: SportRecord[] }>({
-    queryKey: ["/api/machine/stats/by-sport"],
+  const { data: byTeamData } = useQuery<{ byTeam: Record<string, TeamRecord> }>({
+    queryKey: ["/api/machine/stats/by-team"],
     staleTime: 5 * 60_000,
   });
 
-  const sportMap = new Map<string, SportRecord>();
-  bySportData?.bySport?.forEach(s => sportMap.set(s.league, s));
+  const teamMap: Record<string, TeamRecord> = byTeamData?.byTeam ?? {};
 
   if (matches.length === 0) {
     return (
@@ -151,7 +149,14 @@ export function SlateGrid({
             </div>
 
             {/* Machine pick */}
-            <MachinePickPill match={m} sportRecord={sportMap.get(m.league)} />
+            <MachinePickPill
+              match={m}
+              teamRecord={
+                m.machinePick === 'HOME' ? teamMap[m.homeTeam]
+                : m.machinePick === 'AWAY' ? teamMap[m.awayTeam]
+                : undefined
+              }
+            />
 
             {/* Bottom: user pick + community + chevron */}
             <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/60">
