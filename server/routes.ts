@@ -3052,6 +3052,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Month-by-month accuracy per sport — shows whether the model is improving
+  app.get('/api/machine/evolution/by-sport', async (_req, res) => {
+    try {
+      const rows = await db.execute(sql`
+        SELECT
+          TO_CHAR(g.finalized_at, 'YYYY-MM')  AS month,
+          TO_CHAR(g.finalized_at, 'Mon YYYY') AS month_label,
+          m.league,
+          COUNT(*)::int                        AS total_graded,
+          SUM(CASE WHEN g.is_machine_correct THEN 1 ELSE 0 END)::int AS total_correct
+        FROM grading g
+        JOIN matches m ON m.id = g.match_id
+        WHERE m.league = ANY(ARRAY['NBA','EPL','NFL','MLB','AFL','NHL','NRL'])
+          AND g.finalized_at IS NOT NULL
+        GROUP BY
+          TO_CHAR(g.finalized_at, 'YYYY-MM'),
+          TO_CHAR(g.finalized_at, 'Mon YYYY'),
+          m.league
+        ORDER BY TO_CHAR(g.finalized_at, 'YYYY-MM') ASC
+      `);
+
+      const sports: Record<string, { month: string; monthLabel: string; totalGraded: number; totalCorrect: number; accuracyPct: number }[]> = {};
+      for (const r of rows.rows as any[]) {
+        const league = String(r.league);
+        if (!sports[league]) sports[league] = [];
+        const graded  = Number(r.total_graded);
+        const correct = Number(r.total_correct);
+        sports[league].push({
+          month:        String(r.month),
+          monthLabel:   String(r.month_label),
+          totalGraded:  graded,
+          totalCorrect: correct,
+          accuracyPct:  graded > 0 ? Math.round((correct / graded) * 1000) / 10 : 0,
+        });
+      }
+
+      res.json({ sports });
+    } catch (error) {
+      console.error("Error fetching per-sport evolution:", error);
+      res.status(500).json({ message: "Failed to fetch per-sport evolution" });
+    }
+  });
+
   // Per-team machine record (how often the Machine is right when picking each team)
   app.get('/api/machine/stats/by-team', async (_req, res) => {
     try {
