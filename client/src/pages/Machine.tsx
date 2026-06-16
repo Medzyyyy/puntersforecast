@@ -131,10 +131,11 @@ function PanelHeader({ icon: Icon, label, right }: { icon: any; label: string; r
   );
 }
 
-function AccBar({ pct, baseline }: { pct: number; baseline: number }) {
+function AccBar({ pct, baseline }: { pct: number; baseline: number | null }) {
   const cls =
-    pct >= ST.STRONG  ? "bg-green-500/60" :
-    pct >= baseline   ? "bg-amber-500/50" :
+    pct >= ST.STRONG                       ? "bg-green-500/60" :
+    baseline !== null && pct >= baseline   ? "bg-amber-500/50" :
+    baseline === null && pct >= COIN_FLIP  ? "bg-amber-500/50" :
     "bg-red-500/50";
   return (
     <div className="flex-1 min-w-0 h-1.5 bg-muted overflow-hidden">
@@ -174,7 +175,9 @@ export default function Machine() {
   const { data: brierTrend }    = useQuery<BrierEntry[]>({ queryKey: ["/api/machine/brier-trend"] });
 
   // ── Derived values ────────────────────────────────────────────────────────
-  const homeBaseline      = baselines?.homeTeamWin ?? evolution?.baselines.homeTeam ?? 51.1;
+  // homeBaseline must never fall back to a hardcoded number — only COIN_FLIP (50.0) is permitted.
+  // If both endpoints haven't loaded yet, homeBaseline is null and the separator/bars are hidden.
+  const homeBaseline: number | null = baselines?.homeTeamWin ?? evolution?.baselines.homeTeam ?? null;
   const homeBaselineGraded= baselines?.homeTeamGraded ?? 0;
   const machinePct        = baselines?.machinePct
     ?? (stats && stats.totalGraded > 0 ? calcPct(stats.totalCorrect, stats.totalGraded) : null);
@@ -191,8 +194,9 @@ export default function Machine() {
     })
     .sort((a, b) => b.accuracyPct - a.accuracyPct);
 
-  const aboveBaseline = sports.filter(s => s.accuracyPct >= homeBaseline);
-  const belowBaseline = sports.filter(s => s.accuracyPct < homeBaseline);
+  // Split only when live baseline data has loaded — never against a hardcoded fallback
+  const aboveBaseline = homeBaseline !== null ? sports.filter(s => s.accuracyPct >= homeBaseline) : sports;
+  const belowBaseline = homeBaseline !== null ? sports.filter(s => s.accuracyPct < homeBaseline) : [];
 
   // ── Section A: Story cards — computed from live data, never hardcoded ─────
   const storyCards = (() => {
@@ -218,10 +222,10 @@ export default function Machine() {
       n: biggest.totalGraded, color: "text-muted-foreground",
     });
 
-    // Biggest gain across all sports (accuracy delta first→last qualified month)
+    // Biggest gain across all sports (accuracy delta first→last qualified month, ≥20 graded per month)
     let gainLeague = "", gainDelta = -Infinity, gainDesc = "";
     for (const [league, rows] of Object.entries(allSportRows)) {
-      const q = rows.filter(r => r.totalGraded >= 15);
+      const q = rows.filter(r => r.totalGraded >= 20);
       if (q.length >= 2) {
         const d = q[q.length - 1].accuracyPct - q[0].accuracyPct;
         if (d > gainDelta) { gainDelta = d; gainLeague = league; gainDesc = `${q[0].monthLabel} → ${q[q.length-1].monthLabel}`; }
@@ -275,10 +279,10 @@ export default function Machine() {
     type Lesson = { label: string; sport: string; main: string; sub: string; n: number; color: string };
     const out: Lesson[] = [];
 
-    // Biggest gain across all sports
+    // Biggest gain across all sports (≥20 graded per month, ≥2 qualifying months)
     let gLeague = "", gDelta = -Infinity, gDesc = "";
     for (const [league, rows] of Object.entries(allSportRows)) {
-      const q = rows.filter(r => r.totalGraded >= 15);
+      const q = rows.filter(r => r.totalGraded >= 20);
       if (q.length >= 2) {
         const d = q[q.length-1].accuracyPct - q[0].accuracyPct;
         if (d > gDelta) { gDelta = d; gLeague = league; gDesc = `${q[0].monthLabel} → ${q[q.length-1].monthLabel}`; }
@@ -290,11 +294,16 @@ export default function Machine() {
       color: "text-green-400",
     });
 
-    // Biggest concern
-    const concern = sports.find(s => s.status === "UNDER REVIEW") ?? sports[sports.length - 1];
+    // Biggest concern: sport with accuracy < 50% and most graded games.
+    // If none below 50%, pick furthest below baseline with ≥30 graded.
+    const below50 = sports.filter(s => s.accuracyPct < 50 && s.totalGraded >= 1);
+    const concern = below50.length > 0
+      ? below50.reduce((best, s) => s.totalGraded > best.totalGraded ? s : best)
+      : sports.filter(s => s.totalGraded >= 30).sort((a, b) => a.accuracyPct - b.accuracyPct)[0];
     if (concern) out.push({
       label: "BIGGEST CONCERN", sport: concern.league,
-      main: `${concern.accuracyPct.toFixed(1)}%`, sub: "Below coin-flip baseline",
+      main: `${concern.accuracyPct.toFixed(1)}%`,
+      sub: concern.accuracyPct < 50 ? "Below coin-flip baseline" : "Lowest performer (≥30 graded)",
       n: concern.totalGraded, color: "text-red-400",
     });
 
@@ -330,7 +339,8 @@ export default function Machine() {
   })();
 
   // ── Section E: Baseline bars ──────────────────────────────────────────────
-  const barMax = Math.max(COIN_FLIP, homeBaseline, machinePct ?? 0, 60);
+  // homeBaseline may be null while loading — only include it in barMax when present
+  const barMax = Math.max(COIN_FLIP, homeBaseline ?? 0, machinePct ?? 0, 60);
   const barW   = (v: number) => `${Math.max((v / barMax) * 100, 0)}%`;
 
   // ── Section F: Model weights ──────────────────────────────────────────────
@@ -431,15 +441,17 @@ export default function Machine() {
               </div>
             ))}
 
-            {/* Baseline separator */}
-            <div className="px-4 py-1.5 flex items-center gap-2 bg-muted/20 border-b border-dashed border-border">
-              <div className="flex-1 h-px bg-border" />
-              <span className="font-mono text-[8px] text-muted-foreground/60 shrink-0 whitespace-nowrap">
-                BASELINE {homeBaseline.toFixed(1)}% — home team always wins
-                {homeBaselineGraded > 0 ? ` (${homeBaselineGraded.toLocaleString()} matches)` : ""}
-              </span>
-              <div className="flex-1 h-px bg-border" />
-            </div>
+            {/* Baseline separator — only render once live data has loaded */}
+            {homeBaseline !== null && (
+              <div className="px-4 py-1.5 flex items-center gap-2 bg-muted/20 border-b border-dashed border-border">
+                <div className="flex-1 h-px bg-border" />
+                <span className="font-mono text-[8px] text-muted-foreground/60 shrink-0 whitespace-nowrap">
+                  BASELINE {homeBaseline.toFixed(1)}% — home team always wins
+                  {homeBaselineGraded > 0 ? ` (${homeBaselineGraded.toLocaleString()} matches)` : ""}
+                </span>
+                <div className="flex-1 h-px bg-border" />
+              </div>
+            )}
 
             {/* Below baseline */}
             {belowBaseline.map((s, i) => {
@@ -482,7 +494,7 @@ export default function Machine() {
                     <div className="mx-4 mb-3 px-3 py-2.5 border border-red-500/20 bg-red-500/5 font-mono text-[9px] text-muted-foreground leading-relaxed">
                       <AlertTriangle className="w-3 h-3 text-red-400 inline mr-1.5 mb-0.5" />
                       The {s.league} model has graded {s.totalGraded} predictions at {s.accuracyPct.toFixed(1)}%
-                      accuracy — below both the coin-flip ({COIN_FLIP}%) and home-team baseline ({homeBaseline.toFixed(1)}%).
+                      accuracy — below both the coin-flip ({COIN_FLIP}%){homeBaseline !== null ? ` and home-team baseline (${homeBaseline.toFixed(1)}%)` : ""}.
                       This is under investigation. {s.league} predictions are generated but carry elevated uncertainty.
                       Training continues.
                     </div>
@@ -558,13 +570,15 @@ export default function Machine() {
               Coin flip {COIN_FLIP}% — pick randomly every time
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
-            <div className="w-2 h-2 bg-border shrink-0" />
-            <span className="font-mono text-[8px] text-muted-foreground/60">
-              Home team {homeBaseline.toFixed(1)}%
-              {homeBaselineGraded > 0 ? ` (${homeBaselineGraded.toLocaleString()} matches)` : ""}
-            </span>
-          </div>
+          {homeBaseline !== null && (
+            <div className="flex items-center gap-1.5">
+              <div className="w-2 h-2 bg-border shrink-0" />
+              <span className="font-mono text-[8px] text-muted-foreground/60">
+                Home team {homeBaseline.toFixed(1)}%
+                {homeBaselineGraded > 0 ? ` (${homeBaselineGraded.toLocaleString()} matches)` : ""}
+              </span>
+            </div>
+          )}
         </div>
 
         {chartData.length === 0 ? (
@@ -577,7 +591,7 @@ export default function Machine() {
               {chartData.map((row, idx) => {
                 const prev    = chartData[idx - 1];
                 const delta   = prev ? row.accuracyPct - prev.accuracyPct : null;
-                const above   = row.accuracyPct >= homeBaseline;
+                const above   = homeBaseline !== null ? row.accuracyPct >= homeBaseline : row.accuracyPct >= COIN_FLIP;
                 const barCls  = row.accuracyPct >= ST.STRONG ? "bg-green-500/60" : above ? "bg-amber-500/50" : "bg-red-500/50";
                 const textCls = above
                   ? (row.accuracyPct >= ST.STRONG ? "text-green-400" : "text-amber-400")
@@ -696,7 +710,7 @@ export default function Machine() {
             {
               label:   "HOME TEAM ALWAYS",
               tooltip: `Pick the home team in every single match${homeBaselineGraded > 0 ? `, across ${homeBaselineGraded.toLocaleString()} graded matches on this platform` : ""}.`,
-              value:   homeBaseline,
+              value:   homeBaseline ?? 0,
               graded:  homeBaselineGraded > 0 ? homeBaselineGraded : null,
               hi:      false,
             },
@@ -742,16 +756,21 @@ export default function Machine() {
           <div className="px-4 py-3 border-t border-border bg-muted/10 space-y-1">
             <div className="font-mono text-[9px] text-muted-foreground tabular-nums">
               +{(machinePct - COIN_FLIP).toFixed(1)} pts above coin flip
-              {" · "}
-              {machinePct >= homeBaseline
-                ? `+${(machinePct - homeBaseline).toFixed(1)} pts`
-                : `${(machinePct - homeBaseline).toFixed(1)} pts`
-              } vs home-team baseline
+              {homeBaseline !== null && (
+                <>
+                  {" · "}
+                  {machinePct >= homeBaseline
+                    ? `+${(machinePct - homeBaseline).toFixed(1)} pts`
+                    : `${(machinePct - homeBaseline).toFixed(1)} pts`
+                  } vs home-team baseline
+                </>
+              )}
             </div>
             <div className="font-mono text-[8px] text-muted-foreground/50 leading-relaxed">
-              A {Math.abs(machinePct - homeBaseline).toFixed(1)}-point edge over{" "}
-              {machineGraded.toLocaleString()} graded predictions is meaningful,
-              but not a guarantee of future performance.
+              {homeBaseline !== null
+                ? `A ${Math.abs(machinePct - homeBaseline).toFixed(1)}-point edge over ${machineGraded.toLocaleString()} graded predictions is meaningful, but not a guarantee of future performance.`
+                : `${machineGraded.toLocaleString()} graded predictions — not a guarantee of future performance.`
+              }
             </div>
           </div>
         )}

@@ -146,23 +146,19 @@ export async function saveLearnedWeights(
     
     console.log(`[WEIGHT MANAGER] ✅ Weights saved successfully for ${league}`);
 
-    // Append coefficient history snapshot (Task #253 — append-only, never update)
-    // Missing one run's history cannot be recovered — do not skip even on partial failures.
-    try {
-      await db.insert(modelCoeffsHistory).values({
-        modelVersion: MODEL_VERSION,
-        season,
-        league,
-        coef: weights as any,
-        trainedOn: sampleCount,
-      });
-      console.log(`[WEIGHT MANAGER] ✅ Coefficient history snapshot saved for ${league}`);
-    } catch (histErr) {
-      // Non-fatal: snapshot failure must not block the training pipeline
-      console.error(`[WEIGHT MANAGER] Warning: coefficient history snapshot failed for ${league}:`, histErr);
-    }
+    // Append coefficient history snapshot (Task #253 — mandatory, not optional).
+    // Training runs that fail to persist history cannot be recovered later.
+    // This insert deliberately re-throws on failure so the calling pipeline knows.
+    await db.insert(modelCoeffsHistory).values({
+      modelVersion: MODEL_VERSION,
+      season,
+      league,
+      coef: weights as any,
+      trainedOn: sampleCount,
+    });
+    console.log(`[WEIGHT MANAGER] ✅ Coefficient history snapshot saved for ${league}`);
   } catch (error) {
-    console.error(`[WEIGHT MANAGER] Error saving weights:`, error);
+    console.error(`[WEIGHT MANAGER] Error saving weights or history snapshot:`, error);
     throw error;
   }
 }
