@@ -3055,6 +3055,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Month-by-month accuracy per sport — shows whether the model is improving
   app.get('/api/machine/evolution/by-sport', async (_req, res) => {
     try {
+      const KEY = 'evolution_by_sport';
+      const cached = mlGet<object>(KEY);
+      if (cached) return res.json(cached);
+
       const rows = await db.execute(sql`
         SELECT
           TO_CHAR(g.finalized_at, 'YYYY-MM')  AS month,
@@ -3088,7 +3092,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      res.json({ sports });
+      const result = { sports };
+      mlSet(KEY, result);
+      res.json(result);
     } catch (error) {
       console.error("Error fetching per-sport evolution:", error);
       res.status(500).json({ message: "Failed to fetch per-sport evolution" });
@@ -3134,6 +3140,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Month-by-month accuracy trend + home-team baseline — powers /machine page
   app.get('/api/machine/evolution', async (_req, res) => {
     try {
+      const KEY = 'evolution';
+      const cached = mlGet<object>(KEY);
+      if (cached) return res.json(cached);
+
       const monthlyRows = await db.execute(sql`
         SELECT
           TO_CHAR(g.finalized_at, 'YYYY-MM')   AS month,
@@ -3177,10 +3187,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
           : 0,
       }));
 
-      res.json({
+      const result = {
         monthly,
         baselines: { coinFlip: 50.0, homeTeam: homeBaselinePct },
-      });
+      };
+      mlSet(KEY, result);
+      res.json(result);
     } catch (error) {
       console.error("Error fetching machine evolution:", error);
       res.status(500).json({ message: "Failed to fetch machine evolution" });

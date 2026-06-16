@@ -434,7 +434,7 @@ export default function Machine() {
                 }`}>
                   {s.accuracyPct.toFixed(1)}%
                 </span>
-                <span className="font-mono text-[9px] text-muted-foreground/50 tabular-nums shrink-0 w-20 text-right hidden sm:block">
+                <span className="font-mono text-[9px] text-muted-foreground/50 tabular-nums shrink-0 w-20 text-right">
                   {s.totalGraded} graded
                 </span>
                 <StatusBadge status={s.status} />
@@ -472,7 +472,7 @@ export default function Machine() {
                     }`}>
                       {s.accuracyPct.toFixed(1)}%
                     </span>
-                    <span className="font-mono text-[9px] text-muted-foreground/50 tabular-nums shrink-0 w-20 text-right hidden sm:block">
+                    <span className="font-mono text-[9px] text-muted-foreground/50 tabular-nums shrink-0 w-20 text-right">
                       {s.totalGraded} graded
                     </span>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -533,29 +533,6 @@ export default function Machine() {
           ))}
         </div>
       )}
-
-      {/* ── SECTION C: BIGGEST LESSONS (full-width, before B/D grid) ──── */}
-      {lessons.length > 0 && (
-        <div className="border-2 border-border" data-testid="panel-biggest-lessons">
-          <PanelHeader icon={BookOpen} label="BIGGEST LESSONS" />
-          <div className="grid grid-cols-2 divide-x divide-y divide-border">
-            {lessons.map(card => (
-              <div key={card.label} className="px-4 py-4 space-y-1" data-testid={`lesson-${card.label.replace(/\s+/g,'-').toLowerCase()}`}>
-                <div className="font-mono text-[8px] tracking-[0.2em] text-muted-foreground/70">{card.label}</div>
-                <div className="font-mono text-[10px] font-bold">{card.sport}</div>
-                <div className={`font-mono font-black text-lg tabular-nums leading-tight ${card.color}`}>{card.main}</div>
-                <div className="font-mono text-[9px] text-muted-foreground leading-relaxed">{card.sub}</div>
-                {card.n > 0 && (
-                  <div className="font-mono text-[8px] text-muted-foreground/40 tabular-nums">({card.n.toLocaleString()} graded)</div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ── SECTIONS B + D: two-column on desktop ─────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
 
       {/* ── SECTION B: ACCURACY OVER TIME ─────────────────────────────── */}
       <div className="border-2 border-border" data-testid="panel-accuracy-over-time">
@@ -628,16 +605,16 @@ export default function Machine() {
                     <span className={`font-mono font-bold text-sm tabular-nums shrink-0 w-14 text-right ${textCls}`}>
                       {row.accuracyPct.toFixed(1)}%
                     </span>
-                    <span className="font-mono text-[9px] text-muted-foreground/50 tabular-nums shrink-0 w-20 text-right hidden sm:block">
+                    <span className="font-mono text-[9px] text-muted-foreground/50 tabular-nums shrink-0 w-20 text-right">
                       {row.totalGraded} games
                     </span>
-                    {delta !== null ? (
+                    {delta !== null && (
                       <span className={`font-mono text-[9px] tabular-nums shrink-0 w-10 text-right ${
                         delta > 0 ? "text-green-400/70" : delta < 0 ? "text-red-400/70" : "text-muted-foreground/40"
                       }`}>
                         {delta > 0 ? "+" : ""}{delta.toFixed(1)}
                       </span>
-                    ) : <span className="w-10 shrink-0 hidden sm:block" />}
+                    )}
                   </div>
                 );
               })}
@@ -653,11 +630,31 @@ export default function Machine() {
         )}
       </div>
 
+      {/* ── SECTION C: BIGGEST LESSONS ────────────────────────────────── */}
+      {lessons.length > 0 && (
+        <div className="border-2 border-border" data-testid="panel-biggest-lessons">
+          <PanelHeader icon={BookOpen} label="BIGGEST LESSONS" />
+          <div className="grid grid-cols-2 divide-x divide-y divide-border">
+            {lessons.map(card => (
+              <div key={card.label} className="px-4 py-4 space-y-1" data-testid={`lesson-${card.label.replace(/\s+/g,'-').toLowerCase()}`}>
+                <div className="font-mono text-[8px] tracking-[0.2em] text-muted-foreground/70">{card.label}</div>
+                <div className="font-mono text-[10px] font-bold">{card.sport}</div>
+                <div className={`font-mono font-black text-lg tabular-nums leading-tight ${card.color}`}>{card.main}</div>
+                <div className="font-mono text-[9px] text-muted-foreground leading-relaxed">{card.sub}</div>
+                {card.n > 0 && (
+                  <div className="font-mono text-[8px] text-muted-foreground/40 tabular-nums">({card.n.toLocaleString()} graded)</div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* ── SECTION D: RECENT FORM (rolling windows) ──────────────────── */}
       <div className="border-2 border-border" data-testid="panel-recent-form">
         <PanelHeader icon={TrendingUp} label="RECENT FORM" />
         {!rolling ? (
-          <div className="grid grid-cols-3 divide-x divide-border">
+          <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-border">
             {[30, 100, 500].map(n => (
               <div key={n} className="px-4 py-5 animate-pulse space-y-2">
                 <div className="h-2 w-16 bg-muted" />
@@ -666,7 +663,7 @@ export default function Machine() {
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-3 divide-x divide-border">
+          <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-border">
             {(["last30", "last100", "last500"] as const).map((key, idx) => {
               const w     = rolling[key];
               const label = ["LAST 30", "LAST 100", "LAST 500"][idx];
@@ -697,8 +694,6 @@ export default function Machine() {
           </span>
         </div>
       </div>
-
-      </div>{/* ── END SECTIONS B+D two-column grid ─────────────────────────── */}
 
       {/* ── SECTION E: BASELINE COMPARISON ────────────────────────────── */}
       <div className="border-2 border-border" data-testid="panel-baseline-comparison">

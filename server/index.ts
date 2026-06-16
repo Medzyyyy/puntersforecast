@@ -312,6 +312,17 @@ app.use((req, res, next) => {
     await pool.query(`
       DO $$
       BEGIN
+        -- Create table if it doesn't exist (fresh environment guard)
+        CREATE TABLE IF NOT EXISTS model_coeffs_history (
+          id           SERIAL PRIMARY KEY,
+          league       TEXT        NOT NULL,
+          trained_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+          trained_on   INT         NOT NULL,
+          coefficients JSONB       NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_coeffs_history_league
+          ON model_coeffs_history (league, trained_at DESC);
+
         -- Rename coef → coefficients if old column still exists
         IF EXISTS (
           SELECT 1 FROM information_schema.columns
