@@ -10,7 +10,7 @@ import { Separator } from "@/components/ui/separator";
 
 const navItems = [
   { href: "/", guestHref: "/slate", label: "Today's Slate", icon: CalendarDays, testId: "link-today", match: (p: string, _s: string) => p === "/" || p === "/slate" },
-  { href: "/machine", label: "Machine Record", icon: TrendingUp, testId: "link-machine", match: (p: string, _s: string) => p.startsWith("/machine") },
+  { href: "/machine", label: "Machine Lab", icon: TrendingUp, testId: "link-machine-lab", match: (p: string, _s: string) => p.startsWith("/machine") },
   { href: "/track-record", label: "Track Record", icon: ClipboardList, testId: "link-track-record", match: (p: string, _s: string) => p.startsWith("/track-record") || p.startsWith("/results") || p.startsWith("/completed") || p.startsWith("/analytics") },
   { href: "/compete", label: "Compete", icon: Trophy, testId: "link-compete", match: (p: string, s: string) => (p.startsWith("/compete") && !s.includes("tab=arcade")) || p.startsWith("/leaderboards") || p.startsWith("/victory-log") || p.startsWith("/monthly-competition") || p.startsWith("/achievements") },
   { href: "/compete?tab=arcade", label: "Arcade", icon: Gamepad2, testId: "link-arcade", match: (p: string, s: string) => (p.startsWith("/compete") && s.includes("tab=arcade")) || p.startsWith("/play") },

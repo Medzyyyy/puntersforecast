@@ -12,7 +12,7 @@
  */
 
 import { db } from "../../db";
-import { modelCoeffs } from "@shared/schema";
+import { modelCoeffs, modelCoeffsHistory } from "@shared/schema";
 import { eq, and, desc } from "drizzle-orm";
 import type { ModelWeights } from "./logistic-regression";
 import { coefficientsToWeights } from "./logistic-regression";
@@ -145,6 +145,22 @@ export async function saveLearnedWeights(
       });
     
     console.log(`[WEIGHT MANAGER] ✅ Weights saved successfully for ${league}`);
+
+    // Append coefficient history snapshot (Task #253 — append-only, never update)
+    // Missing one run's history cannot be recovered — do not skip even on partial failures.
+    try {
+      await db.insert(modelCoeffsHistory).values({
+        modelVersion: MODEL_VERSION,
+        season,
+        league,
+        coef: weights as any,
+        trainedOn: sampleCount,
+      });
+      console.log(`[WEIGHT MANAGER] ✅ Coefficient history snapshot saved for ${league}`);
+    } catch (histErr) {
+      // Non-fatal: snapshot failure must not block the training pipeline
+      console.error(`[WEIGHT MANAGER] Warning: coefficient history snapshot failed for ${league}:`, histErr);
+    }
   } catch (error) {
     console.error(`[WEIGHT MANAGER] Error saving weights:`, error);
     throw error;

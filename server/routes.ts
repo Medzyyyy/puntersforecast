@@ -3187,6 +3187,194 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ── MACHINE LAB — 4 new endpoints (Task #253) ───────────────────────────
+  // 5-min in-memory cache — keeps expensive aggregations off the hot path
+  const _mlCache = new Map<string, { data: unknown; exp: number }>();
+  const mlGet = <T>(k: string): T | null => {
+    const e = _mlCache.get(k);
+    if (!e || Date.now() > e.exp) return null;
+    return e.data as T;
+  };
+  const mlSet = (k: string, d: unknown) =>
+    _mlCache.set(k, { data: d, exp: Date.now() + 5 * 60 * 1000 });
+
+  // Coin-flip vs home-team-always vs machine accuracy (all sports combined + per sport)
+  app.get('/api/machine/baselines', async (_req, res) => {
+    try {
+      const KEY = 'baselines';
+      const cached = mlGet<object>(KEY);
+      if (cached) return res.json(cached);
+
+      const [mRow, hRow] = await Promise.all([
+        db.execute(sql`
+          SELECT
+            COUNT(*)::int                                                AS total_graded,
+            SUM(CASE WHEN g.is_machine_correct THEN 1 ELSE 0 END)::int AS total_correct
+          FROM grading g
+          JOIN matches m ON m.id = g.match_id
+          WHERE m.league = ANY(ARRAY['NBA','EPL','NFL','MLB','AFL','NHL','NRL'])
+            AND g.finalized_at IS NOT NULL
+            AND g.is_machine_correct IS NOT NULL
+        `),
+        db.execute(sql`
+          SELECT
+            COUNT(*)::int AS total,
+            SUM(CASE WHEN m.score_home > m.score_away THEN 1 ELSE 0 END)::int AS home_wins
+          FROM matches m
+          WHERE m.status = 'FINAL'
+            AND m.score_home IS NOT NULL
+            AND m.score_away IS NOT NULL
+            AND m.score_home != m.score_away
+            AND m.league = ANY(ARRAY['NBA','EPL','NFL','MLB','AFL','NHL','NRL'])
+        `),
+      ]);
+
+      const mr = mRow.rows[0] as any;
+      const hr = hRow.rows[0] as any;
+      const machineGraded  = Number(mr?.total_graded)  || 0;
+      const machineCorrect = Number(mr?.total_correct)  || 0;
+      const homeTotal      = Number(hr?.total)          || 0;
+      const homeWins       = Number(hr?.home_wins)      || 0;
+      const machinePct     = machineGraded  > 0 ? Math.round((machineCorrect / machineGraded)  * 1000) / 10 : 0;
+      const homeTeamWin    = homeTotal      > 0 ? Math.round((homeWins       / homeTotal)       * 1000) / 10 : 50.0;
+
+      const result = {
+        coinFlip: 50.0,
+        homeTeamWin,
+        homeTeamGraded: homeTotal,
+        machinePct,
+        machineGraded,
+        machineCorrect,
+        machineAdvantage: Math.round((machinePct - homeTeamWin) * 10) / 10,
+      };
+      mlSet(KEY, result);
+      res.json(result);
+    } catch (err) {
+      console.error("Error fetching machine baselines:", err);
+      res.status(500).json({ message: "Failed to fetch machine baselines" });
+    }
+  });
+
+  // Rolling accuracy windows — last 30 / 100 / 500 graded predictions (all sports)
+  app.get('/api/machine/rolling', async (_req, res) => {
+    try {
+      const KEY = 'rolling';
+      const cached = mlGet<object>(KEY);
+      if (cached) return res.json(cached);
+
+      const row = await db.execute(sql`
+        WITH ranked AS (
+          SELECT
+            g.is_machine_correct,
+            ROW_NUMBER() OVER (ORDER BY g.finalized_at DESC) AS rn
+          FROM grading g
+          JOIN matches m ON m.id = g.match_id
+          WHERE m.league = ANY(ARRAY['NBA','EPL','NFL','MLB','AFL','NHL','NRL'])
+            AND g.finalized_at IS NOT NULL
+            AND g.is_machine_correct IS NOT NULL
+        )
+        SELECT
+          SUM(CASE WHEN rn <= 30  AND is_machine_correct THEN 1 ELSE 0 END)::int AS c30,
+          SUM(CASE WHEN rn <= 30                          THEN 1 ELSE 0 END)::int AS n30,
+          SUM(CASE WHEN rn <= 100 AND is_machine_correct THEN 1 ELSE 0 END)::int AS c100,
+          SUM(CASE WHEN rn <= 100                         THEN 1 ELSE 0 END)::int AS n100,
+          SUM(CASE WHEN rn <= 500 AND is_machine_correct THEN 1 ELSE 0 END)::int AS c500,
+          SUM(CASE WHEN rn <= 500                         THEN 1 ELSE 0 END)::int AS n500
+        FROM ranked
+      `);
+
+      const r = row.rows[0] as any;
+      const win = (c: number, n: number) => ({
+        n, correct: c, pct: n > 0 ? Math.round((c / n) * 1000) / 10 : 0,
+      });
+      const result = {
+        last30:  win(Number(r?.c30  || 0), Number(r?.n30  || 0)),
+        last100: win(Number(r?.c100 || 0), Number(r?.n100 || 0)),
+        last500: win(Number(r?.c500 || 0), Number(r?.n500 || 0)),
+      };
+      mlSet(KEY, result);
+      res.json(result);
+    } catch (err) {
+      console.error("Error fetching machine rolling:", err);
+      res.status(500).json({ message: "Failed to fetch rolling accuracy" });
+    }
+  });
+
+  // Current learned coefficients per sport — reads latest model_coeffs row per league
+  app.get('/api/machine/coefficients', async (_req, res) => {
+    try {
+      const KEY = 'coefficients';
+      const cached = mlGet<unknown[]>(KEY);
+      if (cached) return res.json(cached);
+
+      const rows = await db.execute(sql`
+        SELECT DISTINCT ON (league)
+          league, model_version, season, trained_on, coef, updated_at
+        FROM model_coeffs
+        ORDER BY league, updated_at DESC
+      `);
+
+      const result = (rows.rows as any[]).map(row => {
+        // coef JSONB is shaped: { intercept: number, coefficients: { elo, h2h, ... } }
+        const coef = (row.coef ?? {}) as Record<string, any>;
+        const inner: Record<string, number> =
+          typeof coef.coefficients === 'object' && coef.coefficients !== null
+            ? coef.coefficients
+            : coef; // fallback: flat structure
+
+        const factors = Object.entries(inner)
+          .filter(([name, v]) => typeof v === 'number' && v > 0 && name !== 'intercept')
+          .map(([name, weight]) => ({ name, weight, pct: Math.round(weight * 1000) / 10 }))
+          .sort((a, b) => b.weight - a.weight);
+        return {
+          league:    String(row.league),
+          trainedOn: Number(row.trained_on),
+          updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : null,
+          factors,
+        };
+      });
+
+      mlSet(KEY, result);
+      res.json(result);
+    } catch (err) {
+      console.error("Error fetching machine coefficients:", err);
+      res.status(500).json({ message: "Failed to fetch coefficients" });
+    }
+  });
+
+  // Monthly Brier score trend — reads model_metrics_daily, grouped by month
+  app.get('/api/machine/brier-trend', async (_req, res) => {
+    try {
+      const KEY = 'brier_trend';
+      const cached = mlGet<unknown[]>(KEY);
+      if (cached) return res.json(cached);
+
+      const rows = await db.execute(sql`
+        SELECT
+          LEFT(metric_date, 7)  AS month,
+          AVG(brier)::real      AS avg_brier,
+          AVG(logloss)::real    AS avg_logloss,
+          SUM(n)::int           AS total_n
+        FROM model_metrics_daily
+        GROUP BY LEFT(metric_date, 7)
+        ORDER BY LEFT(metric_date, 7) ASC
+      `);
+
+      const result = (rows.rows as any[]).map(r => ({
+        month:      String(r.month),
+        avgBrier:   Math.round(Number(r.avg_brier)   * 10000) / 10000,
+        avgLogloss: Math.round(Number(r.avg_logloss) * 10000) / 10000,
+        n:          Number(r.total_n),
+      }));
+
+      mlSet(KEY, result);
+      res.json(result);
+    } catch (err) {
+      console.error("Error fetching machine brier trend:", err);
+      res.status(500).json({ message: "Failed to fetch brier trend" });
+    }
+  });
+
   // Public accuracy dashboard - shows Machine's prediction accuracy by league
   app.get('/api/accuracy', async (_req, res) => {
     try {

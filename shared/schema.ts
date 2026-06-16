@@ -1263,6 +1263,24 @@ export const modelCoeffs = pgTable("model_coeffs", {
 export type ModelCoeffs = typeof modelCoeffs.$inferSelect;
 export type InsertModelCoeffs = typeof modelCoeffs.$inferInsert;
 
+// Coefficient history — append-only snapshots written after every training run (Task #253)
+// NEVER upsert this table. Each training run inserts a new row. Pure history log.
+// Cost: ~10 rows/day. Missing today's run cannot be recovered.
+export const modelCoeffsHistory = pgTable("model_coeffs_history", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  modelVersion: varchar("model_version").notNull(),
+  season: varchar("season").notNull(),
+  league: varchar("league").notNull(),
+  coef: jsonb("coef").notNull(),
+  trainedOn: integer("trained_on").notNull(),
+  snapshotAt: timestamp("snapshot_at").defaultNow(),
+}, (table) => [
+  index("idx_coeffs_history_league").on(table.league, table.snapshotAt),
+]);
+
+export type ModelCoeffsHistory = typeof modelCoeffsHistory.$inferSelect;
+export type InsertModelCoeffsHistory = typeof modelCoeffsHistory.$inferInsert;
+
 // Team performance metrics - aggregated from player stats for enhanced predictions
 export const teamPerformanceMetrics = pgTable("team_performance_metrics", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
