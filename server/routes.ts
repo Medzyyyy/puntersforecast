@@ -3173,9 +3173,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const hRow = homeBaseRow.rows[0] as any;
       const hTotal = Number(hRow?.total) || 0;
       const hWins  = Number(hRow?.home_wins) || 0;
-      const homeBaselinePct = hTotal > 0
+      const homeBaselinePct: number | null = hTotal > 0
         ? Math.round((hWins / hTotal) * 1000) / 10
-        : 51.1;
+        : null;
 
       const monthly = (monthlyRows.rows as any[]).map(r => ({
         month:        String(r.month),

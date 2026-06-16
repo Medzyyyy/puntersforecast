@@ -313,8 +313,9 @@ app.use((req, res, next) => {
       DO $$
       BEGIN
         -- Create table if it doesn't exist (fresh environment guard)
+        -- id is VARCHAR (UUID) to match shared/schema.ts modelCoeffsHistory definition
         CREATE TABLE IF NOT EXISTS model_coeffs_history (
-          id           SERIAL PRIMARY KEY,
+          id           VARCHAR     PRIMARY KEY DEFAULT gen_random_uuid(),
           league       TEXT        NOT NULL,
           trained_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
           trained_on   INT         NOT NULL,
