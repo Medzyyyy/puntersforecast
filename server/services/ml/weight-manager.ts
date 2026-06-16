@@ -150,11 +150,9 @@ export async function saveLearnedWeights(
     // Training runs that fail to persist history cannot be recovered later.
     // This insert deliberately re-throws on failure so the calling pipeline knows.
     await db.insert(modelCoeffsHistory).values({
-      modelVersion: MODEL_VERSION,
-      season,
       league,
-      coef: weights as any,
       trainedOn: sampleCount,
+      coefficients: weights as any,
     });
     console.log(`[WEIGHT MANAGER] ✅ Coefficient history snapshot saved for ${league}`);
   } catch (error) {

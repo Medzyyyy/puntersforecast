@@ -353,7 +353,7 @@ export default function Machine() {
 
   // ─────────────────────────────────────────────────────────────────────────
   return (
-    <div className="max-w-3xl mx-auto px-4 py-8 space-y-4" data-testid="page-machine-lab">
+    <div className="max-w-[1200px] mx-auto px-4 py-8 space-y-4" data-testid="page-machine-lab">
 
       {/* ── HEADER ──────────────────────────────────────────────────────── */}
       <div className="space-y-1">
@@ -534,6 +534,29 @@ export default function Machine() {
         </div>
       )}
 
+      {/* ── SECTION C: BIGGEST LESSONS (full-width, before B/D grid) ──── */}
+      {lessons.length > 0 && (
+        <div className="border-2 border-border" data-testid="panel-biggest-lessons">
+          <PanelHeader icon={BookOpen} label="BIGGEST LESSONS" />
+          <div className="grid grid-cols-2 divide-x divide-y divide-border">
+            {lessons.map(card => (
+              <div key={card.label} className="px-4 py-4 space-y-1" data-testid={`lesson-${card.label.replace(/\s+/g,'-').toLowerCase()}`}>
+                <div className="font-mono text-[8px] tracking-[0.2em] text-muted-foreground/70">{card.label}</div>
+                <div className="font-mono text-[10px] font-bold">{card.sport}</div>
+                <div className={`font-mono font-black text-lg tabular-nums leading-tight ${card.color}`}>{card.main}</div>
+                <div className="font-mono text-[9px] text-muted-foreground leading-relaxed">{card.sub}</div>
+                {card.n > 0 && (
+                  <div className="font-mono text-[8px] text-muted-foreground/40 tabular-nums">({card.n.toLocaleString()} graded)</div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ── SECTIONS B + D: two-column on desktop ─────────────────────── */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
       {/* ── SECTION B: ACCURACY OVER TIME ─────────────────────────────── */}
       <div className="border-2 border-border" data-testid="panel-accuracy-over-time">
         <PanelHeader
@@ -630,26 +653,6 @@ export default function Machine() {
         )}
       </div>
 
-      {/* ── SECTION C: BIGGEST LESSONS ────────────────────────────────── */}
-      {lessons.length > 0 && (
-        <div className="border-2 border-border" data-testid="panel-biggest-lessons">
-          <PanelHeader icon={BookOpen} label="BIGGEST LESSONS" />
-          <div className="grid grid-cols-2 divide-x divide-y divide-border">
-            {lessons.map(card => (
-              <div key={card.label} className="px-4 py-4 space-y-1" data-testid={`lesson-${card.label.replace(/\s+/g,'-').toLowerCase()}`}>
-                <div className="font-mono text-[8px] tracking-[0.2em] text-muted-foreground/70">{card.label}</div>
-                <div className="font-mono text-[10px] font-bold">{card.sport}</div>
-                <div className={`font-mono font-black text-lg tabular-nums leading-tight ${card.color}`}>{card.main}</div>
-                <div className="font-mono text-[9px] text-muted-foreground leading-relaxed">{card.sub}</div>
-                {card.n > 0 && (
-                  <div className="font-mono text-[8px] text-muted-foreground/40 tabular-nums">({card.n.toLocaleString()} graded)</div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* ── SECTION D: RECENT FORM (rolling windows) ──────────────────── */}
       <div className="border-2 border-border" data-testid="panel-recent-form">
         <PanelHeader icon={TrendingUp} label="RECENT FORM" />
@@ -694,6 +697,8 @@ export default function Machine() {
           </span>
         </div>
       </div>
+
+      </div>{/* ── END SECTIONS B+D two-column grid ─────────────────────────── */}
 
       {/* ── SECTION E: BASELINE COMPARISON ────────────────────────────── */}
       <div className="border-2 border-border" data-testid="panel-baseline-comparison">

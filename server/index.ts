@@ -304,6 +304,59 @@ app.use((req, res, next) => {
     console.error("[STARTUP] player_prop_predictions + score_predictions migration error:", error);
   }
 
+  // Schema migration: align model_coeffs_history to task spec columns (Task #253)
+  // Original implementation used: model_version, season, coef, snapshot_at
+  // Spec requires:                league, trained_at, trained_on, coefficients
+  // This migration is idempotent — safe to run on every startup.
+  try {
+    await pool.query(`
+      DO $$
+      BEGIN
+        -- Rename coef → coefficients if old column still exists
+        IF EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_name='model_coeffs_history' AND column_name='coef'
+        ) THEN
+          ALTER TABLE model_coeffs_history RENAME COLUMN coef TO coefficients;
+        END IF;
+
+        -- Rename snapshot_at → trained_at if old column still exists
+        IF EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_name='model_coeffs_history' AND column_name='snapshot_at'
+        ) THEN
+          ALTER TABLE model_coeffs_history RENAME COLUMN snapshot_at TO trained_at;
+          ALTER TABLE model_coeffs_history ALTER COLUMN trained_at SET NOT NULL;
+          ALTER TABLE model_coeffs_history ALTER COLUMN trained_at SET DEFAULT now();
+        END IF;
+
+        -- Drop model_version if it exists (not in spec)
+        IF EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_name='model_coeffs_history' AND column_name='model_version'
+        ) THEN
+          ALTER TABLE model_coeffs_history DROP COLUMN model_version;
+        END IF;
+
+        -- Drop season if it exists (not in spec)
+        IF EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_name='model_coeffs_history' AND column_name='season'
+        ) THEN
+          ALTER TABLE model_coeffs_history DROP COLUMN season;
+        END IF;
+
+        -- Recreate the index with the new column name if needed
+        DROP INDEX IF EXISTS idx_coeffs_history_league;
+        CREATE INDEX IF NOT EXISTS idx_coeffs_history_league
+          ON model_coeffs_history (league, trained_at DESC);
+      END $$;
+    `);
+    console.log("[STARTUP] model_coeffs_history schema migration complete");
+  } catch (error) {
+    console.error("[STARTUP] model_coeffs_history schema migration error:", error);
+  }
+
   // Auto-seed/update achievements
   try {
     await seedAchievements();

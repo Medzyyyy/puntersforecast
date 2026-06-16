@@ -1266,16 +1266,15 @@ export type InsertModelCoeffs = typeof modelCoeffs.$inferInsert;
 // Coefficient history — append-only snapshots written after every training run (Task #253)
 // NEVER upsert this table. Each training run inserts a new row. Pure history log.
 // Cost: ~10 rows/day. Missing today's run cannot be recovered.
+// Matches task spec: league, trained_at, trained_on, coefficients.
 export const modelCoeffsHistory = pgTable("model_coeffs_history", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  modelVersion: varchar("model_version").notNull(),
-  season: varchar("season").notNull(),
   league: varchar("league").notNull(),
-  coef: jsonb("coef").notNull(),
+  trainedAt: timestamp("trained_at").defaultNow().notNull(),
   trainedOn: integer("trained_on").notNull(),
-  snapshotAt: timestamp("snapshot_at").defaultNow(),
+  coefficients: jsonb("coefficients").notNull(),
 }, (table) => [
-  index("idx_coeffs_history_league").on(table.league, table.snapshotAt),
+  index("idx_coeffs_history_league").on(table.league, table.trainedAt),
 ]);
 
 export type ModelCoeffsHistory = typeof modelCoeffsHistory.$inferSelect;

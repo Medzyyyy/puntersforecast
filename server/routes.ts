@@ -3224,7 +3224,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
           WHERE m.status = 'FINAL'
             AND m.score_home IS NOT NULL
             AND m.score_away IS NOT NULL
-            AND m.score_home != m.score_away
             AND m.league = ANY(ARRAY['NBA','EPL','NFL','MLB','AFL','NHL','NRL'])
         `),
       ]);
